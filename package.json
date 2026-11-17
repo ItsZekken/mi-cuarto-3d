@@ -1,0 +1,20 @@
+{
+  "name": "mi-cuarto-3d",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 41873",
+    "build": "vite build",
+    "build:single": "SINGLE=1 vite build && cp dist/index.html mi_cuarto_3d.html",
+    "preview": "vite preview --host 0.0.0.0 --port 41873"
+  },
+  "dependencies": {
+    "n8ao": "^2.1.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.3.8",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

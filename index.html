@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Mi Cuarto · 3D Sandbox</title>
+  <style>
+    :root {
+      --bg-scene: #12151c;
+      --glass: rgba(13, 16, 23, 0.74);
+      --glass-strong: rgba(13, 16, 23, 0.90);
+      --border: rgba(255, 255, 255, 0.12);
+      --border-soft: rgba(255, 255, 255, 0.08);
+      --text: #f4f5f7;
+      --muted: #94a3b8;
+      --accent-bg: rgba(56, 189, 248, 0.22);
+      --accent-border: rgba(56, 189, 248, 0.58);
+      --accent-text: #e0f2fe;
+      --warm-text: #fde68a;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg-scene);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      font-size: 12px;
+      line-height: 1.3;
+    }
+    button {
+      font-family: inherit;
+      color: inherit;
+      background: transparent;
+      border: 0;
+      cursor: pointer;
+      padding: 0;
+    }
+    input[type="range"] {
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+    input[type="number"], input[type="text"] {
+      font-family: inherit;
+      user-select: text;
+      color: var(--text);
+      background: rgba(0, 0, 0, 0.42);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 7px;
+      font-size: 11px;
+      outline: none;
+    }
+    input[type="number"]:focus, input[type="text"]:focus {
+      border-color: var(--accent-border);
+    }
+    .hidden { display: none !important; }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      touch-action: none;
+      z-index: 1;
+      background: radial-gradient(circle at 50% 42%, #232836 0%, #10131a 100%);
+    }
+    canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      touch-action: none;
+    }
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .hud-pill {
+      background: var(--glass);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.36);
+      border-radius: 999px;
+    }
+    .hud-modal {
+      background: var(--glass-strong);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.62);
+      border-radius: 18px;
+    }
+    .btn-on {
+      background: var(--accent-bg) !important;
+      border-color: var(--accent-border) !important;
+      color: var(--accent-text) !important;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top));
+      left: 10px;
+      right: 10px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      flex-wrap: wrap;
+    }
+    .top-cluster {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+      max-width: 100%;
+    }
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #cbd5e1;
+      transition: transform 0.14s ease, color 0.14s ease, background 0.14s ease;
+      flex-shrink: 0;
+    }
+    .icon-btn:hover { color: #fff; }
+    .icon-btn:active { transform: scale(0.94); }
+
+    .seg-bar {
+      display: flex;
+      align-items: center;
+      padding: 3px;
+      gap: 2px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      max-width: calc(100vw - 60px);
+    }
+    .seg-bar::-webkit-scrollbar { display: none; }
+    .seg-btn {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      color: #cbd5e1;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .seg-btn:hover { color: #fff; background: rgba(255,255,255,0.06); }
+
+    .quality-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: #38bdf8;
+      display: inline-block;
+    }
+    .quality-dot.lofi { background: #94a3b8; }
+
+    /* Popover */
+    .rel { position: relative; }
+    .light-pop {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 8px);
+      width: 244px;
+      max-height: 74dvh;
+      overflow-y: auto;
+      padding: 12px;
+      z-index: 40;
+    }
+    .pop-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .mood-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+    .mood-btn {
+      padding: 6px 4px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border-soft);
+      font-size: 10px;
+      font-weight: 500;
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      transition: 0.15s ease;
+    }
+    .mood-dot { width: 10px; height: 10px; border-radius: 999px; }
+
+    .led-toggles {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .led-pill {
+      padding: 5px 8px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border-soft);
+      font-size: 10px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      color: #cbd5e1;
+    }
+
+    .swatch-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .swatch {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(255,255,255,0.28);
+      transition: transform 0.12s ease, border-color 0.12s ease;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .swatch:hover { transform: scale(1.12); }
+    .swatch.active {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56,189,248,0.35);
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      margin-bottom: 3px;
+    }
+    .full-range { width: 100%; margin-bottom: 8px; }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 35;
+      padding: 6px 14px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--accent-text);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      white-space: nowrap;
+    }
+
+    /* Modals above bottom dock */
+    #modals-container {
+      position: fixed;
+      bottom: calc(64px + env(safe-area-inset-bottom));
+      left: 10px;
+      right: 10px;
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: none;
+    }
+    .modal-card {
+      pointer-events: auto;
+      width: 100%;
+      max-width: 440px;
+      padding: 11px 12px;
+      margin-bottom: 6px;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .modal-title {
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Selection Inspector */
+    .sel-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .mini-btn {
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border-soft);
+      font-size: 10px;
+      font-weight: 500;
+      color: #cbd5e1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: background 0.14s ease;
+    }
+    .mini-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+    .mini-btn.danger { background: rgba(244,63,94,0.16); color: #fda4af; border-color: rgba(244,63,94,0.28); }
+    .mini-btn.danger:hover { background: rgba(244,63,94,0.3); }
+
+    .sel-swatches {
+      padding: 8px 0 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .swatch-strip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 2px 1px;
+    }
+    .swatch-strip::-webkit-scrollbar { display: none; }
+    .strip-tag {
+      font-size: 10px;
+      color: var(--muted);
+      min-width: 44px;
+      flex-shrink: 0;
+    }
+
+    .sel-transforms {
+      padding-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .rot-btns { display: flex; gap: 4px; }
+    .rot-slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      min-width: 110px;
+    }
+    .elev-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+    .dims-edit-row {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .dims-field {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex: 1;
+    }
+    .dims-field span { font-size: 9px; color: var(--muted); }
+    .dims-field input { width: 100%; text-align: center; }
+    .primary-btn {
+      padding: 6px 12px;
+      border-radius: 9px;
+      background: #38bdf8;
+      color: #082f49;
+      font-weight: 600;
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+
+    /* Catalog Modal */
+    .cat-tabs {
+      display: flex;
+      gap: 4px;
+      padding: 8px 0 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .cat-tabs::-webkit-scrollbar { display: none; }
+    .cat-tab {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 500;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border-soft);
+      color: #cbd5e1;
+      white-space: nowrap;
+    }
+    .spawn-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      max-height: 29dvh;
+      overflow-y: auto;
+      padding: 2px 0;
+    }
+    .spawn-card {
+      padding: 8px 5px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.045);
+      border: 1px solid var(--border-soft);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 3px;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .spawn-card:hover { background: rgba(255,255,255,0.11); border-color: rgba(255,255,255,0.22); }
+    .spawn-card svg { width: 20px; height: 20px; color: #cbd5e1; }
+    .spawn-name { font-size: 10px; font-weight: 500; color: #f1f5f9; }
+    .spawn-dims { font-size: 9px; color: var(--muted); }
+
+    .custom-box-row {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    /* Presets Grid */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      padding: 8px 0;
+    }
+    .preset-card {
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border-soft);
+      text-align: left;
+      transition: 0.14s ease;
+    }
+    .preset-card:hover { background: rgba(255,255,255,0.10); }
+    .preset-card-title { font-size: 11px; font-weight: 600; color: #f8fafc; }
+    .preset-card-sub { font-size: 9.5px; color: var(--muted); margin-top: 2px; }
+    .save-row {
+      display: flex;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    /* Laser Bar */
+    .laser-pill {
+      pointer-events: auto;
+      padding: 7px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      margin-bottom: 6px;
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #34d399;
+      box-shadow: 0 0 8px #34d399;
+    }
+
+    /* Bottom Dock */
+    #bottom-dock {
+      position: fixed;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      pointer-events: auto;
+      max-width: calc(100vw - 16px);
+    }
+    .dock-inner {
+      display: flex;
+      align-items: center;
+      padding: 4px;
+      gap: 3px;
+    }
+    .dock-btn {
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      color: #e2e8f0;
+      border: 1px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: background 0.14s ease;
+    }
+    .dock-btn:hover { background: rgba(255,255,255,0.08); }
+    .dock-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+    /* Dimension tags */
+    .dim-tag {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+      background: rgba(13, 16, 23, 0.88);
+      border: 1px solid rgba(251, 191, 36, 0.56);
+      color: var(--warm-text);
+      backdrop-filter: blur(6px);
+      transition: opacity 0.1s ease;
+    }
+    .dim-tag.clearance {
+      background: rgba(8, 47, 73, 0.92);
+      border-color: rgba(56, 189, 248, 0.68);
+      color: #bae6fd;
+    }
+    .dim-tag.laser {
+      background: rgba(6, 78, 59, 0.94);
+      border-color: rgba(52, 211, 153, 0.78);
+      color: #a7f3d0;
+      font-size: 11px;
+      padding: 3px 9px;
+    }
+
+    @media (max-width: 640px) {
+      .top-bar { gap: 5px; }
+      #toast { top: 96px; }
+      .seg-btn { padding: 5px 8px; font-size: 10.5px; }
+      .spawn-grid { grid-template-columns: repeat(3, 1fr); max-height: 31dvh; }
+      .dock-btn { padding: 7px 10px; font-size: 10.5px; gap: 4px; }
+      .dock-btn .hide-xs { display: none; }
+      .cutaway-desktop { display: none; }
+      .cutaway-mobile { display: inline-flex; }
+    }
+    @media (min-width: 641px) {
+      .cutaway-mobile { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="labels-layer"></div>
+
+  <!-- Minimal Top Floating Bar -->
+  <div class="top-bar">
+    <div class="top-cluster">
+      <button id="btn-eye" title="Mostrar / Ocultar interfaz" class="hud-pill icon-btn">
+        <svg id="svg-eye-open" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+        <svg id="svg-eye-closed" class="hidden" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M3 3l18 18"/>
+        </svg>
+      </button>
+
+      <div id="top-left-pills" class="hud-pill seg-bar">
+        <button data-cam="orbit" class="cam-btn seg-btn btn-on">3D</button>
+        <button data-cam="planta" class="cam-btn seg-btn">Planta</button>
+        <button data-cam="pov" class="cam-btn seg-btn">POV</button>
+        <button data-cam="escritorio" class="cam-btn seg-btn">Escritorio</button>
+        <button data-cam="cama" class="cam-btn seg-btn">Cama</button>
+        <button data-cam="closet" class="cam-btn seg-btn">Clóset</button>
+      </div>
+    </div>
+
+    <div id="top-right-pills" class="top-cluster">
+      <!-- Render Mode Switcher: Lo-Fi vs Fotorrealista -->
+      <div class="hud-pill seg-bar">
+        <button data-quality="lofi" class="qual-btn seg-btn"><span class="quality-dot lofi"></span>Lo-Fi</button>
+        <button data-quality="photo" class="qual-btn seg-btn btn-on"><span class="quality-dot"></span>Realista</button>
+      </div>
+
+      <!-- Wall Cutout (Segmented on Desktop, Compact Cycle on Mobile) -->
+      <div class="hud-pill seg-bar cutaway-desktop">
+        <button data-cut="auto" class="cut-btn seg-btn btn-on">Auto</button>
+        <button data-cut="abierto" class="cut-btn seg-btn">Abierto</button>
+        <button data-cut="cerrado" class="cut-btn seg-btn">Cerrado</button>
+      </div>
+      <button id="btn-cut-cycle" class="hud-pill seg-btn cutaway-mobile" title="Modo muros">Auto</button>
+
+      <button id="btn-cotas" title="Cotas en cm" class="hud-pill seg-btn">cm</button>
+
+      <div class="rel">
+        <button id="btn-light" title="Luz y Ambiente" class="hud-pill icon-btn" style="color:#fde68a">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+          </svg>
+        </button>
+
+        <div id="pop-light" class="hidden hud-modal light-pop">
+          <div class="pop-label">Ambiente</div>
+          <div class="mood-grid">
+            <button data-mood="natural" class="mood-btn btn-on"><span class="mood-dot" style="background:#fffbeb"></span>Neutro</button>
+            <button data-mood="calido" class="mood-btn"><span class="mood-dot" style="background:#f59e0b"></span>Cálido</button>
+            <button data-mood="noche" class="mood-btn"><span class="mood-dot" style="background:#334155"></span>Noche</button>
+            <button data-mood="rgb" class="mood-btn"><span class="mood-dot" style="background:linear-gradient(135deg,#22d3ee,#a855f7)"></span>RGB</button>
+          </div>
+
+          <div class="pop-label">Lámparas techo</div>
+          <div class="led-toggles">
+            <button id="btn-led-back" class="led-pill btn-on">● Fondo</button>
+            <button id="btn-led-front" class="led-pill btn-on">● Frente</button>
+          </div>
+
+          <div class="pop-label">Paredes</div>
+          <div id="wall-swatches" class="swatch-row" style="margin-bottom:10px">
+            <button data-wall="#ffffff" class="swatch wall-sw active" style="background:#eef0f2" title="Blanco actual"></button>
+            <button data-wall="#ece4d6" class="swatch wall-sw" style="background:#e8dfd1" title="Arena cálido"></button>
+            <button data-wall="#d8dde3" class="swatch wall-sw" style="background:#d2d8e0" title="Gris piedra"></button>
+            <button data-wall="#d4ded3" class="swatch wall-sw" style="background:#cedace" title="Verde salvia"></button>
+            <button data-wall="#474d59" class="swatch wall-sw" style="background:#474d59" title="Carbón"></button>
+          </div>
+
+          <div class="slider-row"><span>Exposición</span><span id="val-exposure" style="color:#7dd3fc">104%</span></div>
+          <input id="rng-exposure" class="full-range" type="range" min="60" max="145" value="104">
+
+          <div class="slider-row"><span>Intensidad LED</span><span id="val-led" style="color:#fde68a">100%</span></div>
+          <input id="rng-led" class="full-range" type="range" min="0" max="150" value="100">
+
+          <button id="btn-snapshot" class="mini-btn" style="width:100%;height:30px;margin-top:2px;justify-content:center">
+            <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+              <circle cx="12" cy="13" r="3"/>
+            </svg>
+            Guardar Foto PNG
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="hud-pill"></div>
+
+  <!-- Contextual Floating Modals / Selection Inspector -->
+  <div id="modals-container">
+    <!-- Selection Inspector -->
+    <div id="sel-pill" class="hidden hud-modal modal-card">
+      <div class="modal-head">
+        <div class="modal-title">
+          <span style="width:8px;height:8px;border-radius:999px;background:#38bdf8;flex-shrink:0"></span>
+          <span id="sel-title" class="truncate">Cama</span>
+          <button id="btn-edit-dims" class="mini-btn" title="Editar medidas" style="font-size:10px;color:#94a3b8;white-space:nowrap;flex-shrink:0">
+            <span id="sel-size-badge">120×190×55</span>
+          </button>
+        </div>
+        <div class="sel-actions">
+          <button id="btn-wall-snap" class="mini-btn" title="Pegar a pared más cercana">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16M8 16l4-4 4 4M12 12V4"/></svg>
+          </button>
+          <button id="btn-dup" class="mini-btn" title="Duplicar">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+          </button>
+          <button id="btn-del" class="mini-btn danger" title="Eliminar">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          </button>
+          <button id="btn-sel-close" class="mini-btn" style="padding:0 6px">✕</button>
+        </div>
+      </div>
+
+      <!-- Visual Swatch Strip (Bedsheets / Materials / Art / Rugs / Light) -->
+      <div id="sel-swatches" class="hidden sel-swatches"></div>
+
+      <!-- Transforms -->
+      <div class="sel-transforms">
+        <div class="rot-btns">
+          <button id="rot-m45" class="mini-btn">-45°</button>
+          <button id="rot-p45" class="mini-btn">+45°</button>
+          <button id="rot-90" class="mini-btn">90°</button>
+        </div>
+        <div class="rot-slider-wrap">
+          <span style="font-size:10px;color:var(--muted)">Giro</span>
+          <input id="rng-rot" type="range" min="-180" max="180" step="1" value="0" style="width:100%">
+        </div>
+        <div id="row-elev" class="hidden elev-row">
+          <span style="font-size:10px;color:var(--muted);min-width:74px">Y: <strong id="val-elev" style="color:#7dd3fc">140 cm</strong></span>
+          <input id="rng-elev" type="range" min="0" max="210" step="2" value="140" style="flex:1">
+        </div>
+      </div>
+
+      <!-- Collapsible Dimension Editor -->
+      <div id="box-edit-dims" class="hidden dims-edit-row">
+        <label class="dims-field"><span>Ancho</span><input id="edit-w" type="number" min="5" max="220"></label>
+        <label class="dims-field"><span>Prof</span><input id="edit-d" type="number" min="5" max="220"></label>
+        <label class="dims-field"><span>Alto</span><input id="edit-h" type="number" min="2" max="230"></label>
+        <button id="btn-apply-dims" class="primary-btn">OK</button>
+      </div>
+    </div>
+
+    <!-- + Añadir Visual Catalog Modal -->
+    <div id="modal-add" class="hidden hud-modal modal-card">
+      <div class="modal-head">
+        <div class="modal-title">Catálogo (cm)</div>
+        <button data-close-modal class="mini-btn" style="padding:0 7px">✕</button>
+      </div>
+
+      <div class="cat-tabs">
+        <button data-cat="todo" class="cat-tab btn-on">Todo</button>
+        <button data-cat="pared" class="cat-tab">Pared</button>
+        <button data-cat="luz" class="cat-tab">Luz</button>
+        <button data-cat="muebles" class="cat-tab">Muebles</button>
+        <button data-cat="deco" class="cat-tab">Deco</button>
+        <button data-cat="mios" class="cat-tab">Míos</button>
+      </div>
+
+      <div id="catalog-grid" class="spawn-grid"></div>
+
+      <div class="custom-box-row">
+        <input id="c-name" type="text" placeholder="Nombre" value="Mueble" style="width:82px;flex:1;min-width:72px">
+        <input id="c-w" type="number" value="60" min="5" max="220" title="Ancho cm" style="width:46px;text-align:center">
+        <span style="color:var(--muted)">×</span>
+        <input id="c-d" type="number" value="40" min="5" max="220" title="Prof cm" style="width:46px;text-align:center">
+        <span style="color:var(--muted)">×</span>
+        <input id="c-h" type="number" value="75" min="2" max="230" title="Alto cm" style="width:46px;text-align:center">
+        <input id="c-col" type="color" value="#e2d9c8" style="width:28px;height:26px;border:1px solid var(--border);border-radius:7px;background:transparent;cursor:pointer">
+        <button id="btn-c-add" class="primary-btn">Crear</button>
+      </div>
+    </div>
+
+    <!-- Diseños / Layouts Modal -->
+    <div id="modal-layouts" class="hidden hud-modal modal-card">
+      <div class="modal-head">
+        <div class="modal-title">Diseños</div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button id="btn-snap" class="mini-btn btn-on">Snap 5 cm</button>
+          <button data-close-modal class="mini-btn" style="padding:0 7px">✕</button>
+        </div>
+      </div>
+
+      <div class="preset-grid">
+        <button data-preset="actual" class="preset-card btn-on">
+          <div class="preset-card-title">Actual</div>
+          <div class="preset-card-sub">Tal cual fotos</div>
+        </button>
+        <button data-preset="acogedor" class="preset-card">
+          <div class="preset-card-title">Idea Acogedor</div>
+          <div class="preset-card-sub">Listones, sábanas y luz</div>
+        </button>
+        <button data-preset="estudio" class="preset-card">
+          <div class="preset-card-title">Estudio Pro</div>
+          <div class="preset-card-sub">Pegboard y acústica</div>
+        </button>
+        <button data-preset="vacio" class="preset-card">
+          <div class="preset-card-title">Solo Estructura</div>
+          <div class="preset-card-sub">Cuarto vacío</div>
+        </button>
+      </div>
+
+      <div class="save-row">
+        <button id="btn-save-idea" class="mini-btn" style="flex:1;height:30px;background:rgba(16,185,129,0.16);border-color:rgba(16,185,129,0.35);color:#a7f3d0">Guardar</button>
+        <button id="btn-load-idea" class="mini-btn" style="flex:1;height:30px">Cargar</button>
+        <button id="btn-export-json" class="mini-btn" style="height:30px">JSON</button>
+      </div>
+    </div>
+
+    <!-- Laser Tape Measure -->
+    <div id="modal-laser" class="hidden hud-modal laser-pill">
+      <span class="pulse-dot"></span>
+      <span id="laser-txt">Toca el punto 1 en el 3D</span>
+      <button id="btn-laser-reset" class="mini-btn">Limpiar</button>
+      <button data-close-modal class="mini-btn" style="padding:0 7px">✕</button>
+    </div>
+  </div>
+
+  <!-- Sleek Minimal Bottom Dock -->
+  <div id="bottom-dock">
+    <div class="hud-pill dock-inner">
+      <button id="dock-move" class="dock-btn btn-on">
+        <svg fill="none" stroke="#38bdf8" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5"/></svg>
+        <span>Mover</span>
+      </button>
+      <button id="dock-add" class="dock-btn">
+        <svg fill="none" stroke="#fbbf24" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+        <span>Añadir</span>
+      </button>
+      <button id="dock-laser" class="dock-btn">
+        <svg fill="none" stroke="#34d399" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+        <span>Medir</span>
+      </button>
+      <button id="dock-layouts" class="dock-btn">
+        <svg fill="none" stroke="#cbd5e1" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+        <span>Diseños</span>
+      </button>
+      <button id="dock-undo" class="dock-btn" title="Deshacer">
+        <svg fill="none" stroke="#94a3b8" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

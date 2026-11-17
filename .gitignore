@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.gemini
+.cache/
+.config/
+.local/
+.npm/
+.bash_logout
+.bashrc
+.gitconfig
+.profile
+upload/
+image.png
+image_2.png
+public/custom_items.js
