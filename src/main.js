@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
@@ -15,6 +14,14 @@ import {
 } from './room/constants.js';
 import { buildRoomArchitecture } from './room/architecture.js';
 import { makeWoodGrainPBR } from './room/textures.js';
+import {
+  createMaterialVault,
+  applyFidelityRecursive,
+  tagReflectorLayerRecursive,
+  disposeHierarchyRecursive,
+  createAccentLightPool,
+  createMirrorPortalSystem
+} from './room/optimizer.js';
 import { createCoreFurniture, makeRoundedRectShape } from './furniture/core.js';
 import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
 
@@ -27,20 +34,26 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
   // ===========================================================================
   // 1. RENDERER, SCENE, CAMERA & DUAL QUALITY PIPELINE (LO-FI vs FOTORREALISTA)
   // ===========================================================================
-  RectAreaLightUniformsLib.init();
-
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#12151c');
   scene.environmentIntensity = 0.36;
 
-  const camera = new THREE.PerspectiveCamera(48, 1, 5, 4500);
+  const camera = new THREE.PerspectiveCamera(48, 1, 8, 4500);
+
+  const initRect = container.getBoundingClientRect();
+  const initW = Math.max(1, Math.floor(initRect.width || window.innerWidth || 800));
+  const initH = Math.max(1, Math.floor(initRect.height || window.innerHeight || 600));
+  const initPhotoDpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5);
 
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
+    stencil: true,
     powerPreference: 'high-performance',
-    preserveDrawingBuffer: true
+    preserveDrawingBuffer: false
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+  renderer.localClippingEnabled = true;
+  renderer.setPixelRatio(initPhotoDpr);
+  renderer.setSize(initW, initH, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -49,78 +62,145 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
   renderer.toneMappingExposure = 1.04;
   container.appendChild(renderer.domElement);
 
-  // Build room architecture
+  // Build room architecture, material vault, invariant light pool & stencil portal mirror
   const arch = buildRoomArchitecture(scene, camera);
+  const vault = createMaterialVault();
+  const lightPool = createAccentLightPool(scene, 3);
+  const mirrorPortal = createMirrorPortalSystem({
+    camera,
+    mirrorNormal: arch.mirrorNormal,
+    mirrorCenter: arch.mirrorCenter,
+    mirrorPlane: arch.mirrorPlane,
+    mirrorGlass: arch.mirrorGlass,
+    mirrorOpacityProxy: arch.mirrorOpacityProxy,
+    vault
+  });
+  mirrorPortal.buildStaticShell(arch.shellGroup);
 
   // ===========================================================================
   // 2. DUAL VERTICALLY-ALIGNED CEILING LEDs + INDOOR BOUNCE LIGHTING RIG
   // ===========================================================================
   const hemiLight = new THREE.HemisphereLight(0xf4f7ff, 0x9ca3af, 0.36);
+  hemiLight.layers.enable(1);
   scene.add(hemiLight);
 
   // Floor bounce light (soft upward porcelain bounce onto ceiling without saturating)
-  const floorBounceLight = new THREE.DirectionalLight('#f8fafc', 0.18);
+  const floorBounceLight = new THREE.DirectionalLight('#f8fafc', 0.20);
   floorBounceLight.position.set(115, 25, 175);
   floorBounceLight.target.position.set(115, 220, 195);
+  floorBounceLight.layers.enable(1);
   scene.add(floorBounceLight, floorBounceLight.target);
 
   // Front transom soft fill
-  const transomFill = new THREE.DirectionalLight('#ffffff', 0.12);
+  const transomFill = new THREE.DirectionalLight('#ffffff', 0.14);
   transomFill.position.set(120, 165, 120);
   transomFill.target.position.set(145, 165, 340);
+  transomFill.layers.enable(1);
   scene.add(transomFill, transomFill.target);
 
   const ceilingLightsRig = CEILING_LEDS.map((cfg, idx) => {
-    const spot = new THREE.SpotLight('#fffaf2', 95, 650, 1.32, 0.94, 0.90);
+    const spot = new THREE.SpotLight('#fffaf2', 112, 650, 1.32, 0.94, 0.90);
     spot.position.set(cfg.x, H - 3, cfg.z);
     spot.target.position.set(cfg.x, 0, cfg.z);
     spot.castShadow = true;
-    const mapSize = isMobile ? 1024 : 1536;
+    const mapSize = isMobile ? 768 : 1024;
     spot.shadow.mapSize.set(mapSize, mapSize);
     spot.shadow.camera.near = 12;
     spot.shadow.camera.far = 420;
     spot.shadow.bias = -0.0005;
     spot.shadow.normalBias = 0.4;
-    spot.shadow.radius = 4.5;
+    spot.shadow.radius = 3.5;
+    spot.layers.enable(1);
     scene.add(spot, spot.target);
 
-    // True RectAreaLight for realistic ceiling panel specular highlights
-    const area = new THREE.RectAreaLight('#fffaf2', 1.3, 22, 22);
-    area.position.set(cfg.x, H - 1.5, cfg.z);
-    area.lookAt(cfg.x, 0, cfg.z);
-    scene.add(area);
-
     // Gentle indirect ceiling fill around each fixture
-    const fill = new THREE.PointLight('#fffaf2', 18, 450, 0.90);
+    const fill = new THREE.PointLight('#fffaf2', 22, 450, 0.90);
     fill.position.set(cfg.x, H - 16, cfg.z);
+    fill.layers.enable(1);
     scene.add(fill);
 
     return {
       id: cfg.id,
       spot,
-      area,
       fill,
       fixture: arch.ledFixtures[idx],
       enabled: true
     };
   });
 
+  // Dedicated lightweight 2-light Lo-Fi rig (eliminates 11-light loop per Lambert fragment!)
+  const lofiHemi = new THREE.HemisphereLight('#f6f8ff', '#9aa3b2', 0.96);
+  const lofiKeyDir = new THREE.DirectionalLight('#fffaf2', 0.88);
+  lofiKeyDir.position.set(135, 225, 165);
+  lofiKeyDir.target.position.set(95, 35, 185);
+  lofiHemi.visible = false;
+  lofiKeyDir.visible = false;
+  scene.add(lofiHemi, lofiKeyDir, lofiKeyDir.target);
+
+  function syncLofiLights() {
+    const activeFrac = (ceilingLightsRig[0].enabled ? 0.5 : 0) + (ceilingLightsRig[1].enabled ? 0.5 : 0);
+    const dim = 0.25 + 0.75 * ledScale * (0.35 + 0.65 * activeFrac);
+    if (currentMood === 'calido') {
+      lofiHemi.color.set('#fef3c7');
+      lofiHemi.groundColor.set('#8c7154');
+      lofiKeyDir.color.set('#ffd599');
+      lofiHemi.intensity = 0.90 * dim;
+      lofiKeyDir.intensity = 0.86 * dim;
+    } else if (currentMood === 'noche') {
+      lofiHemi.color.set('#64748b');
+      lofiHemi.groundColor.set('#1e293b');
+      lofiKeyDir.color.set('#93c5fd');
+      lofiHemi.intensity = 0.56 * Math.max(0.45, dim);
+      lofiKeyDir.intensity = 0.42 * Math.max(0.45, dim);
+    } else if (currentMood === 'rgb') {
+      lofiHemi.color.set('#818cf8');
+      lofiHemi.groundColor.set('#2e1f5e');
+      lofiKeyDir.color.set('#c4b5fd');
+      lofiHemi.intensity = 0.88 * dim;
+      lofiKeyDir.intensity = 0.78 * dim;
+    } else {
+      lofiHemi.color.set('#f6f8ff');
+      lofiHemi.groundColor.set('#9aa3b2');
+      lofiKeyDir.color.set('#fffaf2');
+      lofiHemi.intensity = 0.96 * dim;
+      lofiKeyDir.intensity = 0.88 * dim;
+    }
+  }
+
   // ===========================================================================
-  // 3. REAL-TIME INDOOR IBL PROBE (CubeCamera -> PMREMGenerator)
+  // 3. INSTANT NEUTRAL IBL + DEBOUNCED ASYNC 64x64 INDOOR PROBE (CubeCam -> PMREM)
   // ===========================================================================
   let pmremGen = null;
   let cubeRT = null;
   let cubeCam = null;
+  let fallbackEnvRT = null;
   let activeEnvRT = null;
-  let iblDirty = true;
+  let envStale = true;
+  let iblTimer = null;
   let shadowDirty = true;
-  let mirrorDirty = true;
-  let renderBudget = 12;
+  let renderBudget = 6;
 
   try {
     pmremGen = new THREE.PMREMGenerator(renderer);
     pmremGen.compileCubemapShader();
-    cubeRT = new THREE.WebGLCubeRenderTarget(128, {
+
+    // Instant <2ms warm room-tone PMREM so startup never blocks on 6x scene render
+    const miniIblScene = new THREE.Scene();
+    const miniGeo = new THREE.BoxGeometry(10, 10, 10);
+    const miniMat = new THREE.MeshLambertMaterial({
+      color: '#d8dce4',
+      emissive: '#3f4450',
+      side: THREE.BackSide
+    });
+    const miniBox = new THREE.Mesh(miniGeo, miniMat);
+    const miniHemi = new THREE.HemisphereLight('#fffaf2', '#8f96a3', 1.25);
+    miniIblScene.add(miniBox, miniHemi);
+    fallbackEnvRT = pmremGen.fromScene(miniIblScene, 0.04);
+    miniGeo.dispose();
+    miniMat.dispose();
+    scene.environment = fallbackEnvRT.texture;
+
+    cubeRT = new THREE.WebGLCubeRenderTarget(64, {
       generateMipmaps: true,
       minFilter: THREE.LinearMipmapLinearFilter,
       colorSpace: THREE.SRGBColorSpace
@@ -132,34 +212,39 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
   }
 
   // ===========================================================================
-  // 4. POST-PROCESSING COMPOSER (N8AO + SUBTLE BLOOM + SMAA + OUTPUT)
+  // 4. POST-PROCESSING COMPOSER (HALF-RES STENCIL N8AO + BLOOM + SMAA + OUTPUT)
   // ===========================================================================
   let renderQuality = 'photo'; // 'photo' | 'lofi'
   let composer = null;
   let n8aoPass = null;
   let bloomPass = null;
   let smaaPass = null;
+  let lastVpW = initW;
+  let lastVpH = initH;
+  let lastVpDpr = initPhotoDpr;
 
   try {
     composer = new EffectComposer(renderer);
-    n8aoPass = new N8AOPass(scene, camera, container.clientWidth || 800, container.clientHeight || 600);
+    n8aoPass = new N8AOPass(scene, camera, Math.round(initW * initPhotoDpr), Math.round(initH * initPhotoDpr));
     n8aoPass.autoDetectTransparency = false;
     n8aoPass.configuration.transparencyAware = false;
+    n8aoPass.configuration.autoRenderBeauty = false;
+    n8aoPass.configuration.stencil = true;
     n8aoPass.configuration.aoRadius = 26;
     n8aoPass.configuration.distanceFalloff = 1.0;
     n8aoPass.configuration.intensity = 1.75;
     n8aoPass.configuration.color = new THREE.Color('#090d16');
     n8aoPass.configuration.gammaCorrection = false;
     n8aoPass.configuration.accumulate = true;
-    n8aoPass.configuration.halfRes = isMobile;
-    n8aoPass.configuration.aoSamples = isMobile ? 8 : 12;
-    n8aoPass.configuration.denoiseSamples = isMobile ? 6 : 8;
-    n8aoPass.configuration.denoiseIterations = 2;
+    n8aoPass.configuration.halfRes = true;
+    n8aoPass.configuration.aoSamples = isMobile ? 6 : 8;
+    n8aoPass.configuration.denoiseSamples = isMobile ? 4 : 6;
+    n8aoPass.configuration.denoiseIterations = isMobile ? 1 : 2;
     n8aoPass.configuration.denoiseRadius = 12;
     composer.addPass(n8aoPass);
 
     bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(container.clientWidth || 800, container.clientHeight || 600),
+      new THREE.Vector2(Math.round(initW * initPhotoDpr), Math.round(initH * initPhotoDpr)),
       0.16,
       0.34,
       1.32
@@ -175,14 +260,34 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     renderQuality = 'lofi';
   }
 
-  function requestRender(frames = 8, dirtyShadow = false, dirtyIBL = false) {
-    renderBudget = Math.max(renderBudget, frames);
-    mirrorDirty = true;
-    if (dirtyShadow) {
+  function scheduleIBLRefresh(delayMs = 160) {
+    envStale = true;
+    if (!pmremGen || !cubeCam || !cubeRT || renderQuality !== 'photo') return;
+    if (iblTimer) clearTimeout(iblTimer);
+    iblTimer = setTimeout(() => {
+      iblTimer = null;
+      if (renderQuality !== 'photo') return;
+      if (typeof camCtrl !== 'undefined' && camCtrl.action) {
+        scheduleIBLRefresh(200);
+        return;
+      }
+      refreshRoomIBL(typeof selBoxHelper !== 'undefined' ? selBoxHelper : null);
+      requestRender(2, false, false);
+    }, delayMs);
+  }
+
+  function requestRender(frames = 6, dirtyShadow = false, dirtyIBL = false) {
+    const isPhoto = renderQuality === 'photo';
+    const cap = isPhoto ? Math.min(frames, 6) : Math.min(frames, 2);
+    renderBudget = Math.max(renderBudget, cap);
+    if (dirtyShadow && isPhoto) {
       shadowDirty = true;
       if (n8aoPass) n8aoPass.firstFrame();
     }
-    if (dirtyIBL) iblDirty = true;
+    if (dirtyIBL) {
+      envStale = true;
+      if (isPhoto) scheduleIBLRefresh(160);
+    }
   }
 
   // ===========================================================================
@@ -201,8 +306,14 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     cfg.group.traverse((child) => {
       child.userData.itemRef = cfg;
     });
+    tagReflectorLayerRecursive(cfg.group, (n) => !!n.userData?.skipReflectorLayer);
+    if (cfg.accentLights) {
+      cfg.accentLights.forEach((l) => l.layers.enable(1));
+    }
+    applyFidelityRecursive(cfg.group, renderQuality === 'photo', vault);
     scene.add(cfg.group);
     movableItems.push(cfg);
+    mirrorPortal.markMovablesDirty();
     return cfg;
   }
 
@@ -252,39 +363,59 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     renderQuality = mode === 'photo' && composer ? 'photo' : 'lofi';
     const isPhoto = renderQuality === 'photo';
 
+    applyFidelityRecursive(scene, isPhoto, vault);
     arch.setRenderQualityMode(isPhoto);
+    renderer.shadowMap.enabled = isPhoto;
     renderer.toneMapping = isPhoto ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
-    ceilingLightsRig.forEach((rig) => {
-      rig.area.visible = isPhoto && rig.enabled;
-    });
+    scene.environment = isPhoto ? ((activeEnvRT || fallbackEnvRT)?.texture || null) : null;
+
+    lofiHemi.visible = !isPhoto;
+    lofiKeyDir.visible = !isPhoto;
+    hemiLight.visible = isPhoto;
+    floorBounceLight.visible = isPhoto;
+    transomFill.visible = isPhoto;
+    lightPool.slots.forEach((s) => { s.visible = isPhoto; });
     if (deskItem.accentLights) {
-      deskItem.accentLights.forEach((l) => { l.visible = isPhoto || currentMood === 'noche' || currentMood === 'rgb'; });
+      deskItem.accentLights.forEach((l) => {
+        l.visible = isPhoto;
+        l.intensity = l.userData.nominalIntensity || 44;
+      });
     }
+    if (typeof ceilingLightsRig !== 'undefined') {
+      updateCeilingLightsIntensity();
+    }
+    vault.syncLinkedMaterials();
+    syncViewport();
+    arch.markFloorReflectorDirty();
+
     document.querySelectorAll('.qual-btn').forEach((b) => {
       b.classList.toggle('btn-on', b.dataset.quality === renderQuality);
     });
-    requestRender(isPhoto ? 14 : 4, true, true);
+    if (isPhoto && envStale) scheduleIBLRefresh(180);
+    requestRender(isPhoto ? 6 : 2, isPhoto, false);
   }
 
-  function refreshRoomIBL(selBoxHelper) {
-    if (!pmremGen || !cubeCam || !cubeRT) return;
+  function refreshRoomIBL(selHelper) {
+    if (!pmremGen || !cubeCam || !cubeRT || renderQuality !== 'photo') return;
     const prevFloorRefl = arch.floorReflector.visible;
-    const prevHelper = selBoxHelper ? selBoxHelper.visible : false;
+    const prevHelper = selHelper ? selHelper.visible : false;
     arch.floorReflector.visible = false;
-    if (selBoxHelper) selBoxHelper.visible = false;
+    if (selHelper) selHelper.visible = false;
 
     const saved = arch.cutawaySegments.map((seg) => ({
       vis: seg.meshes.map((m) => m.visible),
       op: seg.mats.map((m) => m.opacity),
-      dw: seg.mats.map((m) => m.depthWrite)
+      dw: seg.mats.map((m) => m.depthWrite),
+      tr: seg.mats.map((m) => m.transparent)
     }));
     arch.cutawaySegments.forEach((seg) => {
       seg.meshes.forEach((m, idx) => {
         if (arch.ledFixtures.some((lf) => lf.halo === m)) return;
         m.visible = true;
-        if (seg.mats[idx]) {
+        if (seg.mats[idx] && !seg.mats[idx].isShaderMaterial) {
           seg.mats[idx].opacity = 1.0;
           seg.mats[idx].depthWrite = true;
+          if (seg.mats[idx].transparent) seg.mats[idx].transparent = false;
         }
       });
     });
@@ -300,43 +431,60 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     if (activeEnvRT) activeEnvRT.dispose();
     activeEnvRT = newEnv;
     scene.environment = activeEnvRT.texture;
+    envStale = false;
 
     arch.cutawaySegments.forEach((seg, si) => {
       seg.meshes.forEach((m, mi) => { m.visible = saved[si].vis[mi]; });
       seg.mats.forEach((m, mi) => {
         if (saved[si].op[mi] !== undefined) m.opacity = saved[si].op[mi];
         if (saved[si].dw[mi] !== undefined) m.depthWrite = saved[si].dw[mi];
+        if (saved[si].tr[mi] !== undefined && !m.isShaderMaterial) m.transparent = saved[si].tr[mi];
       });
     });
     arch.floorReflector.visible = prevFloorRefl;
-    if (selBoxHelper) selBoxHelper.visible = prevHelper;
-    iblDirty = false;
+    if (selHelper) selHelper.visible = prevHelper;
   }
 
   function syncViewport() {
     const rect = container.getBoundingClientRect();
     const w = Math.max(1, Math.floor(rect.width || window.innerWidth || 360));
     const h = Math.max(1, Math.floor(rect.height || window.innerHeight || 640));
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h, false);
-    if (composer) composer.setSize(w, h);
-    if (n8aoPass) n8aoPass.setSize(w, h);
-    if (bloomPass) bloomPass.setSize(w, h);
-    arch.resizeMirror(w, h);
-    requestRender(12);
+    const rawDpr = window.devicePixelRatio || 1;
+    const dpr = renderQuality === 'photo'
+      ? Math.min(rawDpr, isMobile ? 1.25 : 1.5)
+      : Math.min(rawDpr, isMobile ? 1.0 : 1.15);
+
+    if (w !== lastVpW || h !== lastVpH || dpr !== lastVpDpr) {
+      lastVpW = w;
+      lastVpH = h;
+      lastVpDpr = dpr;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(dpr);
+      renderer.setSize(w, h, false);
+      if (composer && renderQuality === 'photo') {
+        composer._pixelRatio = dpr;
+        composer.setSize(w, h);
+      }
+    }
+    requestRender(renderQuality === 'photo' ? 4 : 2);
   }
 
   // ===========================================================================
   // 6. PRESETS, SERIALIZATION & UNDO STACK
   // ===========================================================================
   function removeAddedItems() {
+    let removed = false;
     for (let i = movableItems.length - 1; i >= 0; i--) {
       if (!movableItems[i].isCore) {
-        scene.remove(movableItems[i].group);
+        const grp = movableItems[i].group;
+        scene.remove(grp);
+        disposeHierarchyRecursive(grp);
         movableItems.splice(i, 1);
+        removed = true;
       }
     }
+    if (removed) mirrorPortal.markMovablesDirty();
   }
 
   function exportRoomState() {
@@ -412,7 +560,10 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         if (s.lightEnabled === false && item.toggleLight) item.toggleLight(false);
       }
     });
-    requestRender(16, true, true);
+    lightPool.sync(movableItems);
+    mirrorPortal.markMovablesDirty();
+    arch.markFloorReflectorDirty();
+    requestRender(6, true, true);
     if (!silent) showToast('Diseño restaurado');
   }
 
@@ -459,7 +610,10 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
 
     if (presetName === 'vacio') {
       movableItems.forEach((m) => { m.group.visible = false; });
-      requestRender(14, true, true);
+      lightPool.sync(movableItems);
+      mirrorPortal.markMovablesDirty();
+      arch.markFloorReflectorDirty();
+      requestRender(6, true, true);
       if (!silent) showToast('Cuarto vacío · Solo estructura');
       return;
     }
@@ -476,8 +630,8 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       bedItem.setBedsheetStyle('sage');
       bedItem.setBlanketStyle('#dfd4c3');
       // Wood WPC slats behind headboard
-      const wpc1 = spawnCatalogItem('wpc', { x: 132, y: 0, z: 2, rotY: 0 });
-      const wpc2 = spawnCatalogItem('wpc', { x: 192, y: 0, z: 2, rotY: 0 });
+      spawnCatalogItem('wpc', { x: 132, y: 0, z: 2, rotY: 0 });
+      spawnCatalogItem('wpc', { x: 192, y: 0, z: 2, rotY: 0 });
       // Floating shelf & botanical frame on left wall above desk
       spawnCatalogItem('repisa', { x: 12, y: 156, z: 112, rotY: Math.PI / 2, color: '#b8895a' });
       spawnCatalogItem('cuadro', { x: 2, y: 126, z: 158, rotY: Math.PI / 2, artStyle: 'botanical', color: '#8b5e3c' });
@@ -501,7 +655,10 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       selectItem(null);
       if (!silent) showToast('Estudio Pro cargado');
     }
-    requestRender(16, true, true);
+    lightPool.sync(movableItems);
+    mirrorPortal.markMovablesDirty();
+    arch.markFloorReflectorDirty();
+    requestRender(6, true, true);
   }
 
   // ===========================================================================
@@ -579,11 +736,12 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         b.className = 'swatch' + (item.bedState.sheetStyle === sw.key ? ' active' : '');
         b.style.background = sw.bg;
         b.title = sw.label;
-        b.onclick = () => {
+          b.onclick = () => {
           pushUndoSnapshot();
           item.setBedsheetStyle(sw.key);
+          arch.markFloorReflectorDirty();
           renderSelectionSwatches(item);
-          requestRender(12, false, true);
+          requestRender(5, false, false);
         };
         r1.appendChild(b);
       });
@@ -594,7 +752,8 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       colPick.style.cssText = 'width:20px;height:20px;border-radius:999px;border:1px solid rgba(255,255,255,0.3);background:transparent;padding:0;cursor:pointer;flex-shrink:0';
       colPick.oninput = (e) => {
         item.setBedsheetStyle('solid', e.target.value);
-        requestRender(8, false, true);
+        arch.markFloorReflectorDirty();
+        requestRender(4, false, false);
       };
       r1.appendChild(colPick);
 
@@ -614,8 +773,9 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         b.onclick = () => {
           pushUndoSnapshot();
           item.setBlanketStyle(sw.key);
+          arch.markFloorReflectorDirty();
           renderSelectionSwatches(item);
-          requestRender(12, true, true);
+          requestRender(5, true, false);
         };
         r2.appendChild(b);
       });
@@ -635,7 +795,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
           pushUndoSnapshot();
           item.setArtStyle(sw.key);
           renderSelectionSwatches(item);
-          requestRender(8);
+          requestRender(4);
         };
         rArt.appendChild(b);
       });
@@ -654,8 +814,9 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         b.onclick = () => {
           pushUndoSnapshot();
           item.setRugStyle(sw.key);
+          arch.markFloorReflectorDirty();
           renderSelectionSwatches(item);
-          requestRender(10, false, true);
+          requestRender(5, false, false);
         };
         rRug.appendChild(b);
       });
@@ -672,8 +833,10 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       pwr.textContent = item.lightEnabled ? 'Encendida' : 'Apagada';
       pwr.onclick = () => {
         item.toggleLight();
+        lightPool.sync(movableItems);
+        arch.markFloorReflectorDirty();
         renderSelectionSwatches(item);
-        requestRender(12, true, true);
+        requestRender(6, true, true);
       };
       rLight.appendChild(pwr);
       LIGHT_SWATCHES.forEach((hex) => {
@@ -682,8 +845,10 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         b.style.background = hex;
         b.onclick = () => {
           item.setFinish(hex);
+          lightPool.sync(movableItems);
+          arch.markFloorReflectorDirty();
           renderSelectionSwatches(item);
-          requestRender(10, false, true);
+          requestRender(5, false, true);
         };
         rLight.appendChild(b);
       });
@@ -700,8 +865,9 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         b.onclick = () => {
           pushUndoSnapshot();
           item.setFinish(hex);
+          arch.markFloorReflectorDirty();
           renderSelectionSwatches(item);
-          requestRender(10, false, true);
+          requestRender(5, false, false);
         };
         rFin.appendChild(b);
       });
@@ -711,7 +877,8 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       colPick.style.cssText = 'width:20px;height:20px;border-radius:999px;border:1px solid rgba(255,255,255,0.3);background:transparent;padding:0;cursor:pointer;flex-shrink:0';
       colPick.oninput = (e) => {
         item.setFinish(e.target.value);
-        requestRender(8, false, true);
+        arch.markFloorReflectorDirty();
+        requestRender(4, false, false);
       };
       rFin.appendChild(colPick);
       box.appendChild(rFin);
@@ -770,7 +937,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       document.getElementById('box-edit-dims').classList.add('hidden');
     }
     updateSelectedHUD();
-    requestRender(6);
+    requestRender(3);
   }
 
   function deleteSelectedItem() {
@@ -779,16 +946,22 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     const name = selectedItem.name;
     if (selectedItem.isCore) {
       selectedItem.group.visible = false;
+      lightPool.sync(movableItems);
+      arch.markFloorReflectorDirty();
       selectItem(null);
-      requestRender(14, true, true);
+      requestRender(6, true, false);
       showToast(`${name} ocultado (Restaurar en Diseños → Actual)`);
       return;
     }
     const idx = movableItems.indexOf(selectedItem);
     if (idx !== -1) movableItems.splice(idx, 1);
     scene.remove(selectedItem.group);
+    disposeHierarchyRecursive(selectedItem.group);
+    mirrorPortal.markMovablesDirty();
+    lightPool.sync(movableItems);
+    arch.markFloorReflectorDirty();
     selectItem(null);
-    requestRender(14, true, true);
+    requestRender(6, true, false);
     showToast(`${name} eliminado`);
   }
 
@@ -1049,17 +1222,19 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
           selectedItem.group.position.z = clamped.z;
         }
         selBoxHelper.setFromObject(selectedItem.group);
-        requestRender(10, true);
+        lightPool.sync(movableItems);
+        arch.markFloorReflectorDirty();
+        requestRender(5, true);
       }
     } else if (camCtrl.action === 'pan') {
       panCamera(dx, dy);
       applyCameraSpherical();
-      requestRender(10);
+      requestRender(5);
     } else if (camCtrl.action === 'orbit') {
       camCtrl.spherical.theta -= dx * 0.0066;
       camCtrl.spherical.phi -= dy * 0.0060;
       applyCameraSpherical();
-      requestRender(10);
+      requestRender(5);
     }
   });
 
@@ -1068,7 +1243,9 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     const movedDist = Math.hypot(e.clientX - downXY.x, e.clientY - downXY.y);
 
     if (camCtrl.action === 'drag') {
-      requestRender(14, true, true);
+      lightPool.sync(movableItems);
+      arch.markFloorReflectorDirty();
+      requestRender(6, true, false);
     }
 
     if (camCtrl.action === 'orbit' && movedDist < 6 && !laserActive) {
@@ -1093,7 +1270,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       camCtrl.prevPinch = 0;
       camCtrl.prevMid = null;
     }
-    requestRender(10);
+    requestRender(5);
   });
 
   renderer.domElement.addEventListener('wheel', (e) => {
@@ -1102,7 +1279,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     camCtrl.goalSpherical = null;
     camCtrl.spherical.radius *= e.deltaY > 0 ? 1.08 : 0.92;
     applyCameraSpherical();
-    requestRender(10);
+    requestRender(5);
   }, { passive: false });
 
   renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1146,9 +1323,12 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         btn.onclick = () => {
           pushUndoSnapshot();
           const item = spawnCatalogItem(type);
+          lightPool.sync(movableItems);
+          mirrorPortal.markMovablesDirty();
+          arch.markFloorReflectorDirty();
           setDockMode('move');
           selectItem(item);
-          requestRender(16, true, true);
+          requestRender(6, true, false);
           showToast(`Agregado: ${item.name}`);
         };
         grid.appendChild(btn);
@@ -1164,9 +1344,12 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
           pushUndoSnapshot();
           const item = spawnCatalogItem('custom', entry);
           item.catalogType = entry.id;
+          lightPool.sync(movableItems);
+          mirrorPortal.markMovablesDirty();
+          arch.markFloorReflectorDirty();
           setDockMode('move');
           selectItem(item);
-          requestRender(16, true, true);
+          requestRender(6, true, false);
           showToast(`Agregado: ${item.name}`);
         };
         grid.appendChild(btn);
@@ -1218,7 +1401,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         camCtrl.goalTarget = new THREE.Vector3(-12, 110, 275);
         camCtrl.goalSpherical = new THREE.Spherical(185, 1.24, 1.52);
       }
-      requestRender(8);
+      requestRender(5);
     });
   });
 
@@ -1237,8 +1420,9 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     arch.cutawayMode = mode;
     document.querySelectorAll('.cut-btn').forEach((b) => b.classList.toggle('btn-on', b.dataset.cut === mode));
     document.getElementById('btn-cut-cycle').textContent = cutNames[mode];
-    requestRender(10, false, false);
-    if (n8aoPass) n8aoPass.firstFrame();
+    if (renderQuality !== 'photo') arch.updateSmartCutaway(true);
+    requestRender(renderQuality === 'photo' ? 5 : 2, false, false);
+    if (n8aoPass && renderQuality === 'photo') n8aoPass.firstFrame();
   }
   document.querySelectorAll('.cut-btn').forEach((btn) => {
     btn.addEventListener('click', () => setCutawayMode(btn.dataset.cut));
@@ -1317,18 +1501,21 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
 
   // Lighting, Individual Ceiling LEDs & Wall Swatches
   function updateCeilingLightsIntensity() {
+    const isPhoto = renderQuality === 'photo';
     ceilingLightsRig.forEach((rig) => {
       const on = rig.enabled && ledScale > 0.02;
-      rig.spot.visible = on;
-      rig.spot.intensity = (currentMood === 'noche' ? 45 : 95) * ledScale;
-      rig.area.visible = on && renderQuality === 'photo';
-      rig.area.intensity = (currentMood === 'noche' ? 0.8 : 1.3) * ledScale;
-      rig.fill.visible = on;
-      rig.fill.intensity = (currentMood === 'noche' ? 8 : 18) * ledScale;
+      rig.spot.visible = isPhoto;
+      rig.spot.intensity = on ? (currentMood === 'noche' ? 48 : 112) * ledScale : 0;
+      rig.fill.visible = isPhoto;
+      rig.fill.intensity = on ? (currentMood === 'noche' ? 9 : 22) * ledScale : 0;
       rig.fixture.enabled = on;
       rig.fixture.coreMat.emissiveIntensity = on ? (currentMood === 'noche' ? 1.4 : 3.2 * ledScale) : 0.0;
-      rig.fixture.halo.visible = on && renderQuality === 'photo';
+      rig.fixture.halo.visible = on && isPhoto;
     });
+    syncLofiLights();
+    if (typeof mirrorPortal !== 'undefined') {
+      mirrorPortal.setMood(currentMood, ledScale);
+    }
   }
 
   document.getElementById('btn-light').addEventListener('click', () => {
@@ -1339,7 +1526,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     const val = parseInt(e.target.value, 10);
     renderer.toneMappingExposure = val / 100;
     document.getElementById('val-exposure').textContent = `${val}%`;
-    requestRender(5);
+    requestRender(3);
   });
 
   document.getElementById('rng-led').addEventListener('input', (e) => {
@@ -1347,20 +1534,20 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     ledScale = val / 100;
     document.getElementById('val-led').textContent = `${val}%`;
     updateCeilingLightsIntensity();
-    requestRender(8, false, true);
+    requestRender(5, false, true);
   });
 
   document.getElementById('btn-led-back').addEventListener('click', (e) => {
     ceilingLightsRig[0].enabled = !ceilingLightsRig[0].enabled;
     e.currentTarget.classList.toggle('btn-on', ceilingLightsRig[0].enabled);
     updateCeilingLightsIntensity();
-    requestRender(8, true, true);
+    requestRender(6, true, true);
   });
   document.getElementById('btn-led-front').addEventListener('click', (e) => {
     ceilingLightsRig[1].enabled = !ceilingLightsRig[1].enabled;
     e.currentTarget.classList.toggle('btn-on', ceilingLightsRig[1].enabled);
     updateCeilingLightsIntensity();
-    requestRender(8, true, true);
+    requestRender(6, true, true);
   });
 
   document.querySelectorAll('.mood-btn').forEach((btn) => {
@@ -1375,12 +1562,11 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         hemiLight.intensity = 0.36;
         ceilingLightsRig.forEach((r) => {
           r.spot.color.set('#fffaf2');
-          r.area.color.set('#fffaf2');
           r.fill.color.set('#fffaf2');
           r.fixture.coreMat.emissive.set('#fffbf0');
         });
-        floorBounceLight.intensity = 0.18;
-        transomFill.intensity = 0.12;
+        floorBounceLight.intensity = 0.20;
+        transomFill.intensity = 0.14;
         scene.environmentIntensity = 0.36;
         ledScale = 1.0;
         renderer.toneMappingExposure = 1.04;
@@ -1390,12 +1576,11 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         hemiLight.intensity = 0.28;
         ceilingLightsRig.forEach((r) => {
           r.spot.color.set('#ffd28a');
-          r.area.color.set('#ffd28a');
           r.fill.color.set('#ffc978');
           r.fixture.coreMat.emissive.set('#ffd690');
         });
-        floorBounceLight.intensity = 0.12;
-        transomFill.intensity = 0.08;
+        floorBounceLight.intensity = 0.13;
+        transomFill.intensity = 0.09;
         scene.environmentIntensity = 0.30;
         ledScale = 0.92;
         renderer.toneMappingExposure = 1.02;
@@ -1405,12 +1590,11 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         hemiLight.intensity = 0.14;
         ceilingLightsRig.forEach((r) => {
           r.spot.color.set('#94a3b8');
-          r.area.color.set('#94a3b8');
           r.fill.color.set('#64748b');
           r.fixture.coreMat.emissive.set('#cbd5e1');
         });
-        floorBounceLight.intensity = 0.03;
-        transomFill.intensity = 0.03;
+        floorBounceLight.intensity = 0.04;
+        transomFill.intensity = 0.04;
         scene.environmentIntensity = 0.20;
         ledScale = 0.16;
         renderer.toneMappingExposure = 1.08;
@@ -1419,11 +1603,9 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         hemiLight.groundColor.set(0x16133a);
         hemiLight.intensity = 0.24;
         ceilingLightsRig[0].spot.color.set('#38bdf8');
-        ceilingLightsRig[0].area.color.set('#38bdf8');
         ceilingLightsRig[0].fill.color.set('#38bdf8');
         ceilingLightsRig[0].fixture.coreMat.emissive.set('#38bdf8');
         ceilingLightsRig[1].spot.color.set('#c084fc');
-        ceilingLightsRig[1].area.color.set('#c084fc');
         ceilingLightsRig[1].fill.color.set('#c084fc');
         ceilingLightsRig[1].fixture.coreMat.emissive.set('#c084fc');
         floorBounceLight.intensity = 0.08;
@@ -1435,7 +1617,8 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
 
       if (deskItem.accentLights) {
         deskItem.accentLights.forEach((l) => {
-          l.visible = renderQuality === 'photo' || currentMood === 'noche' || currentMood === 'rgb';
+          l.visible = renderQuality === 'photo';
+          l.intensity = l.userData.nominalIntensity || 44;
         });
       }
 
@@ -1444,7 +1627,8 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       document.getElementById('rng-led').value = Math.round(ledScale * 100);
       document.getElementById('val-led').textContent = `${Math.round(ledScale * 100)}%`;
       updateCeilingLightsIntensity();
-      requestRender(8, true, true);
+      arch.markFloorReflectorDirty();
+      requestRender(6, true, true);
     });
   });
 
@@ -1453,7 +1637,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       document.querySelectorAll('.wall-sw').forEach((s) => s.classList.remove('active'));
       sw.classList.add('active');
       arch.setWallTint(sw.dataset.wall);
-      requestRender(14, false, true);
+      requestRender(6, false, true);
     });
   });
 
@@ -1462,14 +1646,14 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     const prevSel = selectedItem;
     selectItem(null);
     document.getElementById('pop-light').classList.add('hidden');
-    if (shadowDirty) {
+    const isPhoto = renderQuality === 'photo';
+    if (shadowDirty && isPhoto) {
       renderer.shadowMap.needsUpdate = true;
       shadowDirty = false;
     }
-    if (iblDirty) refreshRoomIBL(selBoxHelper);
-    arch.renderMirrorReflection(renderer, selBoxHelper);
-    if (renderQuality === 'photo' && composer) composer.render();
-    else renderer.render(scene, camera);
+    const beautyTarget = isPhoto && composer && n8aoPass ? n8aoPass.beautyRenderTarget : null;
+    mirrorPortal.renderMainAndMirror(renderer, scene, beautyTarget, movableItems);
+    if (isPhoto && composer) composer.render();
 
     const dataUrl = renderer.domElement.toDataURL('image/png');
     const a = document.createElement('a');
@@ -1477,7 +1661,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     a.href = dataUrl;
     a.click();
     if (prevSel) selectItem(prevSel);
-    requestRender(6);
+    requestRender(3);
     showToast('Foto PNG guardada');
   });
 
@@ -1500,8 +1684,10 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     );
     selectedItem.group.position.x = clamped.x;
     selectedItem.group.position.z = clamped.z;
+    lightPool.sync(movableItems);
+    arch.markFloorReflectorDirty();
     updateSelectedHUD();
-    requestRender(10, true);
+    requestRender(6, true);
   }
 
   document.getElementById('rot-m45').addEventListener('click', () => rotateSelected(-Math.PI / 4));
@@ -1521,8 +1707,10 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     selectedItem.group.position.x = snapped.x;
     selectedItem.group.position.z = snapped.z;
     selectedItem.group.rotation.y = snapped.rotY;
+    lightPool.sync(movableItems);
+    arch.markFloorReflectorDirty();
     updateSelectedHUD();
-    requestRender(12, true);
+    requestRender(6, true);
     showToast('Pegado a pared');
   });
 
@@ -1532,7 +1720,9 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     selectedItem.group.position.y = yVal;
     document.getElementById('val-elev').textContent = `${Math.round(yVal)} cm`;
     selBoxHelper.setFromObject(selectedItem.group);
-    requestRender(8, true);
+    lightPool.sync(movableItems);
+    arch.markFloorReflectorDirty();
+    requestRender(5, true);
   });
 
   document.getElementById('btn-edit-dims').addEventListener('click', () => {
@@ -1559,8 +1749,10 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     );
     selectedItem.group.position.x = clamped.x;
     selectedItem.group.position.z = clamped.z;
+    lightPool.sync(movableItems);
+    arch.markFloorReflectorDirty();
     updateSelectedHUD();
-    requestRender(14, true, true);
+    requestRender(6, true, false);
     showToast(`Medidas: ${Math.round(nw)}×${Math.round(nd)}×${Math.round(nh)} cm`);
   });
 
@@ -1580,8 +1772,11 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       elevatable: selectedItem.elevatable,
       wallMount: selectedItem.wallMount
     });
+    lightPool.sync(movableItems);
+    mirrorPortal.markMovablesDirty();
+    arch.markFloorReflectorDirty();
     selectItem(item);
-    requestRender(14, true, true);
+    requestRender(6, true, false);
     showToast('Objeto duplicado');
   });
 
@@ -1596,9 +1791,12 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     const h = Math.max(2, Math.min(230, parseFloat(document.getElementById('c-h').value) || 75));
     const color = document.getElementById('c-col').value;
     const item = spawnCatalogItem('custom', { name, w, d, h, y: 0, color, elevatable: true });
+    lightPool.sync(movableItems);
+    mirrorPortal.markMovablesDirty();
+    arch.markFloorReflectorDirty();
     setDockMode('move');
     selectItem(item);
-    requestRender(14, true, true);
+    requestRender(6, true, false);
     showToast(`Creado: ${name} (${w}×${d}×${h} cm)`);
   });
 
@@ -1716,6 +1914,35 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
   }
 
   let lastMs = performance.now();
+  let frameCounter = 0;
+  let lastMirrorDrawn = false;
+  let lastRenderMs = 0;
+
+  window.__ROOM_PERF__ = {
+    get quality() { return renderQuality; },
+    get mirrorVisible() { return lastMirrorDrawn; },
+    get frameCount() { return frameCounter; },
+    get lastRenderMs() { return lastRenderMs; },
+    get drawCalls() { return renderer.info.render.calls; },
+    get triangles() { return renderer.info.render.triangles; },
+    get programs() { return renderer.info.programs ? renderer.info.programs.length : 0; },
+    applyRenderMode: (m) => applyRenderMode(m),
+    setCutawayMode: (m) => setCutawayMode(m),
+    setCameraView: (camMode) => {
+      const btn = document.querySelector(`.cam-btn[data-cam="${camMode}"]`);
+      if (btn) btn.click();
+    },
+    setCameraOrbit: (tx, ty, tz, radius, phi, theta) => {
+      camCtrl.goalTarget = null;
+      camCtrl.goalSpherical = null;
+      camCtrl.target.set(tx, ty, tz);
+      camCtrl.spherical.set(radius, phi, theta);
+      applyCameraSpherical();
+      arch.updateSmartCutaway(true);
+      requestRender(renderQuality === 'photo' ? 5 : 2, false, false);
+    }
+  };
+
   function animate() {
     requestAnimationFrame(animate);
 
@@ -1744,13 +1971,12 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         applyCameraSpherical();
         camCtrl.goalTarget = null;
         camCtrl.goalSpherical = null;
-        mirrorDirty = true;
-        renderBudget = Math.max(renderBudget, 4);
+        renderBudget = Math.max(renderBudget, renderQuality === 'photo' ? 3 : 1);
       }
     }
 
     const cutMoving = arch.updateSmartCutaway(false);
-    if (cutMoving && n8aoPass) n8aoPass.firstFrame();
+    if (cutMoving && n8aoPass && renderQuality === 'photo') n8aoPass.firstFrame();
 
     updateLiveClearances();
 
@@ -1762,40 +1988,39 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       projectToScreen(laserPts[0].clone().add(laserPts[1]).multiplyScalar(0.5), tagLaser);
     }
 
-    const needsRender = camMoving || !!camCtrl.action || cutMoving || renderBudget > 0 || shadowDirty || iblDirty;
+    const needsRender = camMoving || !!camCtrl.action || cutMoving || renderBudget > 0 || shadowDirty;
     if (!needsRender) return;
 
     if (renderBudget > 0) renderBudget--;
 
-    if (shadowDirty) {
+    const t0 = performance.now();
+    const isPhoto = renderQuality === 'photo';
+    if (shadowDirty && isPhoto) {
       renderer.shadowMap.needsUpdate = true;
+      shadowDirty = false;
+    } else if (!isPhoto) {
       shadowDirty = false;
     }
 
-    if (iblDirty && camCtrl.action !== 'drag') {
-      refreshRoomIBL(selBoxHelper);
-    }
+    const beautyTarget = isPhoto && composer && n8aoPass ? n8aoPass.beautyRenderTarget : null;
+    lastMirrorDrawn = mirrorPortal.renderMainAndMirror(renderer, scene, beautyTarget, movableItems);
 
-    if (mirrorDirty || camMoving || cutMoving || !!camCtrl.action) {
-      arch.renderMirrorReflection(renderer, selBoxHelper);
-      mirrorDirty = false;
-    }
-
-    if (renderQuality === 'photo' && composer) {
+    if (isPhoto && composer) {
       composer.render();
-    } else {
-      renderer.render(scene, camera);
     }
+    lastRenderMs = performance.now() - t0;
+    frameCounter++;
   }
 
-  syncViewport();
   applyPreset('actual', true);
   applyRenderMode(composer ? 'photo' : 'lofi');
   updateCeilingLightsIntensity();
   arch.updateSmartCutaway(true);
-  renderer.shadowMap.needsUpdate = true;
-  refreshRoomIBL(selBoxHelper);
-  requestRender(6, true, false);
+  lightPool.sync(movableItems);
+  mirrorPortal.setMood(currentMood, ledScale);
+  syncViewport();
+  scheduleIBLRefresh(450);
+  requestRender(4, true, false);
   animate();
   window.addEventListener('load', syncViewport);
 })();

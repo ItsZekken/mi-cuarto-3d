@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clampToRoomPolygon, snapToNearestWall, DESK_HEIGHT } from '../room/constants.js';
+import { getSharedUnitPlane, mergeStaticGeometries } from '../room/optimizer.js';
 import {
   makeWoodGrainPBR,
   makeRugPBR,
@@ -34,15 +35,21 @@ export const CATALOG = {
 export function createCatalogSpawner(registerMovable) {
   const contactShadowTex = makeSoftContactShadowTexture();
   const woodOak = makeWoodGrainPBR('#b8895a', 0.16, 1, 2);
+  const instDummy = new THREE.Object3D();
 
   function addContactShadow(g, w, d, opacity = 0.34) {
     const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, d),
+      getSharedUnitPlane(),
       new THREE.MeshBasicMaterial({ map: contactShadowTex, transparent: true, opacity, depthWrite: false })
     );
+    m.scale.set(w, d, 1);
     m.rotation.x = -Math.PI / 2;
     m.position.y = 0.2;
     m.userData.cannotReceiveAO = true;
+    m.userData.isContactShadow = true;
+    m.userData.noFidelitySwap = true;
+    m.userData.skipMirror = true;
+    m.userData.skipReflectorLayer = true;
     g.add(m);
   }
 
@@ -56,7 +63,7 @@ export function createCatalogSpawner(registerMovable) {
     const g = new THREE.Group();
 
     let primaryMat = null;
-    let accentLight = null;
+    let lightConfig = null;
     let emissiveMat = null;
     let artScreenMat = null;
     let rugMat = null;
@@ -68,7 +75,7 @@ export function createCatalogSpawner(registerMovable) {
       if (built) {
         g.add(built.group || built);
         primaryMat = built.primaryMat || null;
-        accentLight = built.accentLight || null;
+        lightConfig = built.lightConfig || null;
         emissiveMat = built.emissiveMat || null;
       }
     } else if (type === 'wpc') {
@@ -78,32 +85,36 @@ export function createCatalogSpawner(registerMovable) {
       felt.receiveShadow = true;
       g.add(felt);
 
-      primaryMat = new THREE.MeshPhysicalMaterial({
+      primaryMat = new THREE.MeshStandardMaterial({
         color,
         map: woodOak.map,
         normalMap: woodOak.normalMap,
         normalScale: new THREE.Vector2(0.4, 0.4),
         roughness: 0.56,
-        clearcoat: 0.08
+        metalness: 0.03
       });
       const slatCount = Math.max(4, Math.round(w / 4.8));
       const pitch = w / slatCount;
       const slatW = pitch * 0.62;
       const slatGeo = new THREE.BoxGeometry(slatW, h, d - 0.8);
+      const slatInst = new THREE.InstancedMesh(slatGeo, primaryMat, slatCount);
+      slatInst.castShadow = true;
+      slatInst.receiveShadow = true;
       for (let i = 0; i < slatCount; i++) {
-        const slat = new THREE.Mesh(slatGeo, primaryMat);
-        slat.position.set(-w / 2 + pitch * (i + 0.5), h / 2, 0.4);
-        slat.castShadow = true;
-        slat.receiveShadow = true;
-        g.add(slat);
+        instDummy.position.set(-w / 2 + pitch * (i + 0.5), h / 2, 0.4);
+        instDummy.rotation.set(0, 0, 0);
+        instDummy.scale.set(1, 1, 1);
+        instDummy.updateMatrix();
+        slatInst.setMatrixAt(i, instDummy.matrix);
       }
+      g.add(slatInst);
     } else if (type === 'repisa') {
-      primaryMat = new THREE.MeshPhysicalMaterial({
+      primaryMat = new THREE.MeshStandardMaterial({
         color,
         normalMap: woodOak.normalMap,
         normalScale: new THREE.Vector2(0.25, 0.25),
         roughness: 0.36,
-        clearcoat: 0.14
+        metalness: 0.04
       });
       const shelfShape = makeRoundedRectShape(w, d, 1.5);
       const shelfGeo = new THREE.ExtrudeGeometry(shelfShape, { depth: h, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.2, bevelThickness: 0.2 });
@@ -123,6 +134,7 @@ export function createCatalogSpawner(registerMovable) {
         );
         book.position.set(-w * 0.32 + idx * 3.6, h + (19 - idx * 1.5) / 2, 0);
         book.castShadow = true;
+        book.userData.skipReflectorLayer = true;
         g.add(book);
       });
       const miniPot = new THREE.Mesh(
@@ -131,24 +143,28 @@ export function createCatalogSpawner(registerMovable) {
       );
       miniPot.position.set(w * 0.28, h + 3.5, 1);
       miniPot.castShadow = true;
+      miniPot.userData.skipReflectorLayer = true;
       const miniLeaf = new THREE.Mesh(
         new THREE.SphereGeometry(4.2, 12, 10),
         new THREE.MeshStandardMaterial({ color: '#2e6f40', roughness: 0.68 })
       );
       miniLeaf.position.set(w * 0.28, h + 8.5, 1);
+      miniLeaf.userData.skipReflectorLayer = true;
       g.add(miniPot, miniLeaf);
     } else if (type === 'cuadro') {
       primaryMat = new THREE.MeshStandardMaterial({ color, roughness: 0.45 });
       const frameThick = 2.4;
-      const top = new THREE.Mesh(new THREE.BoxGeometry(w, frameThick, d), primaryMat);
-      top.position.set(0, h - frameThick / 2, 0);
-      const bot = new THREE.Mesh(new THREE.BoxGeometry(w, frameThick, d), primaryMat);
-      bot.position.set(0, frameThick / 2, 0);
-      const left = new THREE.Mesh(new THREE.BoxGeometry(frameThick, h, d), primaryMat);
-      left.position.set(-w / 2 + frameThick / 2, h / 2, 0);
-      const right = new THREE.Mesh(new THREE.BoxGeometry(frameThick, h, d), primaryMat);
-      right.position.set(w / 2 - frameThick / 2, h / 2, 0);
-      [top, bot, left, right].forEach((m) => { m.castShadow = true; m.receiveShadow = true; });
+      const frameMesh = new THREE.Mesh(
+        mergeStaticGeometries([
+          { geo: new THREE.BoxGeometry(w, frameThick, d), pos: [0, h - frameThick / 2, 0] },
+          { geo: new THREE.BoxGeometry(w, frameThick, d), pos: [0, frameThick / 2, 0] },
+          { geo: new THREE.BoxGeometry(frameThick, h, d), pos: [-w / 2 + frameThick / 2, h / 2, 0] },
+          { geo: new THREE.BoxGeometry(frameThick, h, d), pos: [w / 2 - frameThick / 2, h / 2, 0] }
+        ]),
+        primaryMat
+      );
+      frameMesh.castShadow = true;
+      frameMesh.receiveShadow = true;
 
       artScreenMat = new THREE.MeshStandardMaterial({
         map: makeWallArtTexture(customOpts.artStyle || 'bauhaus'),
@@ -162,7 +178,9 @@ export function createCatalogSpawner(registerMovable) {
         new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, clearcoat: 1.0, transparent: true, opacity: 0.14 })
       );
       glass.position.set(0, h / 2, d * 0.45);
-      g.add(top, bot, left, right, art, glass);
+      glass.userData.skipMirror = true;
+      glass.userData.skipReflectorLayer = true;
+      g.add(frameMesh, art, glass);
     } else if (type === 'pegboard') {
       primaryMat = new THREE.MeshStandardMaterial({ color, roughness: 0.48 });
       const boardShape = makeRoundedRectShape(w, h, 3);
@@ -174,19 +192,31 @@ export function createCatalogSpawner(registerMovable) {
       g.add(board);
 
       const holeMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.8 });
+      const holeCoords = [];
       for (let gx = -w * 0.38; gx <= w * 0.38; gx += 12) {
         for (let gy = 10; gy <= h - 10; gy += 12) {
-          const slot = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.2, 0.2), holeMat);
-          slot.position.set(gx, gy, 0.9);
-          g.add(slot);
+          holeCoords.push([gx, gy]);
         }
+      }
+      if (holeCoords.length > 0) {
+        const holeInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.1, 3.2, 0.2), holeMat, holeCoords.length);
+        holeInst.userData.skipMirror = true;
+        holeInst.userData.skipReflectorLayer = true;
+        holeCoords.forEach(([gx, gy], idx) => {
+          instDummy.position.set(gx, gy, 0.9);
+          instDummy.rotation.set(0, 0, 0);
+          instDummy.scale.set(1, 1, 1);
+          instDummy.updateMatrix();
+          holeInst.setMatrixAt(idx, instDummy.matrix);
+        });
+        g.add(holeInst);
       }
       const tray = new THREE.Mesh(new THREE.BoxGeometry(28, 3, 9), primaryMat);
       tray.position.set(-16, 16, 5);
       tray.castShadow = true;
       g.add(tray);
     } else if (type === 'panel') {
-      primaryMat = new THREE.MeshPhysicalMaterial({ color, roughness: 0.94, sheen: 0.5 });
+      primaryMat = new THREE.MeshStandardMaterial({ color, roughness: 0.92 });
       const base = new THREE.Mesh(new THREE.BoxGeometry(w, h, 2.2), primaryMat);
       base.position.set(0, h / 2, -d / 2 + 1.1);
       base.castShadow = true;
@@ -194,13 +224,17 @@ export function createCatalogSpawner(registerMovable) {
       g.add(base);
       const ribs = 6;
       const rw = w / ribs;
+      const ribInst = new THREE.InstancedMesh(new THREE.BoxGeometry(rw * 0.65, h - 2, d - 2.2), primaryMat, ribs);
+      ribInst.castShadow = true;
+      ribInst.receiveShadow = true;
       for (let i = 0; i < ribs; i++) {
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(rw * 0.65, h - 2, d - 2.2), primaryMat);
-        rib.position.set(-w / 2 + rw * (i + 0.5), h / 2, 0.8);
-        rib.castShadow = true;
-        rib.receiveShadow = true;
-        g.add(rib);
+        instDummy.position.set(-w / 2 + rw * (i + 0.5), h / 2, 0.8);
+        instDummy.rotation.set(0, 0, 0);
+        instDummy.scale.set(1, 1, 1);
+        instDummy.updateMatrix();
+        ribInst.setMatrixAt(i, instDummy.matrix);
       }
+      g.add(ribInst);
     } else if (type === 'lampara') {
       addContactShadow(g, w + 10, d + 10, 0.35);
       const metalMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.35, metalness: 0.72 });
@@ -211,12 +245,11 @@ export function createCatalogSpawner(registerMovable) {
       pole.position.y = (h - 28) / 2 + 2.4;
       pole.castShadow = true;
 
-      primaryMat = new THREE.MeshPhysicalMaterial({
+      primaryMat = new THREE.MeshStandardMaterial({
         color,
         emissive: '#ffb74d',
         emissiveIntensity: 0.95,
-        roughness: 0.62,
-        sheen: 0.5,
+        roughness: 0.65,
         side: THREE.DoubleSide
       });
       emissiveMat = primaryMat;
@@ -227,10 +260,10 @@ export function createCatalogSpawner(registerMovable) {
         new THREE.MeshStandardMaterial({ color: '#fffbeb', emissive: '#ffdf9e', emissiveIntensity: 2.2 })
       );
       bulb.position.y = h - 15;
+      bulb.userData.skipReflectorLayer = true;
 
-      accentLight = new THREE.PointLight('#ffcf87', 170, 320, 1.15);
-      accentLight.position.set(0, h - 14, 0);
-      g.add(base, pole, shade, bulb, accentLight);
+      lightConfig = { color: '#ffcf87', intensity: 170, distance: 320, decay: 1.15, localPos: new THREE.Vector3(0, h - 14, 0) };
+      g.add(base, pole, shade, bulb);
     } else if (type === 'velador') {
       addContactShadow(g, w + 4, d + 4, 0.25);
       const stemMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.25, metalness: 0.4 });
@@ -248,9 +281,8 @@ export function createCatalogSpawner(registerMovable) {
       const dome = new THREE.Mesh(new THREE.SphereGeometry(w * 0.5, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.58), primaryMat);
       dome.scale.set(1, 0.72, 1);
       dome.position.y = h * 0.58;
-      accentLight = new THREE.PointLight(color, 115, 240, 1.15);
-      accentLight.position.set(0, h * 0.52, 0);
-      g.add(base, dome, accentLight);
+      lightConfig = { color, intensity: 115, distance: 240, decay: 1.15, localPos: new THREE.Vector3(0, h * 0.52, 0) };
+      g.add(base, dome);
     } else if (type === 'ledbar') {
       const alu = new THREE.Mesh(
         new THREE.BoxGeometry(w, h, 1.4),
@@ -266,16 +298,16 @@ export function createCatalogSpawner(registerMovable) {
       emissiveMat = primaryMat;
       const diffuser = new THREE.Mesh(new THREE.BoxGeometry(w - 2, h * 0.75, 1.0), primaryMat);
       diffuser.position.set(0, h / 2, 0.6);
-      accentLight = new THREE.PointLight(color, 135, 260, 1.15);
-      accentLight.position.set(0, h / 2, 12);
-      g.add(alu, diffuser, accentLight);
+      lightConfig = { color, intensity: 135, distance: 260, decay: 1.15, localPos: new THREE.Vector3(0, h / 2, 12) };
+      g.add(alu, diffuser);
     } else if (type === 'mesanoche') {
       addContactShadow(g, w + 8, d + 8, 0.36);
-      primaryMat = new THREE.MeshPhysicalMaterial({
+      primaryMat = new THREE.MeshStandardMaterial({
         color,
         normalMap: woodOak.normalMap,
         normalScale: new THREE.Vector2(0.25, 0.25),
-        roughness: 0.42
+        roughness: 0.42,
+        metalness: 0.03
       });
       const legH = 14;
       const bodyH = h - legH;
@@ -294,20 +326,25 @@ export function createCatalogSpawner(registerMovable) {
       );
       knob.rotation.x = Math.PI / 2;
       knob.position.set(0, legH + bodyH * 0.76, d / 2 + 1.0);
-      g.add(body, drawerLine, knob);
-      [[-w / 2 + 4, -d / 2 + 4], [w / 2 - 4, -d / 2 + 4], [-w / 2 + 4, d / 2 - 4], [w / 2 - 4, d / 2 - 4]].forEach(([lx, lz]) => {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.0, legH, 12), primaryMat);
-        leg.position.set(lx, legH / 2, lz);
-        leg.castShadow = true;
-        g.add(leg);
-      });
+      const legsMesh = new THREE.Mesh(
+        mergeStaticGeometries(
+          [[-w / 2 + 4, -d / 2 + 4], [w / 2 - 4, -d / 2 + 4], [-w / 2 + 4, d / 2 - 4], [w / 2 - 4, d / 2 - 4]].map(([lx, lz]) => ({
+            geo: new THREE.CylinderGeometry(1.5, 1.0, legH, 12),
+            pos: [lx, legH / 2, lz]
+          }))
+        ),
+        primaryMat
+      );
+      legsMesh.castShadow = true;
+      g.add(body, drawerLine, knob, legsMesh);
     } else if (type === 'cajonera') {
       addContactShadow(g, w + 10, d + 10, 0.38);
-      primaryMat = new THREE.MeshPhysicalMaterial({
+      primaryMat = new THREE.MeshStandardMaterial({
         color,
         normalMap: woodOak.normalMap,
         normalScale: new THREE.Vector2(0.2, 0.2),
-        roughness: 0.42
+        roughness: 0.42,
+        metalness: 0.03
       });
       const cabinet = new THREE.Mesh(new THREE.BoxGeometry(w, h - 6, d), primaryMat);
       cabinet.position.y = 6 + (h - 6) / 2;
@@ -315,19 +352,20 @@ export function createCatalogSpawner(registerMovable) {
       cabinet.receiveShadow = true;
       const plinth = new THREE.Mesh(new THREE.BoxGeometry(w - 4, 6, d - 4), new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.6 }));
       plinth.position.y = 3;
-      g.add(cabinet, plinth);
 
       const handleMat = new THREE.MeshStandardMaterial({ color: '#18181b', metalness: 0.7, roughness: 0.28 });
       const gapMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.8 });
       const drawerStep = (h - 10) / 4;
+      const gapParts = [];
+      const handleParts = [];
       for (let i = 0; i < 4; i++) {
         const dy = 8 + drawerStep * (i + 0.5);
-        const gap = new THREE.Mesh(new THREE.BoxGeometry(w - 2, 0.6, 0.8), gapMat);
-        gap.position.set(0, dy - drawerStep / 2, d / 2 - 0.1);
-        const handle = new THREE.Mesh(new THREE.BoxGeometry(12, 1.2, 2.0), handleMat);
-        handle.position.set(0, dy + 2, d / 2 + 0.8);
-        g.add(gap, handle);
+        gapParts.push({ geo: new THREE.BoxGeometry(w - 2, 0.6, 0.8), pos: [0, dy - drawerStep / 2, d / 2 - 0.1] });
+        handleParts.push({ geo: new THREE.BoxGeometry(12, 1.2, 2.0), pos: [0, dy + 2, d / 2 + 0.8] });
       }
+      const gapsMesh = new THREE.Mesh(mergeStaticGeometries(gapParts), gapMat);
+      const handlesMesh = new THREE.Mesh(mergeStaticGeometries(handleParts), handleMat);
+      g.add(cabinet, plinth, gapsMesh, handlesMesh);
     } else if (type === 'zapatero') {
       addContactShadow(g, w + 6, d + 6, 0.32);
       primaryMat = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.4 });
@@ -337,19 +375,20 @@ export function createCatalogSpawner(registerMovable) {
       );
       woodTop.position.y = h - 1.2;
       woodTop.castShadow = true;
-      g.add(woodTop);
-      [[-w / 2 + 2, -d / 2 + 2], [w / 2 - 2, -d / 2 + 2], [-w / 2 + 2, d / 2 - 2], [w / 2 - 2, d / 2 - 2]].forEach(([lx, lz]) => {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(2.4, h, 2.4), primaryMat);
-        post.position.set(lx, h / 2, lz);
-        post.castShadow = true;
-        g.add(post);
-      });
-      [10, 28, 44].forEach((sy) => {
-        const shelf = new THREE.Mesh(new THREE.BoxGeometry(w - 4, 1.5, d - 3), primaryMat);
-        shelf.position.y = sy;
-        shelf.castShadow = true;
-        g.add(shelf);
-      });
+
+      const frameParts = [
+        ...[[-w / 2 + 2, -d / 2 + 2], [w / 2 - 2, -d / 2 + 2], [-w / 2 + 2, d / 2 - 2], [w / 2 - 2, d / 2 - 2]].map(([lx, lz]) => ({
+          geo: new THREE.BoxGeometry(2.4, h, 2.4),
+          pos: [lx, h / 2, lz]
+        })),
+        ...[10, 28, 44].map((sy) => ({
+          geo: new THREE.BoxGeometry(w - 4, 1.5, d - 3),
+          pos: [0, sy, 0]
+        }))
+      ];
+      const frameMesh = new THREE.Mesh(mergeStaticGeometries(frameParts), primaryMat);
+      frameMesh.castShadow = true;
+      g.add(woodTop, frameMesh);
     } else if (type === 'puff') {
       addContactShadow(g, w + 8, d + 8, 0.36);
       primaryMat = new THREE.MeshPhysicalMaterial({
@@ -403,25 +442,29 @@ export function createCatalogSpawner(registerMovable) {
       g.add(curtain);
     } else if (type === 'escritorio') {
       addContactShadow(g, w + 8, d + 8, 0.32);
-      primaryMat = new THREE.MeshPhysicalMaterial({
+      primaryMat = new THREE.MeshStandardMaterial({
         color,
         normalMap: woodOak.normalMap,
         normalScale: new THREE.Vector2(0.18, 0.18),
         roughness: 0.28,
-        clearcoat: 0.18
+        metalness: 0.04
       });
       const top = new THREE.Mesh(new THREE.BoxGeometry(w, 2.5, d), primaryMat);
       top.position.y = h - 1.25;
       top.castShadow = true;
       top.receiveShadow = true;
-      g.add(top);
       const legMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.42, metalness: 0.65 });
-      [[-w / 2 + 4, -d / 2 + 4], [w / 2 - 4, -d / 2 + 4], [-w / 2 + 4, d / 2 - 4], [w / 2 - 4, d / 2 - 4]].forEach(([lx, lz]) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(3.5, h - 2.5, 3.5), legMat);
-        leg.position.set(lx, (h - 2.5) / 2, lz);
-        leg.castShadow = true;
-        g.add(leg);
-      });
+      const legsMesh = new THREE.Mesh(
+        mergeStaticGeometries(
+          [[-w / 2 + 4, -d / 2 + 4], [w / 2 - 4, -d / 2 + 4], [-w / 2 + 4, d / 2 - 4], [w / 2 - 4, d / 2 - 4]].map(([lx, lz]) => ({
+            geo: new THREE.BoxGeometry(3.5, h - 2.5, 3.5),
+            pos: [lx, (h - 2.5) / 2, lz]
+          }))
+        ),
+        legMat
+      );
+      legsMesh.castShadow = true;
+      g.add(top, legsMesh);
     } else if (type === 'alfombra') {
       const rugPBR = makeRugPBR(customOpts.rugStyle || 'cream');
       rugMat = new THREE.MeshPhysicalMaterial({
@@ -448,7 +491,7 @@ export function createCatalogSpawner(registerMovable) {
       g.add(mesh);
     } else if (type === 'planta') {
       addContactShadow(g, w * 0.9, d * 0.9, 0.34);
-      primaryMat = new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, clearcoat: 0.15 });
+      primaryMat = new THREE.MeshStandardMaterial({ color, roughness: 0.40, metalness: 0.04 });
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.30, w * 0.24, h * 0.30, 22), primaryMat);
       pot.position.y = h * 0.15;
       pot.castShadow = true;
@@ -458,12 +501,13 @@ export function createCatalogSpawner(registerMovable) {
         new THREE.MeshStandardMaterial({ color: '#2b2118', roughness: 0.95 })
       );
       soil.position.y = h * 0.29;
+      soil.userData.skipReflectorLayer = true;
       g.add(pot, soil);
 
-      const leafMat = new THREE.MeshPhysicalMaterial({
+      const leafMat = new THREE.MeshStandardMaterial({
         color: '#1e6b3a',
-        roughness: 0.38,
-        clearcoat: 0.22,
+        roughness: 0.34,
+        metalness: 0.04,
         side: THREE.DoubleSide
       });
       const leafShape = new THREE.Shape();
@@ -473,6 +517,10 @@ export function createCatalogSpawner(registerMovable) {
       leafShape.bezierCurveTo(0, 29, -3, 28, -7, 24);
       leafShape.bezierCurveTo(-13, 15, -10, 4, 0, 0);
       const leafGeo = new THREE.ShapeGeometry(leafShape, 12);
+      const leafInst = new THREE.InstancedMesh(leafGeo, leafMat, 9);
+      leafInst.castShadow = true;
+      const lDummy = new THREE.Object3D();
+      const stemParts = [];
 
       for (let i = 0; i < 9; i++) {
         const ang = (i / 9) * Math.PI * 2 + (i % 2) * 0.25;
@@ -482,17 +530,19 @@ export function createCatalogSpawner(registerMovable) {
           new THREE.Vector3(Math.cos(ang) * w * 0.15, h * heightFrac, Math.sin(ang) * w * 0.15),
           new THREE.Vector3(Math.cos(ang) * w * 0.32, h * (heightFrac + 0.12), Math.sin(ang) * w * 0.32)
         ]);
-        const stem = new THREE.Mesh(new THREE.TubeGeometry(stemCurve, 8, 0.55, 6, false), leafMat);
-        stem.castShadow = true;
+        stemParts.push({ geo: new THREE.TubeGeometry(stemCurve, 6, 0.55, 5, false) });
 
-        const leaf = new THREE.Mesh(leafGeo, leafMat);
-        leaf.scale.setScalar(0.75 + (i % 3) * 0.14);
-        leaf.position.set(Math.cos(ang) * w * 0.32, h * (heightFrac + 0.12), Math.sin(ang) * w * 0.32);
-        leaf.rotation.y = -ang + Math.PI / 2;
-        leaf.rotation.x = 0.85 + (i % 3) * 0.15;
-        leaf.castShadow = true;
-        g.add(stem, leaf);
+        lDummy.position.set(Math.cos(ang) * w * 0.32, h * (heightFrac + 0.12), Math.sin(ang) * w * 0.32);
+        lDummy.rotation.set(0.85 + (i % 3) * 0.15, -ang + Math.PI / 2, 0, 'YXZ');
+        lDummy.scale.setScalar(0.75 + (i % 3) * 0.14);
+        lDummy.updateMatrix();
+        leafInst.setMatrixAt(i, lDummy.matrix);
       }
+      const stemsMesh = new THREE.Mesh(mergeStaticGeometries(stemParts), leafMat);
+      stemsMesh.castShadow = true;
+      stemsMesh.userData.skipReflectorLayer = true;
+      stemsMesh.userData.skipMirror = true;
+      g.add(stemsMesh, leafInst);
     } else if (type === 'sansevieria') {
       addContactShadow(g, w * 0.9, d * 0.9, 0.30);
       primaryMat = new THREE.MeshStandardMaterial({ color, roughness: 0.72 });
@@ -500,19 +550,21 @@ export function createCatalogSpawner(registerMovable) {
       pot.position.y = h * 0.16;
       pot.castShadow = true;
       g.add(pot);
-      const bladeMat = new THREE.MeshPhysicalMaterial({ color: '#3b6e4c', roughness: 0.42, clearcoat: 0.18, side: THREE.DoubleSide });
+      const bladeMat = new THREE.MeshStandardMaterial({ color: '#3b6e4c', roughness: 0.36, metalness: 0.04, side: THREE.DoubleSide });
+      const bladeInst = new THREE.InstancedMesh(new THREE.ConeGeometry(2.6, 1, 4), bladeMat, 11);
+      bladeInst.castShadow = true;
+      const bDummy = new THREE.Object3D();
       for (let i = 0; i < 11; i++) {
         const ang = (i / 11) * Math.PI * 2;
         const r = (i % 3) * 2.5 + 1.5;
         const bh = h * (0.48 + (i % 4) * 0.11);
-        const blade = new THREE.Mesh(new THREE.ConeGeometry(2.6, bh, 4), bladeMat);
-        blade.scale.set(1, 1, 0.22);
-        blade.position.set(Math.cos(ang) * r, h * 0.28 + bh * 0.45, Math.sin(ang) * r);
-        blade.rotation.y = -ang;
-        blade.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.06;
-        blade.castShadow = true;
-        g.add(blade);
+        bDummy.position.set(Math.cos(ang) * r, h * 0.28 + bh * 0.45, Math.sin(ang) * r);
+        bDummy.rotation.set(0, -ang, (i % 2 === 0 ? 1 : -1) * 0.06, 'YXZ');
+        bDummy.scale.set(1, bh, 0.22);
+        bDummy.updateMatrix();
+        bladeInst.setMatrixAt(i, bDummy.matrix);
       }
+      g.add(bladeInst);
     } else {
       addContactShadow(g, w + 4, d + 4, 0.28);
       primaryMat = new THREE.MeshStandardMaterial({
@@ -525,6 +577,11 @@ export function createCatalogSpawner(registerMovable) {
       mesh.receiveShadow = true;
       g.add(mesh);
     }
+
+    if (primaryMat) primaryMat.userData.dynamicMaterial = true;
+    if (artScreenMat) artScreenMat.userData.dynamicMaterial = true;
+    if (rugMat) rugMat.userData.dynamicMaterial = true;
+    if (emissiveMat) emissiveMat.userData.dynamicMaterial = true;
 
     let startX = customOpts.x !== undefined ? customOpts.x : 118;
     let startZ = customOpts.z !== undefined ? customOpts.z : 195;
@@ -557,40 +614,35 @@ export function createCatalogSpawner(registerMovable) {
       isCore: false,
       isArt: !!cfg.isArt,
       isRug: !!cfg.isRug,
-      hasLight: !!cfg.hasLight || !!accentLight,
+      hasLight: !!cfg.hasLight || !!lightConfig,
       customizableFinish: cfg.customizableFinish !== false,
       finishColor: color,
       artStyle: customOpts.artStyle || 'bauhaus',
       rugStyle: customOpts.rugStyle || 'cream',
       lightEnabled: true,
-      accentLights: accentLight ? [accentLight] : [],
+      lightConfig,
+      accentLights: [],
       setFinish(hex) {
         this.finishColor = hex;
         if (primaryMat) primaryMat.color.set(hex);
-        if (accentLight && cfg.hasLight) accentLight.color.set(hex);
+        if (lightConfig && cfg.hasLight) lightConfig.color = hex;
         if (emissiveMat) emissiveMat.emissive.set(hex);
       },
       setArtStyle(styleKey) {
         if (!artScreenMat) return;
         this.artStyle = styleKey;
-        if (artScreenMat.map) artScreenMat.map.dispose();
         artScreenMat.map = makeWallArtTexture(styleKey);
-        artScreenMat.needsUpdate = true;
       },
       setRugStyle(styleKey) {
         if (!rugMat) return;
         this.rugStyle = styleKey;
         const pbr = makeRugPBR(styleKey);
-        if (rugMat.map) rugMat.map.dispose();
-        if (rugMat.normalMap) rugMat.normalMap.dispose();
         rugMat.map = pbr.map;
         rugMat.normalMap = pbr.normalMap;
-        rugMat.needsUpdate = true;
       },
       toggleLight(on) {
         lightEnabled = on !== undefined ? on : !lightEnabled;
         this.lightEnabled = lightEnabled;
-        if (accentLight) accentLight.visible = lightEnabled;
         if (emissiveMat) emissiveMat.emissiveIntensity = lightEnabled ? (type === 'ledbar' ? 1.9 : 1.05) : 0.0;
       }
     });
