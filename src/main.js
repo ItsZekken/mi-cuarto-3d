@@ -1581,10 +1581,15 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     zapatero: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M4 6h16v14M4 6v14M4 11h16M4 16h16"/></svg>',
     puff: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><ellipse cx="12" cy="14" rx="8" ry="5"/><path d="M5 14v2a7 4 0 0014 0v-2"/></svg>',
     cortina: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 5h18M5 5v15c2-1 2 1 4 0s2 1 4 0 2 1 4 0 2 1 2 0V5"/></svg>',
+    closet_listones: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M12 4v16M6.5 4v16M9.2 4v16M14.8 4v16M17.5 4v16"/></svg>',
+    closet_vidrio: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M12 4v16M3 9.5h18M3 14.5h18"/></svg>',
+    closet_liso: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M12 4v16M10 10v4M14 10v4"/></svg>',
     escritorio: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 8h18v3H3zM5 11v9M19 11v9"/></svg>',
     alfombra: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><rect x="6" y="9" width="12" height="6" rx="1"/></svg>',
     planta: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M8 14h8l-1.2 6H9.2L8 14zM12 14V7M12 10c-3-3-6-2-6-2s0 3 4 4M12 9c3-3 6-2 6-2s0 3-4 4"/></svg>',
     sansevieria: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M8 15h8l-1 5H9l-1-5zM10 15L9 5l2 5M12 15V4l2 6M14 15l2-9-1 9"/></svg>',
+    guitar_tele: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 3v9M10 4l2-1 1 2M9 12c-1.5 1-2.5 3-2 5.5C7.4 19.8 9.2 21 12 21s4.6-1.2 5-3.5c.4-2-.4-4-1.5-4.5-1-.5-1.5 1-2.5 1h-1c-1 0-1.5-2-3-2z"/></svg>',
+    guitar_fender_acustica: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 3v8M10 3.5h3.5M8.5 11.5C6.5 13 6 16 7 18.5 8 20.5 10 21 12 21s4-.5 5-2.5c1-2.5.4-5.2-1.5-6.2-1-.5-1.6.7-2.5.7h-1c-1 0-2-2.2-3.5-1.5z"/><circle cx="12" cy="15.5" r="1.4"/></svg>',
     custom: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>'
   };
 

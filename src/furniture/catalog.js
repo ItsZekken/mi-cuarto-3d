@@ -31,12 +31,17 @@ export const CATALOG = {
   cajonera:    { cat: 'muebles', name: 'Cómoda 4 cajones', w: 80,  d: 45,  h: 85,  y: 0,   color: '#ebe6dc', elevatable: false, wallMount: false, customizableFinish: true },
   zapatero:    { cat: 'muebles', name: 'Zapatero 3 niv',   w: 75,  d: 28,  h: 60,  y: 0,   color: '#1e2024', elevatable: false, wallMount: false, customizableFinish: true },
   puff:        { cat: 'muebles', name: 'Puff bouclé',      w: 72,  d: 72,  h: 40,  y: 0,   color: '#ede8de', elevatable: false, wallMount: false, customizableFinish: true },
-  cortina:     { cat: 'muebles', name: 'Cortina Clóset',   w: 153, d: 8,   h: 230, y: 0,   color: '#eae5da', elevatable: false, wallMount: true,  customizableFinish: true },
-  escritorio:  { cat: 'muebles', name: 'Mesa recta 80cm',  w: 120, d: 60,  h: DESK_HEIGHT, y: 0, color: '#f4f0e6', elevatable: false, wallMount: false, customizableFinish: true },
+  cortina:                { cat: 'muebles', name: 'Cortina Clóset',     w: 153, d: 8,   h: 230, y: 0,   color: '#eae5da', elevatable: false, wallMount: true,  customizableFinish: true },
+  closet_listones:        { cat: 'muebles', name: 'Clóset Listones',    w: 152.4, d: 6.4, h: 233, y: 0,   color: '#b8895a', elevatable: false, wallMount: true,  customizableFinish: true, defaultPos: { x: 3.1, z: 273.7, rotY: Math.PI / 2 } },
+  closet_vidrio:          { cat: 'muebles', name: 'Clóset Vidrio/Alum', w: 152.4, d: 6.4, h: 233, y: 0,   color: '#1e2024', elevatable: false, wallMount: true,  customizableFinish: true, defaultPos: { x: 3.1, z: 273.7, rotY: Math.PI / 2 } },
+  closet_liso:            { cat: 'muebles', name: 'Clóset Minimal',     w: 152.4, d: 6.4, h: 233, y: 0,   color: '#ebe6dc', elevatable: false, wallMount: true,  customizableFinish: true, defaultPos: { x: 3.1, z: 273.7, rotY: Math.PI / 2 } },
+  escritorio:             { cat: 'muebles', name: 'Mesa recta 80cm',    w: 120,   d: 60,  h: DESK_HEIGHT, y: 0, color: '#f4f0e6', elevatable: false, wallMount: false, customizableFinish: true },
 
-  alfombra:    { cat: 'deco',    name: 'Alfombra tejida',  w: 160, d: 110, h: 1.5, y: 0,   color: '#ebe6dc', elevatable: false, wallMount: false, isRug: true, customizableFinish: true },
-  planta:      { cat: 'deco',    name: 'Planta Monstera',  w: 42,  d: 42,  h: 95,  y: 0,   color: '#f5f5f4', elevatable: false, wallMount: false, customizableFinish: true },
-  sansevieria: { cat: 'deco',    name: 'Sansevieria',      w: 28,  d: 28,  h: 72,  y: 0,   color: '#d6d3cd', elevatable: false, wallMount: false, customizableFinish: true }
+  alfombra:               { cat: 'deco',    name: 'Alfombra tejida',    w: 160,   d: 110, h: 1.5, y: 0,   color: '#ebe6dc', elevatable: false, wallMount: false, isRug: true, customizableFinish: true },
+  planta:                 { cat: 'deco',    name: 'Planta Monstera',    w: 42,    d: 42,  h: 95,  y: 0,   color: '#f5f5f4', elevatable: false, wallMount: false, customizableFinish: true },
+  sansevieria:            { cat: 'deco',    name: 'Sansevieria',        w: 28,    d: 28,  h: 72,  y: 0,   color: '#d6d3cd', elevatable: false, wallMount: false, customizableFinish: true },
+  guitar_tele:            { cat: 'deco',    name: 'Telecaster pared',   w: 33,    d: 8,   h: 100, y: 104, color: '#e8a849', elevatable: true,  wallMount: true,  customizableFinish: true },
+  guitar_fender_acustica: { cat: 'deco',    name: 'Fender Acústica',    w: 40,    d: 30,  h: 104, y: 0,   color: '#e7c294', elevatable: true,  wallMount: false, customizableFinish: true }
 };
 
 export function createCatalogSpawner(registerMovable) {
@@ -624,6 +629,160 @@ export function createCatalogSpawner(registerMovable) {
       curtain.castShadow = true;
       curtain.receiveShadow = true;
       g.add(curtain);
+    } else if (type === 'closet_listones' || type === 'closet_vidrio' || type === 'closet_liso') {
+      const darkAlumMat = new THREE.MeshStandardMaterial({ color: '#1b1d23', roughness: 0.36, metalness: 0.72 });
+      const railParts = [
+        { geo: new THREE.BoxGeometry(w, 2.8, d), pos: [0, h - 1.4, 0] },
+        { geo: new THREE.BoxGeometry(w, 1.0, d), pos: [0, 0.5, 0] },
+        { geo: new THREE.BoxGeometry(1.8, h - 3.8, d), pos: [-w / 2 + 0.9, h / 2, 0] },
+        { geo: new THREE.BoxGeometry(1.8, h - 3.8, d), pos: [w / 2 - 0.9, h / 2, 0] }
+      ];
+
+      const leafW = (w - 3.6) * 0.515;
+      const leafH = h - 3.8;
+      const leafY = 1.0 + leafH / 2;
+      const xL = -(w - 3.6) * 0.2425;
+      const xR = (w - 3.6) * 0.2425;
+      const zL = -0.75;
+      const zR = 1.05;
+
+      if (type === 'closet_listones') {
+        const frameMesh = new THREE.Mesh(mergeStaticGeometries(railParts), darkAlumMat);
+        frameMesh.castShadow = true;
+        frameMesh.receiveShadow = true;
+        g.add(frameMesh);
+
+        primaryMat = new THREE.MeshStandardMaterial({
+          color,
+          map: woodOak.map,
+          normalMap: woodOak.normalMap,
+          normalScale: new THREE.Vector2(0.35, 0.35),
+          roughness: 0.50,
+          metalness: 0.03
+        });
+
+        const panelsMesh = new THREE.Mesh(
+          mergeStaticGeometries([
+            { geo: new THREE.BoxGeometry(leafW, leafH, 1.4), pos: [xL, leafY, zL] },
+            { geo: new THREE.BoxGeometry(leafW, leafH, 1.4), pos: [xR, leafY, zR] }
+          ]),
+          primaryMat
+        );
+        panelsMesh.castShadow = true;
+        panelsMesh.receiveShadow = true;
+        g.add(panelsMesh);
+
+        const slatsPerLeaf = 12;
+        const slatGeo = new THREE.BoxGeometry((leafW / slatsPerLeaf) * 0.62, leafH - 1.6, 1.0);
+        const slatInst = new THREE.InstancedMesh(slatGeo, primaryMat, slatsPerLeaf * 2);
+        slatInst.castShadow = true;
+        slatInst.receiveShadow = true;
+        let idx = 0;
+        [
+          { cx: xL, cz: zL + 1.15 },
+          { cx: xR, cz: zR + 1.15 }
+        ].forEach(({ cx, cz }) => {
+          const pitch = (leafW - 4.0) / slatsPerLeaf;
+          for (let i = 0; i < slatsPerLeaf; i++) {
+            instDummy.position.set(cx - (leafW - 4.0) / 2 + pitch * (i + 0.5), leafY, cz);
+            instDummy.rotation.set(0, 0, 0);
+            instDummy.scale.set(1, 1, 1);
+            instDummy.updateMatrix();
+            slatInst.setMatrixAt(idx++, instDummy.matrix);
+          }
+        });
+        g.add(slatInst);
+
+        const handlesMesh = new THREE.Mesh(
+          mergeStaticGeometries([
+            { geo: new THREE.BoxGeometry(1.4, 38, 1.4), pos: [xL - leafW / 2 + 2.8, 108, zL + 1.4] },
+            { geo: new THREE.BoxGeometry(1.4, 38, 1.4), pos: [xR + leafW / 2 - 2.8, 108, zR + 1.4] }
+          ]),
+          darkAlumMat
+        );
+        handlesMesh.userData.skipReflectorLayer = true;
+        g.add(handlesMesh);
+      } else if (type === 'closet_vidrio') {
+        primaryMat = new THREE.MeshStandardMaterial({ color, roughness: 0.34, metalness: 0.72 });
+        const leafFrameParts = [...railParts];
+        [
+          { cx: xL, cz: zL },
+          { cx: xR, cz: zR }
+        ].forEach(({ cx, cz }) => {
+          leafFrameParts.push(
+            { geo: new THREE.BoxGeometry(2.4, leafH, 1.8), pos: [cx - leafW / 2 + 1.2, leafY, cz] },
+            { geo: new THREE.BoxGeometry(2.4, leafH, 1.8), pos: [cx + leafW / 2 - 1.2, leafY, cz] },
+            { geo: new THREE.BoxGeometry(leafW, 2.6, 1.8), pos: [cx, leafY + leafH / 2 - 1.3, cz] },
+            { geo: new THREE.BoxGeometry(leafW, 2.6, 1.8), pos: [cx, leafY - leafH / 2 + 1.3, cz] }
+          );
+          [0.25, 0.5, 0.75].forEach((frac) => {
+            leafFrameParts.push({
+              geo: new THREE.BoxGeometry(leafW - 3.0, 1.4, 1.7),
+              pos: [cx, 1.0 + leafH * frac, cz]
+            });
+          });
+        });
+        leafFrameParts.push(
+          { geo: new THREE.BoxGeometry(1.2, 34, 1.4), pos: [xL - leafW / 2 + 3.2, 108, zL + 1.4] },
+          { geo: new THREE.BoxGeometry(1.2, 34, 1.4), pos: [xR + leafW / 2 - 3.2, 108, zR + 1.4] }
+        );
+
+        const alumMesh = new THREE.Mesh(mergeStaticGeometries(leafFrameParts), primaryMat);
+        alumMesh.castShadow = true;
+        alumMesh.receiveShadow = true;
+        g.add(alumMesh);
+
+        const glassMat = new THREE.MeshStandardMaterial({
+          color: '#252c38',
+          roughness: 0.16,
+          metalness: 0.24,
+          transparent: true,
+          opacity: 0.80
+        });
+        const glassMesh = new THREE.Mesh(
+          mergeStaticGeometries([
+            { geo: new THREE.BoxGeometry(leafW - 4.4, leafH - 5.0, 0.7), pos: [xL, leafY, zL] },
+            { geo: new THREE.BoxGeometry(leafW - 4.4, leafH - 5.0, 0.7), pos: [xR, leafY, zR] }
+          ]),
+          glassMat
+        );
+        g.add(glassMesh);
+      } else {
+        const frameMesh = new THREE.Mesh(mergeStaticGeometries(railParts), darkAlumMat);
+        frameMesh.castShadow = true;
+        frameMesh.receiveShadow = true;
+        g.add(frameMesh);
+
+        primaryMat = new THREE.MeshStandardMaterial({
+          color,
+          normalMap: woodOak.normalMap,
+          normalScale: new THREE.Vector2(0.14, 0.14),
+          roughness: 0.44,
+          metalness: 0.03
+        });
+
+        const leafParts = [
+          { geo: new THREE.BoxGeometry(leafW, leafH, 1.8), pos: [xL, leafY, zL] },
+          { geo: new THREE.BoxGeometry(leafW, leafH, 1.8), pos: [xR, leafY, zR] }
+        ];
+        const doorPanelsMesh = new THREE.Mesh(mergeStaticGeometries(leafParts), primaryMat);
+        doorPanelsMesh.castShadow = true;
+        doorPanelsMesh.receiveShadow = true;
+        g.add(doorPanelsMesh);
+
+        const trimMat = new THREE.MeshStandardMaterial({ color: '#c4a47c', roughness: 0.28, metalness: 0.75 });
+        const trimMesh = new THREE.Mesh(
+          mergeStaticGeometries([
+            { geo: new THREE.BoxGeometry(1.1, leafH - 4, 2.1), pos: [xL - leafW / 2 + 0.6, leafY, zL + 0.2] },
+            { geo: new THREE.BoxGeometry(1.1, leafH - 4, 2.1), pos: [xR + leafW / 2 - 0.6, leafY, zR + 0.2] },
+            { geo: new THREE.BoxGeometry(0.8, 36, 1.6), pos: [xL - leafW / 2 + 2.4, 108, zL + 1.3] },
+            { geo: new THREE.BoxGeometry(0.8, 36, 1.6), pos: [xR + leafW / 2 - 2.4, 108, zR + 1.3] }
+          ]),
+          trimMat
+        );
+        trimMesh.userData.skipReflectorLayer = true;
+        g.add(trimMesh);
+      }
     } else if (type === 'escritorio') {
       addContactShadow(g, w + 8, d + 8, 0.32);
       primaryMat = new THREE.MeshStandardMaterial({
@@ -749,6 +908,287 @@ export function createCatalogSpawner(registerMovable) {
         bladeInst.setMatrixAt(i, bDummy.matrix);
       }
       g.add(bladeInst);
+    } else if (type === 'guitar_tele') {
+      // Wall hanger plaque + rubber-tipped U-yoke cradling neck at y=83
+      const wallPlaqueMat = new THREE.MeshStandardMaterial({ color: '#4a3122', roughness: 0.45 });
+      const yokeMat = new THREE.MeshStandardMaterial({ color: '#141519', roughness: 0.55, metalness: 0.35 });
+      const plaque = new THREE.Mesh(new THREE.BoxGeometry(5.8, 9.2, 1.4), wallPlaqueMat);
+      plaque.position.set(0, 84, -d / 2 + 0.7);
+      plaque.castShadow = true;
+      const yokeMesh = new THREE.Mesh(
+        mergeStaticGeometries([
+          { geo: new THREE.CylinderGeometry(0.45, 0.45, 4.6, 10), pos: [0, 83.2, -1.6], rot: [Math.PI / 2, 0, 0] },
+          { geo: new THREE.CylinderGeometry(0.55, 0.55, 3.8, 10), pos: [-2.1, 83.2, 0.9], rot: [Math.PI / 2, 0, 0] },
+          { geo: new THREE.CylinderGeometry(0.55, 0.55, 3.8, 10), pos: [2.1, 83.2, 0.9], rot: [Math.PI / 2, 0, 0] },
+          { geo: new THREE.BoxGeometry(4.6, 1.0, 1.0), pos: [0, 83.2, -0.5] }
+        ]),
+        yokeMat
+      );
+      plaque.userData.skipReflectorLayer = true;
+      yokeMesh.userData.skipReflectorLayer = true;
+      g.add(plaque, yokeMesh);
+
+      // Telecaster single-cutaway body shape (y = 2..42)
+      const teleShape = new THREE.Shape();
+      teleShape.moveTo(0, 2.0);
+      teleShape.bezierCurveTo(10.5, 2.0, 16.2, 5.5, 16.2, 12.8);
+      teleShape.bezierCurveTo(16.2, 18.5, 11.4, 21.8, 11.4, 25.0);
+      teleShape.bezierCurveTo(11.4, 28.2, 15.2, 31.8, 13.8, 35.4);
+      teleShape.bezierCurveTo(12.6, 37.6, 10.6, 36.2, 9.4, 32.8);
+      teleShape.bezierCurveTo(8.2, 29.5, 5.2, 29.8, 3.2, 36.5);
+      teleShape.lineTo(-3.2, 36.5);
+      teleShape.bezierCurveTo(-5.5, 40.5, -10.8, 41.8, -13.6, 38.6);
+      teleShape.bezierCurveTo(-15.5, 36.4, -13.2, 30.2, -11.4, 25.5);
+      teleShape.bezierCurveTo(-11.4, 21.5, -16.2, 18.5, -16.2, 12.8);
+      teleShape.bezierCurveTo(-16.2, 5.5, -10.5, 2.0, 0, 2.0);
+
+      const bodyGeo = new THREE.ExtrudeGeometry(teleShape, {
+        depth: 3.8,
+        bevelEnabled: true,
+        bevelSegments: 3,
+        steps: 1,
+        bevelSize: 0.35,
+        bevelThickness: 0.35
+      });
+      primaryMat = new THREE.MeshPhysicalMaterial({
+        color,
+        map: woodOak.map,
+        roughness: 0.22,
+        metalness: 0.04,
+        clearcoat: 0.72,
+        clearcoatRoughness: 0.14
+      });
+      const bodyMesh = new THREE.Mesh(bodyGeo, primaryMat);
+      bodyMesh.position.z = -1.6;
+      bodyMesh.castShadow = true;
+      bodyMesh.receiveShadow = true;
+      g.add(bodyMesh);
+
+      // Iconic black Tele pickguard
+      const pgShape = new THREE.Shape();
+      pgShape.moveTo(-2.6, 35.8);
+      pgShape.bezierCurveTo(-6.2, 36.6, -9.8, 35.6, -10.2, 30.6);
+      pgShape.bezierCurveTo(-10.5, 26.2, -8.5, 23.0, -9.2, 19.2);
+      pgShape.bezierCurveTo(-7.0, 17.5, 2.5, 17.6, 4.4, 18.5);
+      pgShape.lineTo(4.4, 24.5);
+      pgShape.bezierCurveTo(6.2, 26.8, 9.2, 29.8, 11.4, 33.4);
+      pgShape.bezierCurveTo(10.0, 34.4, 8.2, 31.4, 6.4, 30.8);
+      pgShape.bezierCurveTo(4.8, 30.4, 3.6, 33.2, 2.8, 35.8);
+      pgShape.closePath();
+      const pgMat = new THREE.MeshStandardMaterial({ color: '#141519', roughness: 0.32, metalness: 0.08 });
+      const pgMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(pgShape, { depth: 0.25, bevelEnabled: false }), pgMat);
+      pgMesh.position.z = 2.55;
+      pgMesh.userData.skipReflectorLayer = true;
+      g.add(pgMesh);
+
+      // Maple neck, fretboard, and hooked Tele headstock
+      const mapleMat = new THREE.MeshStandardMaterial({ color: '#e2bc7a', roughness: 0.34 });
+      const headShape = new THREE.Shape();
+      headShape.moveTo(-2.3, 83.5);
+      headShape.lineTo(2.3, 83.5);
+      headShape.bezierCurveTo(2.6, 88.0, 3.2, 95.5, 1.5, 98.5);
+      headShape.bezierCurveTo(0.2, 100.2, -2.5, 99.6, -3.2, 97.4);
+      headShape.bezierCurveTo(-3.8, 95.4, -2.8, 93.8, -3.4, 91.5);
+      headShape.lineTo(-3.6, 85.0);
+      headShape.closePath();
+      const neckMesh = new THREE.Mesh(
+        mergeStaticGeometries([
+          { geo: new THREE.BoxGeometry(4.4, 48.0, 1.8), pos: [0, 59.8, 1.6] },
+          { geo: new THREE.BoxGeometry(4.6, 48.0, 0.5), pos: [0, 59.8, 2.6] },
+          { geo: new THREE.ExtrudeGeometry(headShape, { depth: 1.5, bevelEnabled: false }), pos: [0, 0, 1.35] }
+        ]),
+        mapleMat
+      );
+      neckMesh.castShadow = true;
+      g.add(neckMesh);
+
+      // Chrome hardware: ashtray bridge, neck pickup, control plate + 2 knobs, 6 tuners & strings
+      const chromeMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.16, metalness: 0.92 });
+      const chromeParts = [
+        { geo: new THREE.BoxGeometry(7.2, 8.6, 0.5), pos: [0, 12.2, 2.7] },
+        { geo: new THREE.BoxGeometry(6.0, 1.2, 0.8), pos: [0, 9.6, 3.05] },
+        { geo: new THREE.BoxGeometry(6.4, 1.8, 0.5), pos: [0, 32.8, 2.8] },
+        { geo: new THREE.BoxGeometry(2.6, 12.2, 0.35), pos: [6.8, 13.5, 2.7] },
+        { geo: new THREE.CylinderGeometry(0.95, 0.95, 1.2, 14), pos: [6.8, 13.0, 3.2], rot: [Math.PI / 2, 0, 0] },
+        { geo: new THREE.CylinderGeometry(0.95, 0.95, 1.2, 14), pos: [6.8, 9.2, 3.2], rot: [Math.PI / 2, 0, 0] }
+      ];
+      for (let t = 0; t < 6; t++) {
+        chromeParts.push({
+          geo: new THREE.CylinderGeometry(0.55, 0.55, 1.1, 10),
+          pos: [-3.9, 86.2 + t * 2.15, 2.0],
+          rot: [0, 0, Math.PI / 2]
+        });
+      }
+      for (let s = 0; s < 6; s++) {
+        chromeParts.push({
+          geo: new THREE.CylinderGeometry(0.055, 0.055, 76, 5),
+          pos: [-1.45 + s * 0.58, 48.0, 3.05]
+        });
+      }
+      const chromeMesh = new THREE.Mesh(mergeStaticGeometries(chromeParts), chromeMat);
+      chromeMesh.userData.skipReflectorLayer = true;
+      g.add(chromeMesh);
+
+      const darkDetails = new THREE.Mesh(
+        mergeStaticGeometries([
+          { geo: new THREE.BoxGeometry(6.2, 1.8, 0.6), pos: [0, 13.8, 2.95], rot: [0, 0, -0.14] },
+          { geo: new THREE.BoxGeometry(0.7, 1.2, 1.1), pos: [6.8, 17.6, 3.1] },
+          { geo: new THREE.BoxGeometry(1.1, 1.1, 1.1), pos: [-11.5, 39.2, 0.6] },
+          { geo: new THREE.BoxGeometry(4.4, 0.6, 0.3), pos: [0, 83.5, 2.8] }
+        ]),
+        pgMat
+      );
+      darkDetails.userData.skipReflectorLayer = true;
+      g.add(darkDetails);
+    } else if (type === 'guitar_fender_acustica') {
+      addContactShadow(g, w * 0.9, d * 0.9, 0.34);
+
+      // Minimalist matte black tubular A-frame floor stand
+      const standMat = new THREE.MeshStandardMaterial({ color: '#16181e', roughness: 0.42, metalness: 0.55 });
+      const standMesh = new THREE.Mesh(
+        mergeStaticGeometries([
+          { geo: new THREE.CylinderGeometry(0.75, 0.75, 28, 10), pos: [-9.5, 11.5, -1.5], rot: [0.32, 0.16, -0.22] },
+          { geo: new THREE.CylinderGeometry(0.75, 0.75, 28, 10), pos: [9.5, 11.5, -1.5], rot: [0.32, -0.16, 0.22] },
+          { geo: new THREE.CylinderGeometry(0.75, 0.75, 26, 10), pos: [-9.5, 4.5, 2.5], rot: [Math.PI / 2, 0, 0] },
+          { geo: new THREE.CylinderGeometry(0.75, 0.75, 26, 10), pos: [9.5, 4.5, 2.5], rot: [Math.PI / 2, 0, 0] },
+          { geo: new THREE.CylinderGeometry(0.95, 0.95, 4.2, 10), pos: [-9.5, 6.2, 11.2] },
+          { geo: new THREE.CylinderGeometry(0.95, 0.95, 4.2, 10), pos: [9.5, 6.2, 11.2] }
+        ]),
+        standMat
+      );
+      standMesh.castShadow = true;
+      g.add(standMesh);
+
+      // Guitar body tilted slightly back on the A-stand
+      const acRoot = new THREE.Group();
+      acRoot.position.set(0, 6.2, 1.0);
+      acRoot.rotation.x = -0.10;
+      g.add(acRoot);
+
+      // Dreadnought cutaway body silhouette (y = 0..49)
+      const acShape = new THREE.Shape();
+      acShape.moveTo(0, 0);
+      acShape.bezierCurveTo(13.5, 0, 19.5, 4.5, 19.5, 14.5);
+      acShape.bezierCurveTo(19.5, 22.0, 13.4, 24.8, 13.2, 29.0);
+      acShape.bezierCurveTo(13.0, 33.8, 16.5, 37.8, 15.6, 42.5);
+      acShape.bezierCurveTo(14.8, 45.2, 11.6, 45.6, 9.2, 41.8);
+      acShape.bezierCurveTo(7.2, 38.5, 4.8, 39.2, 3.6, 45.2);
+      acShape.lineTo(-3.6, 45.2);
+      acShape.bezierCurveTo(-8.5, 46.8, -14.8, 45.2, -16.0, 39.2);
+      acShape.bezierCurveTo(-17.0, 34.5, -13.0, 32.8, -13.2, 28.8);
+      acShape.bezierCurveTo(-13.4, 24.8, -19.5, 22.0, -19.5, 14.5);
+      acShape.bezierCurveTo(-19.5, 4.5, -13.5, 0, 0, 0);
+
+      const mahoganyMat = new THREE.MeshPhysicalMaterial({
+        color: '#522318',
+        roughness: 0.30,
+        metalness: 0.04,
+        clearcoat: 0.48
+      });
+      const bodyBack = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(acShape, { depth: 9.6, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.3, bevelThickness: 0.3 }),
+        mahoganyMat
+      );
+      bodyBack.position.z = -5.0;
+      bodyBack.castShadow = true;
+      bodyBack.receiveShadow = true;
+      acRoot.add(bodyBack);
+
+      // Sitka spruce soundboard top
+      primaryMat = new THREE.MeshPhysicalMaterial({
+        color,
+        map: woodOak.map,
+        roughness: 0.30,
+        metalness: 0.02,
+        clearcoat: 0.42
+      });
+      const soundboard = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(acShape, { depth: 0.5, bevelEnabled: false }),
+        primaryMat
+      );
+      soundboard.position.z = 4.65;
+      soundboard.receiveShadow = true;
+      acRoot.add(soundboard);
+
+      // Soundhole, rosette ring, black California teardrop pickguard cleanly outside rosette
+      const darkVoidMat = new THREE.MeshStandardMaterial({ color: '#0f1014', roughness: 0.92 });
+      const soundhole = new THREE.Mesh(new THREE.CircleGeometry(4.9, 28), darkVoidMat);
+      soundhole.position.set(0, 31.0, 5.18);
+      const rosetteMat = new THREE.MeshStandardMaterial({ color: '#e7dfd0', roughness: 0.45 });
+      const rosette = new THREE.Mesh(new THREE.RingGeometry(5.05, 5.65, 28), rosetteMat);
+      rosette.position.set(0, 31.0, 5.20);
+      soundhole.userData.skipReflectorLayer = true;
+      rosette.userData.skipReflectorLayer = true;
+
+      const acPgShape = new THREE.Shape();
+      acPgShape.absarc(0, 31.0, 5.95, 1.187, -0.82, true);
+      acPgShape.bezierCurveTo(5.6, 23.8, 5.6, 19.8, 8.2, 18.4);
+      acPgShape.bezierCurveTo(10.8, 17.2, 12.6, 20.5, 11.8, 25.8);
+      acPgShape.bezierCurveTo(10.8, 31.5, 6.8, 35.8, 2.23, 36.52);
+      acPgShape.closePath();
+      const acPg = new THREE.Mesh(new THREE.ShapeGeometry(acPgShape, 20), darkVoidMat);
+      acPg.position.z = 5.21;
+      acPg.userData.skipReflectorLayer = true;
+
+      const walnutMat = new THREE.MeshStandardMaterial({ color: '#4c2c20', roughness: 0.42 });
+      const bridgeMesh = new THREE.Mesh(
+        mergeStaticGeometries([
+          { geo: new THREE.BoxGeometry(15.2, 2.8, 0.9), pos: [0, 14.5, 5.5] },
+          { geo: new THREE.BoxGeometry(4.6, 42.0, 0.7), pos: [0, 65.5, 5.2] }
+        ]),
+        walnutMat
+      );
+
+      // Fender signature dark mahogany 6-in-line California headstock + neck shaft
+      const fHeadShape = new THREE.Shape();
+      fHeadShape.moveTo(-2.3, 86.2);
+      fHeadShape.lineTo(2.3, 86.2);
+      fHeadShape.bezierCurveTo(3.8, 88.2, 4.2, 90.2, 2.2, 91.6);
+      fHeadShape.bezierCurveTo(2.4, 94.8, 3.8, 97.6, 1.4, 99.6);
+      fHeadShape.bezierCurveTo(-0.8, 101.0, -3.4, 99.5, -3.6, 97.0);
+      fHeadShape.lineTo(-3.2, 87.2);
+      fHeadShape.closePath();
+      const neckShaft = new THREE.Mesh(
+        mergeStaticGeometries([
+          { geo: new THREE.BoxGeometry(4.4, 41.5, 2.2), pos: [0, 65.5, 3.9] },
+          { geo: new THREE.ExtrudeGeometry(fHeadShape, { depth: 1.5, bevelEnabled: false }), pos: [0, 0, 3.4] }
+        ]),
+        mahoganyMat
+      );
+      neckShaft.castShadow = true;
+
+      // Ivory nut, bridge saddle, and 6 bridge pins
+      const boneMat = new THREE.MeshStandardMaterial({ color: '#f5f0e4', roughness: 0.34 });
+      const boneParts = [
+        { geo: new THREE.BoxGeometry(7.2, 0.38, 0.65), pos: [0, 14.95, 5.9] },
+        { geo: new THREE.BoxGeometry(4.5, 0.45, 0.45), pos: [0, 86.3, 5.55] }
+      ];
+      for (let i = 0; i < 6; i++) {
+        boneParts.push({ geo: new THREE.SphereGeometry(0.30, 8, 6), pos: [-2.1 + i * 0.84, 13.8, 5.95] });
+      }
+      const boneMesh = new THREE.Mesh(mergeStaticGeometries(boneParts), boneMat);
+      boneMesh.userData.skipReflectorLayer = true;
+
+      // Chrome 6-in-line tuners & headstock bushings
+      const acChromeMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.18, metalness: 0.90 });
+      const acTunerParts = [];
+      for (let i = 0; i < 6; i++) {
+        acTunerParts.push({ geo: new THREE.CylinderGeometry(0.55, 0.55, 1.1, 10), pos: [-4.0, 88.0 + i * 1.9, 4.1], rot: [0, 0, Math.PI / 2] });
+        acTunerParts.push({ geo: new THREE.CylinderGeometry(0.30, 0.30, 0.4, 8), pos: [-1.5, 88.0 + i * 1.9, 5.0], rot: [Math.PI / 2, 0, 0] });
+      }
+      const acChromeMesh = new THREE.Mesh(mergeStaticGeometries(acTunerParts), acChromeMat);
+      acChromeMesh.userData.skipReflectorLayer = true;
+
+      // Warm phosphor-bronze acoustic strings
+      const bronzeMat = new THREE.MeshStandardMaterial({ color: '#d8b47c', roughness: 0.25, metalness: 0.85 });
+      const stringParts = [];
+      for (let i = 0; i < 6; i++) {
+        stringParts.push({ geo: new THREE.CylinderGeometry(0.055, 0.055, 72.5, 5), pos: [-1.45 + i * 0.58, 51.0, 5.75] });
+      }
+      const acStringsMesh = new THREE.Mesh(mergeStaticGeometries(stringParts), bronzeMat);
+      acStringsMesh.userData.skipReflectorLayer = true;
+
+      acRoot.add(soundhole, rosette, acPg, bridgeMesh, neckShaft, boneMesh, acChromeMesh, acStringsMesh);
     } else {
       addContactShadow(g, w + 4, d + 4, 0.28);
       primaryMat = new THREE.MeshStandardMaterial({
@@ -771,7 +1211,11 @@ export function createCatalogSpawner(registerMovable) {
     let startZ = customOpts.z !== undefined ? customOpts.z : 195;
     let rotY = customOpts.rotY !== undefined ? customOpts.rotY : 0;
 
-    if (cfg.wallMount && customOpts.x === undefined && customOpts.z === undefined) {
+    if (cfg.defaultPos && customOpts.x === undefined && customOpts.z === undefined) {
+      startX = cfg.defaultPos.x;
+      startZ = cfg.defaultPos.z;
+      rotY = cfg.defaultPos.rotY !== undefined ? cfg.defaultPos.rotY : 0;
+    } else if (cfg.wallMount && customOpts.x === undefined && customOpts.z === undefined) {
       const snapped = snapToNearestWall(118, 120, w, d);
       startX = snapped.x;
       startZ = snapped.z;
