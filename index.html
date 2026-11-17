@@ -479,6 +479,8 @@
       grid-template-columns: repeat(2, 1fr);
       gap: 6px;
       padding: 8px 0;
+      max-height: 36dvh;
+      overflow-y: auto;
     }
     .preset-card {
       padding: 8px 10px;
@@ -661,10 +663,13 @@
           <div class="pop-label">Paredes</div>
           <div id="wall-swatches" class="swatch-row" style="margin-bottom:10px">
             <button data-wall="#ffffff" class="swatch wall-sw active" style="background:#eef0f2" title="Blanco actual"></button>
+            <button data-wall="#f0e8dc" class="swatch wall-sw" style="background:#f0e8dc" title="Lino tibio"></button>
             <button data-wall="#ece4d6" class="swatch wall-sw" style="background:#e8dfd1" title="Arena cálido"></button>
+            <button data-wall="#d8c3b4" class="swatch wall-sw" style="background:#d8c3b4" title="Terracota suave"></button>
             <button data-wall="#d8dde3" class="swatch wall-sw" style="background:#d2d8e0" title="Gris piedra"></button>
-            <button data-wall="#d4ded3" class="swatch wall-sw" style="background:#cedace" title="Verde salvia"></button>
+            <button data-wall="#c8d4c5" class="swatch wall-sw" style="background:#c8d4c5" title="Salvia mate"></button>
             <button data-wall="#474d59" class="swatch wall-sw" style="background:#474d59" title="Carbón"></button>
+            <button data-wall="#2b3749" class="swatch wall-sw" style="background:#2b3749" title="Azul noche"></button>
           </div>
 
           <div class="slider-row"><span>Exposición</span><span id="val-exposure" style="color:#7dd3fc">104%</span></div>
@@ -788,12 +793,28 @@
           <div class="preset-card-sub">Tal cual fotos</div>
         </button>
         <button data-preset="acogedor" class="preset-card">
-          <div class="preset-card-title">Idea Acogedor</div>
-          <div class="preset-card-sub">Listones, sábanas y luz</div>
+          <div class="preset-card-title">Nórdico Cálido</div>
+          <div class="preset-card-sub">WPC, lino y tríptico</div>
+        </button>
+        <button data-preset="japandi" class="preset-card">
+          <div class="preset-card-title">Japandi Zen</div>
+          <div class="preset-card-sub">Cabecero, arroz y calma</div>
         </button>
         <button data-preset="estudio" class="preset-card">
           <div class="preset-card-title">Estudio Pro</div>
-          <div class="preset-card-sub">Pegboard y acústica</div>
+          <div class="preset-card-sub">Pegboard, LED y acústica</div>
+        </button>
+        <button data-preset="loft" class="preset-card">
+          <div class="preset-card-title">Mid-Century Loft</div>
+          <div class="preset-card-sub">Nogal, bronce y molduras</div>
+        </button>
+        <button data-preset="minimal" class="preset-card">
+          <div class="preset-card-title">Galería Minimal</div>
+          <div class="preset-card-sub">Blanco, boiserie y aire</div>
+        </button>
+        <button data-preset="synth" class="preset-card">
+          <div class="preset-card-title">Noche Synth</div>
+          <div class="preset-card-sub">Neón, ritmo y contraste</div>
         </button>
         <button data-preset="vacio" class="preset-card">
           <div class="preset-card-title">Solo Estructura</div>

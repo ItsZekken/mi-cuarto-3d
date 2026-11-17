@@ -787,7 +787,7 @@ export function createCoreFurniture(registerMovable) {
       id: 'guitar',
       name: 'Guitarra en funda',
       group: g,
-      w: 22,
+      w: 28,
       d: 42,
       h: 102,
       isCore: true

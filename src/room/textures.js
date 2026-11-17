@@ -520,9 +520,11 @@ export function makeBedsheetMap(styleKey = 'floral', customHex = '#e8e4dc') {
     const solidColors = {
       linen_white: '#f2f1ec',
       sage: '#8ca189',
+      olive: '#5c6b57',
       charcoal: '#2d323c',
       sand: '#dfd4c3',
       terracotta: '#b96d54',
+      ochre: '#c79a52',
       navy: '#253549',
       solid: customHex
     };
@@ -541,6 +543,12 @@ export function makeBedsheetMap(styleKey = 'floral', customHex = '#e8e4dc') {
       ctx.fillStyle = 'rgba(101, 118, 99, 0.18)';
       for (let x = 0; x < size; x += 32) ctx.fillRect(x, 0, 16, size);
       for (let y = 0; y < size; y += 32) ctx.fillRect(0, y, size, 16);
+    } else if (styleKey === 'minimal_check') {
+      ctx.fillStyle = '#ede8de';
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = 'rgba(120, 102, 82, 0.18)';
+      for (let x = 0; x < size; x += 48) ctx.fillRect(x, 0, 3, size);
+      for (let y = 0; y < size; y += 48) ctx.fillRect(0, y, size, 3);
     } else {
       ctx.fillStyle = solidColors[styleKey] || '#f2f1ec';
       ctx.fillRect(0, 0, size, size);
@@ -556,7 +564,7 @@ export function makeBedsheetMap(styleKey = 'floral', customHex = '#e8e4dc') {
   });
 }
 
-// 7. Rug Textures (Bouclé Cream, Geometric, Jute, Slate) — Memoized + Pure TypedArray DataTexture
+// 7. Rug Textures (Bouclé Cream, Geo, Jute, Slate, Terracotta, Check, Olive) — Pure TypedArray DataTexture
 let sharedRugNormal = null;
 function getSharedRugNormal() {
   if (sharedRugNormal) return sharedRugNormal;
@@ -586,10 +594,13 @@ export function makeRugPBR(styleKey = 'cream') {
     const size = 256;
     const rng = createRng(3310);
     const baseMap = {
-      cream: [0xeb, 0xe6, 0xdc],
-      geo:   [0xe7, 0xe3, 0xda],
-      jute:  [0xc6, 0xad, 0x86],
-      slate: [0x47, 0x55, 0x69]
+      cream:      [0xeb, 0xe6, 0xdc],
+      geo:        [0xe7, 0xe3, 0xda],
+      jute:       [0xc6, 0xad, 0x86],
+      slate:      [0x47, 0x55, 0x69],
+      terracotta: [0xb8, 0x6a, 0x4f],
+      check:      [0xec, 0xe6, 0xdb],
+      olive:      [0x6b, 0x7c, 0x64]
     };
     const [br, bg, bb] = baseMap[styleKey] || baseMap.cream;
     const data = new Uint8Array(size * size * 4);
@@ -600,7 +611,7 @@ export function makeRugPBR(styleKey = 'cream') {
       data[i + 3] = 255;
     }
 
-    if (styleKey === 'geo') {
+    if (styleKey === 'geo' || styleKey === 'terracotta' || styleKey === 'olive') {
       const mask = new Uint8Array(size * size);
       const fillRectStroke = (x0, y0, x1, y1, lw) => {
         const half = Math.floor(lw / 2);
@@ -613,25 +624,48 @@ export function makeRugPBR(styleKey = 'cream') {
           if (xr >= 0 && xr < size) for (let y = Math.max(0, y0); y <= Math.min(size - 1, y1); y++) mask[y * size + xr] = 1;
         }
       };
-      for (let i = 0; i < 4; i++) {
-        const m = 24 + i * 26;
-        fillRectStroke(m, m, size - m, size - m, 3);
-      }
-      const mid = size >> 1;
-      for (let t = -1; t <= 1; t++) {
-        for (let k = 0; k < size; k++) {
-          mask[(mid + t) * size + k] = 1;
-          mask[k * size + (mid + t)] = 1;
+      if (styleKey === 'geo') {
+        for (let i = 0; i < 4; i++) {
+          const m = 24 + i * 26;
+          fillRectStroke(m, m, size - m, size - m, 3);
         }
+        const mid = size >> 1;
+        for (let t = -1; t <= 1; t++) {
+          for (let k = 0; k < size; k++) {
+            mask[(mid + t) * size + k] = 1;
+            mask[k * size + (mid + t)] = 1;
+          }
+        }
+      } else {
+        fillRectStroke(18, 18, size - 18, size - 18, 5);
+        fillRectStroke(34, 34, size - 34, size - 34, 2);
       }
-      const alpha = 0.34, invA = 1 - alpha;
-      const sr = 55, sg = 65, sb = 81;
+      const alpha = styleKey === 'geo' ? 0.34 : 0.28;
+      const invA = 1 - alpha;
+      const sr = styleKey === 'terracotta' ? 245 : (styleKey === 'olive' ? 236 : 55);
+      const sg = styleKey === 'terracotta' ? 236 : (styleKey === 'olive' ? 232 : 65);
+      const sb = styleKey === 'terracotta' ? 220 : (styleKey === 'olive' ? 218 : 81);
       for (let i = 0; i < mask.length; i++) {
         if (!mask[i]) continue;
         const p = i << 2;
         data[p]     = (data[p] * invA + sr * alpha + 0.5) | 0;
         data[p + 1] = (data[p + 1] * invA + sg * alpha + 0.5) | 0;
         data[p + 2] = (data[p + 2] * invA + sb * alpha + 0.5) | 0;
+      }
+    } else if (styleKey === 'check') {
+      const cell = size >> 2;
+      for (let y = 0; y < size; y++) {
+        const cy = (y / cell) | 0;
+        const row = y * size;
+        for (let x = 0; x < size; x++) {
+          const cx = (x / cell) | 0;
+          if (((cx + cy) & 1) === 1) {
+            const p = (row + x) << 2;
+            data[p] = 0x58;
+            data[p + 1] = 0x4f;
+            data[p + 2] = 0x46;
+          }
+        }
       }
     }
 
@@ -668,10 +702,11 @@ export function makeRugPBR(styleKey = 'cream') {
   });
 }
 
-// 8. Framed Wall Art Styles (Memoized)
-export function makeWallArtTexture(styleKey = 'bauhaus') {
-  return getCached(`art_${styleKey}`, () => {
-    const w = 384, h = 525;
+// 8. Framed Wall Art Styles (Memoized, portrait or wide panoramic triptych)
+export function makeWallArtTexture(styleKey = 'bauhaus', wide = false) {
+  return getCached(`art_${styleKey}_${wide ? 'w' : 'p'}`, () => {
+    const w = wide ? 768 : 384;
+    const h = wide ? 304 : 525;
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
@@ -680,67 +715,140 @@ export function makeWallArtTexture(styleKey = 'bauhaus') {
     ctx.fillStyle = '#f7f4ed';
     ctx.fillRect(0, 0, w, h);
 
-    if (styleKey === 'bauhaus') {
-      ctx.fillStyle = '#1e293b';
+    const drawSingle = (ox, oy, pw, ph, variant) => {
+      ctx.save();
+      ctx.translate(ox, oy);
       ctx.beginPath();
-      ctx.arc(w * 0.5, h * 0.36, 98, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#c86d51';
-      ctx.fillRect(w * 0.2, h * 0.54, w * 0.6, h * 0.24);
-      ctx.fillStyle = '#d9a441';
-      ctx.beginPath();
-      ctx.arc(w * 0.65, h * 0.62, 48, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (styleKey === 'botanical') {
-      ctx.fillStyle = '#eef1ec';
-      ctx.fillRect(32, 32, w - 64, h - 64);
-      ctx.strokeStyle = '#2d4436';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.moveTo(w * 0.5, h * 0.85);
-      ctx.quadraticCurveTo(w * 0.45, h * 0.5, w * 0.54, h * 0.18);
-      ctx.stroke();
-      ctx.fillStyle = '#3b5d47';
-      for (let i = 0; i < 6; i++) {
-        const y = h * (0.28 + i * 0.085);
-        const dir = i % 2 === 0 ? 1 : -1;
-        ctx.save();
-        ctx.translate(w * 0.5, y);
-        ctx.rotate(dir * 0.55);
+      ctx.rect(0, 0, pw, ph);
+      ctx.clip();
+
+      if (styleKey === 'bauhaus') {
+        ctx.fillStyle = '#f5f1e6';
+        ctx.fillRect(0, 0, pw, ph);
+        ctx.fillStyle = '#1e293b';
         ctx.beginPath();
-        ctx.ellipse(dir * 39, 0, 42, 16, 0, 0, Math.PI * 2);
+        ctx.arc(pw * (variant === 1 ? 0.48 : 0.5), ph * 0.36, Math.min(pw, ph) * 0.24, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
-      }
-    } else if (styleKey === 'vinyl') {
-      ctx.fillStyle = '#16181f';
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#e11d48';
-      ctx.fillRect(32, 32, w - 64, h * 0.42);
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(w * 0.5, h * 0.66, 102, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-      ctx.lineWidth = 1.5;
-      for (let r = 34; r < 98; r += 9) {
+        ctx.fillStyle = variant === 2 ? '#2b4c7e' : '#c86d51';
+        ctx.fillRect(pw * 0.18, ph * 0.54, pw * 0.64, ph * 0.24);
+        ctx.fillStyle = '#d9a441';
         ctx.beginPath();
-        ctx.arc(w * 0.5, h * 0.66, r, 0, Math.PI * 2);
+        ctx.arc(pw * (variant === 0 ? 0.65 : 0.36), ph * 0.62, Math.min(pw, ph) * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (styleKey === 'botanical') {
+        ctx.fillStyle = '#eef1ec';
+        ctx.fillRect(14, 14, pw - 28, ph - 28);
+        ctx.strokeStyle = '#2d4436';
+        ctx.lineWidth = Math.max(3, pw * 0.015);
+        ctx.beginPath();
+        ctx.moveTo(pw * 0.5, ph * 0.86);
+        ctx.quadraticCurveTo(pw * (0.44 + variant * 0.04), ph * 0.5, pw * 0.54, ph * 0.18);
         ctx.stroke();
+        ctx.fillStyle = variant === 1 ? '#4a6b54' : '#3b5d47';
+        for (let i = 0; i < 6; i++) {
+          const y = ph * (0.28 + i * 0.085);
+          const dir = i % 2 === 0 ? 1 : -1;
+          ctx.save();
+          ctx.translate(pw * 0.5, y);
+          ctx.rotate(dir * 0.55);
+          ctx.beginPath();
+          ctx.ellipse(dir * pw * 0.10, 0, pw * 0.11, ph * 0.035, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (styleKey === 'vinyl') {
+        ctx.fillStyle = '#16181f';
+        ctx.fillRect(0, 0, pw, ph);
+        ctx.fillStyle = variant === 1 ? '#38bdf8' : (variant === 2 ? '#a855f7' : '#e11d48');
+        ctx.fillRect(16, 16, pw - 32, ph * 0.40);
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(pw * 0.5, ph * 0.66, Math.min(pw, ph) * 0.24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+        ctx.lineWidth = 1.4;
+        const maxR = Math.min(pw, ph) * 0.23;
+        for (let r = maxR * 0.35; r < maxR; r += 8) {
+          ctx.beginPath();
+          ctx.arc(pw * 0.5, ph * 0.66, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(pw * 0.5, ph * 0.66, maxR * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (styleKey === 'japanese') {
+        ctx.fillStyle = '#f4efe4';
+        ctx.fillRect(0, 0, pw, ph);
+        ctx.fillStyle = '#b9583f';
+        ctx.beginPath();
+        ctx.arc(pw * (0.48 + variant * 0.06), ph * 0.36, Math.min(pw, ph) * 0.19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#272a2e';
+        ctx.beginPath();
+        ctx.moveTo(0, ph);
+        ctx.quadraticCurveTo(pw * 0.35, ph * (0.58 - variant * 0.04), pw * 0.72, ph * 0.72);
+        ctx.quadraticCurveTo(pw * 0.88, ph * 0.78, pw, ph * 0.66);
+        ctx.lineTo(pw, ph);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#474c52';
+        ctx.fillRect(pw * 0.16, ph * 0.16, 4, ph * 0.24);
+      } else if (styleKey === 'music') {
+        ctx.fillStyle = '#12151e';
+        ctx.fillRect(0, 0, pw, ph);
+        const cols = ['#38bdf8', '#818cf8', '#f472b6', '#fbbf24'];
+        const bars = 12;
+        const bw = (pw - 44) / bars;
+        for (let b = 0; b < bars; b++) {
+          const bh = ph * (0.20 + Math.abs(Math.sin((b + variant * 3) * 0.7)) * 0.56);
+          ctx.fillStyle = cols[(b + variant) % cols.length];
+          ctx.fillRect(22 + b * bw + 2, (ph - bh) * 0.5, Math.max(3, bw - 5), bh);
+        }
+      } else if (styleKey === 'nordic_arch') {
+        ctx.fillStyle = '#f1ece2';
+        ctx.fillRect(0, 0, pw, ph);
+        ctx.fillStyle = variant === 1 ? '#8ca189' : '#c87d5e';
+        ctx.beginPath();
+        ctx.arc(pw * 0.5, ph * 0.48, Math.min(pw, ph) * 0.26, Math.PI, 0);
+        ctx.lineTo(pw * 0.5 + Math.min(pw, ph) * 0.26, ph * 0.82);
+        ctx.lineTo(pw * 0.5 - Math.min(pw, ph) * 0.26, ph * 0.82);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#2a303a';
+        ctx.beginPath();
+        ctx.arc(pw * 0.62, ph * 0.28, Math.min(pw, ph) * 0.08, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // 'horizon'
+        ctx.fillStyle = '#dfd6c8';
+        ctx.fillRect(16, 16, pw - 32, ph - 32);
+        ctx.fillStyle = '#27272a';
+        ctx.beginPath();
+        ctx.arc(pw * 0.5, ph * 0.45, Math.min(pw, ph) * 0.22, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = variant === 1 ? '#6e7f6b' : '#8b5e3c';
+        ctx.fillRect(pw * 0.22, ph * 0.48, pw * 0.56, ph * 0.28);
       }
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath();
-      ctx.arc(w * 0.5, h * 0.66, 21, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.restore();
+    };
+
+    if (wide) {
+      // Clean triptych matte layout (3 curated frames in 1 wide canvas)
+      ctx.fillStyle = '#eae5dc';
+      ctx.fillRect(0, 0, w, h);
+      const pad = 18;
+      const gap = 16;
+      const panelW = (w - pad * 2 - gap * 2) / 3;
+      const panelH = h - pad * 2;
+      for (let i = 0; i < 3; i++) {
+        const px = pad + i * (panelW + gap);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(px - 4, pad - 4, panelW + 8, panelH + 8);
+        drawSingle(px, pad, panelW, panelH, i);
+      }
     } else {
-      ctx.fillStyle = '#dfd6c8';
-      ctx.fillRect(33, 33, w - 66, h - 66);
-      ctx.fillStyle = '#27272a';
-      ctx.beginPath();
-      ctx.arc(w * 0.5, h * 0.45, 88, Math.PI, 0);
-      ctx.fill();
-      ctx.fillStyle = '#8b5e3c';
-      ctx.fillRect(w * 0.24, h * 0.48, w * 0.52, h * 0.28);
+      drawSingle(0, 0, w, h, 0);
     }
 
     return makeColorTexture(c, 1, 1);

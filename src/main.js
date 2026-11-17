@@ -38,12 +38,14 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
   scene.background = new THREE.Color('#12151c');
   scene.environmentIntensity = 0.36;
 
-  const camera = new THREE.PerspectiveCamera(48, 1, 8, 4500);
-
   const initRect = container.getBoundingClientRect();
-  const initW = Math.max(1, Math.floor(initRect.width || window.innerWidth || 800));
-  const initH = Math.max(1, Math.floor(initRect.height || window.innerHeight || 600));
+  const initW = Math.max(1, Math.round(initRect.width || window.innerWidth || 800));
+  const initH = Math.max(1, Math.round(initRect.height || window.innerHeight || 600));
+  const initAspect = initW / initH;
+  const initFov = initAspect < 0.72 ? Math.min(58, 48 + (0.72 - initAspect) * 24) : 48;
   const initPhotoDpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5);
+
+  const camera = new THREE.PerspectiveCamera(initFov, initAspect, 8, 4500);
 
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -65,7 +67,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
   // Build room architecture, material vault, invariant light pool & stencil portal mirror
   const arch = buildRoomArchitecture(scene, camera);
   const vault = createMaterialVault();
-  const lightPool = createAccentLightPool(scene, 3);
+  const lightPool = createAccentLightPool(scene, 4);
   const mirrorPortal = createMirrorPortalSystem({
     camera,
     mirrorNormal: arch.mirrorNormal,
@@ -219,9 +221,12 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
   let n8aoPass = null;
   let bloomPass = null;
   let smaaPass = null;
-  let lastVpW = initW;
-  let lastVpH = initH;
-  let lastVpDpr = initPhotoDpr;
+  let lastVpW = 0;
+  let lastVpH = 0;
+  let lastVpDpr = 0;
+  let lastCompW = 0;
+  let lastCompH = 0;
+  let lastCompDpr = 0;
 
   try {
     composer = new EffectComposer(renderer);
@@ -297,6 +302,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
   let selectedItem = null;
   let snap5cm = true;
   let currentMood = 'natural';
+  let currentWallTint = '#ffffff';
   let ledScale = 1.0;
 
   function registerMovable(cfg) {
@@ -447,10 +453,11 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
 
   function syncViewport() {
     const rect = container.getBoundingClientRect();
-    const w = Math.max(1, Math.floor(rect.width || window.innerWidth || 360));
-    const h = Math.max(1, Math.floor(rect.height || window.innerHeight || 640));
+    const w = Math.max(1, Math.round(rect.width || window.innerWidth || 360));
+    const h = Math.max(1, Math.round(rect.height || window.innerHeight || 640));
     const rawDpr = window.devicePixelRatio || 1;
-    const dpr = renderQuality === 'photo'
+    const isPhoto = renderQuality === 'photo';
+    const dpr = isPhoto
       ? Math.min(rawDpr, isMobile ? 1.25 : 1.5)
       : Math.min(rawDpr, isMobile ? 1.0 : 1.15);
 
@@ -458,21 +465,120 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       lastVpW = w;
       lastVpH = h;
       lastVpDpr = dpr;
-      camera.aspect = w / h;
+      const aspect = w / h;
+      camera.aspect = aspect;
+      camera.fov = aspect < 0.72 ? Math.min(58, 48 + (0.72 - aspect) * 24) : 48;
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(dpr);
       renderer.setSize(w, h, false);
-      if (composer && renderQuality === 'photo') {
-        composer._pixelRatio = dpr;
-        composer.setSize(w, h);
-      }
     }
-    requestRender(renderQuality === 'photo' ? 4 : 2);
+
+    if (isPhoto && composer && (w !== lastCompW || h !== lastCompH || dpr !== lastCompDpr)) {
+      lastCompW = w;
+      lastCompH = h;
+      lastCompDpr = dpr;
+      composer.setPixelRatio(dpr);
+      composer.setSize(w, h);
+      if (n8aoPass) n8aoPass.firstFrame();
+    }
+
+    requestRender(isPhoto ? 4 : 2);
   }
 
   // ===========================================================================
-  // 6. PRESETS, SERIALIZATION & UNDO STACK
+  // 6. PRESETS, MOOD ENVIRONMENT, SERIALIZATION & UNDO STACK
   // ===========================================================================
+  function setWallColorUI(hex) {
+    currentWallTint = hex || '#ffffff';
+    arch.setWallTint(currentWallTint);
+    document.querySelectorAll('.wall-sw').forEach((s) => {
+      s.classList.toggle('active', s.dataset.wall.toLowerCase() === currentWallTint.toLowerCase());
+    });
+  }
+
+  function applyMood(moodName, skipRender = false) {
+    currentMood = moodName || 'natural';
+    document.querySelectorAll('.mood-btn').forEach((b) => {
+      b.classList.toggle('btn-on', b.dataset.mood === currentMood);
+    });
+
+    if (currentMood === 'natural') {
+      hemiLight.color.set(0xf4f7ff);
+      hemiLight.groundColor.set(0x9ca3af);
+      hemiLight.intensity = 0.36;
+      ceilingLightsRig.forEach((r) => {
+        r.spot.color.set('#fffaf2');
+        r.fill.color.set('#fffaf2');
+        r.fixture.coreMat.emissive.set('#fffbf0');
+      });
+      floorBounceLight.intensity = 0.20;
+      transomFill.intensity = 0.14;
+      scene.environmentIntensity = 0.36;
+      ledScale = 1.0;
+      renderer.toneMappingExposure = 1.04;
+    } else if (currentMood === 'calido') {
+      hemiLight.color.set(0xfef3c7);
+      hemiLight.groundColor.set(0x785838);
+      hemiLight.intensity = 0.28;
+      ceilingLightsRig.forEach((r) => {
+        r.spot.color.set('#ffd28a');
+        r.fill.color.set('#ffc978');
+        r.fixture.coreMat.emissive.set('#ffd690');
+      });
+      floorBounceLight.intensity = 0.13;
+      transomFill.intensity = 0.09;
+      scene.environmentIntensity = 0.30;
+      ledScale = 0.92;
+      renderer.toneMappingExposure = 1.02;
+    } else if (currentMood === 'noche') {
+      hemiLight.color.set(0x475569);
+      hemiLight.groundColor.set(0x0b1120);
+      hemiLight.intensity = 0.14;
+      ceilingLightsRig.forEach((r) => {
+        r.spot.color.set('#94a3b8');
+        r.fill.color.set('#64748b');
+        r.fixture.coreMat.emissive.set('#cbd5e1');
+      });
+      floorBounceLight.intensity = 0.04;
+      transomFill.intensity = 0.04;
+      scene.environmentIntensity = 0.20;
+      ledScale = 0.16;
+      renderer.toneMappingExposure = 1.08;
+    } else if (currentMood === 'rgb') {
+      hemiLight.color.set(0x6366f1);
+      hemiLight.groundColor.set(0x16133a);
+      hemiLight.intensity = 0.24;
+      ceilingLightsRig[0].spot.color.set('#38bdf8');
+      ceilingLightsRig[0].fill.color.set('#38bdf8');
+      ceilingLightsRig[0].fixture.coreMat.emissive.set('#38bdf8');
+      ceilingLightsRig[1].spot.color.set('#c084fc');
+      ceilingLightsRig[1].fill.color.set('#c084fc');
+      ceilingLightsRig[1].fixture.coreMat.emissive.set('#c084fc');
+      floorBounceLight.intensity = 0.08;
+      transomFill.intensity = 0.08;
+      scene.environmentIntensity = 0.28;
+      ledScale = 0.85;
+      renderer.toneMappingExposure = 1.02;
+    }
+
+    if (deskItem.accentLights) {
+      deskItem.accentLights.forEach((l) => {
+        l.visible = renderQuality === 'photo';
+        l.intensity = l.userData.nominalIntensity || 44;
+      });
+    }
+
+    document.getElementById('rng-exposure').value = Math.round(renderer.toneMappingExposure * 100);
+    document.getElementById('val-exposure').textContent = `${Math.round(renderer.toneMappingExposure * 100)}%`;
+    document.getElementById('rng-led').value = Math.round(ledScale * 100);
+    document.getElementById('val-led').textContent = `${Math.round(ledScale * 100)}%`;
+    updateCeilingLightsIntensity();
+    if (!skipRender) {
+      arch.markFloorReflectorDirty();
+      requestRender(6, true, true);
+    }
+  }
+
   function removeAddedItems() {
     let removed = false;
     for (let i = movableItems.length - 1; i >= 0; i--) {
@@ -489,8 +595,9 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
 
   function exportRoomState() {
     return {
-      v: 6,
+      v: 7,
       mood: currentMood,
+      wallTint: currentWallTint,
       bedSheet: bedItem.bedState,
       items: movableItems.map((m) => ({
         id: m.id,
@@ -519,6 +626,9 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     const list = Array.isArray(data) ? data : (data && data.items) || [];
     removeAddedItems();
     selectItem(null);
+
+    if (data && data.wallTint) setWallColorUI(data.wallTint);
+    if (data && data.mood) applyMood(data.mood, true);
 
     if (data && data.bedSheet) {
       bedItem.setBedsheetStyle(data.bedSheet.sheetStyle || 'floral', data.bedSheet.sheetHex);
@@ -560,6 +670,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         if (s.lightEnabled === false && item.toggleLight) item.toggleLight(false);
       }
     });
+    vault.syncLinkedMaterials();
     lightPool.sync(movableItems);
     mirrorPortal.markMovablesDirty();
     arch.markFloorReflectorDirty();
@@ -582,24 +693,24 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     showToast('Deshecho');
   }
 
-  function placeCoreDefaults() {
+  function placeCoreDefaults(bedX = 169, bedZ = 96, guitarZ = 290) {
     movableItems.forEach((m) => { m.group.visible = true; });
     bedItem.group.rotation.y = 0;
-    const bPos = clampToRoomPolygon(169, 96, bedItem.w, bedItem.d, 0);
+    const bPos = clampToRoomPolygon(bedX, bedZ, bedItem.w, bedItem.d, 0);
     bedItem.group.position.set(bPos.x, 0, bPos.z);
 
     deskItem.group.rotation.y = 0;
     deskItem.group.position.set(43.5, 0, 110.5);
 
     pianoItem.group.rotation.y = Math.PI - FRONT_WALL_YAW;
-    const pPos = clampToRoomPolygon(46, 323, pianoItem.w, pianoItem.d, pianoItem.group.rotation.y);
+    const pPos = clampToRoomPolygon(49, 322, pianoItem.w, pianoItem.d, pianoItem.group.rotation.y);
     pianoItem.group.position.set(pPos.x, 0, pPos.z);
 
     tvItem.group.rotation.y = Math.PI - FRONT_WALL_YAW;
     tvItem.group.position.set(46.5, 162, 343.5);
 
     guitarItem.group.rotation.y = 0;
-    const gPos = clampToRoomPolygon(217, 290, guitarItem.w, guitarItem.d, 0);
+    const gPos = clampToRoomPolygon(211, guitarZ, guitarItem.w, guitarItem.d, 0);
     guitarItem.group.position.set(gPos.x, 0, gPos.z);
   }
 
@@ -608,8 +719,15 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     removeAddedItems();
     selectItem(null);
 
+    document.querySelectorAll('.preset-card').forEach((b) => {
+      b.classList.toggle('btn-on', b.dataset.preset === presetName);
+    });
+
     if (presetName === 'vacio') {
       movableItems.forEach((m) => { m.group.visible = false; });
+      applyMood('natural', true);
+      setWallColorUI('#ffffff');
+      vault.syncLinkedMaterials();
       lightPool.sync(movableItems);
       mirrorPortal.markMovablesDirty();
       arch.markFloorReflectorDirty();
@@ -618,43 +736,180 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       return;
     }
 
-    placeCoreDefaults();
-
     if (presetName === 'actual') {
+      placeCoreDefaults(169, 96, 290);
+      applyMood('natural', true);
+      setWallColorUI('#ffffff');
+      deskItem.setFinish('#ffffff');
       bedItem.setBedsheetStyle('floral');
       bedItem.setBlanketStyle('#3b4d63');
-      deskItem.setFinish('#ffffff');
-      arch.setWallTint('#ffffff');
       if (!silent) showToast('Diseño Actual (tal cual fotos)');
     } else if (presetName === 'acogedor') {
+      placeCoreDefaults(164, 102, 306);
+      applyMood('calido', true);
+      setWallColorUI('#f0e8dc');
+      deskItem.setFinish('#f4efe4');
+      bedItem.setBedsheetStyle('linen_white');
+      bedItem.setBlanketStyle('#dfd4c3');
+
+      // Headboard back wall (Z=0): centered oak WPC architectural panel + flanking brass sconces
+      spawnCatalogItem('wpc', { x: 164, y: 0, z: 1.8, w: 68, rotY: 0, color: '#b8895a' });
+      spawnCatalogItem('aplique', { x: 114, y: 126, z: 5.8, rotY: 0, color: '#ffcf87' });
+      spawnCatalogItem('aplique', { x: 214, y: 126, z: 5.8, rotY: 0, color: '#ffcf87' });
+
+      // Right bed wall (X=230): architectural wainscoting + panoramic Nordic triptych
+      spawnCatalogItem('moldura', { x: 228.7, y: 58, z: 102, w: 164, d: 2, h: 68, rotY: -Math.PI / 2, color: '#e6dfd3' });
+      spawnCatalogItem('galeria', { x: 228.2, y: 136, z: 102, w: 120, d: 3, h: 46, rotY: -Math.PI / 2, artStyle: 'nordic_arch', color: '#8b5e3c' });
+
+      // Left desk wall (X=0): high floating shelf + botanical art
+      spawnCatalogItem('repisa', { x: 11.3, y: 146, z: 98, rotY: Math.PI / 2, color: '#b8895a' });
+      spawnCatalogItem('cuadro', { x: 1.8, y: 128, z: 168, rotY: Math.PI / 2, artStyle: 'botanical', color: '#8b5e3c' });
+
+      // Floor composition (under AC & center room)
+      spawnCatalogItem('alfombra', { x: 134, y: 0, z: 248, w: 140, d: 90, rotY: 0, rugStyle: 'cream' });
+      spawnCatalogItem('mesa_aux', { x: 204, y: 0, z: 224, rotY: 0, color: '#c49a6c' });
+      spawnCatalogItem('velador', { x: 204, y: 48, z: 224, rotY: 0, color: '#fbbf24' });
+      spawnCatalogItem('sansevieria', { x: 210, y: 0, z: 266, rotY: 0, color: '#e6dfd3' });
+      if (!silent) showToast('Nórdico Cálido cargado');
+    } else if (presetName === 'japandi') {
+      placeCoreDefaults(164, 102, 309);
+      applyMood('natural', true);
+      setWallColorUI('#ece4d6');
+      deskItem.setFinish('#f2ece1');
+      bedItem.setBedsheetStyle('minimal_check');
+      bedItem.setBlanketStyle('#6e7f6b');
+
+      // Headboard back wall (Z=0): padded channel headboard + Japanese triptych
+      spawnCatalogItem('cabecero', { x: 164, y: 26, z: 2.8, rotY: 0, color: '#dfd4c3' });
+      spawnCatalogItem('galeria', { x: 164, y: 130, z: 1.8, rotY: 0, artStyle: 'japanese', color: '#8b5e3c' });
+
+      // Right bed wall (X=230): oak slat accent + sconce + long floating ledge
+      spawnCatalogItem('wpc', { x: 228.2, y: 0, z: 44, rotY: -Math.PI / 2, color: '#b8895a' });
+      spawnCatalogItem('aplique', { x: 224.2, y: 124, z: 92, rotY: -Math.PI / 2, color: '#ffcf87' });
+      spawnCatalogItem('repisa', { x: 219.7, y: 136, z: 152, w: 86, d: 20, h: 4, rotY: -Math.PI / 2, color: '#b8895a' });
+
+      // Left desk wall (X=0): Japanese framed print
+      spawnCatalogItem('cuadro', { x: 1.8, y: 134, z: 114, rotY: Math.PI / 2, artStyle: 'japanese', color: '#6b4423' });
+
+      // Floor composition: jute rug, end-of-bed bench, Monstera
+      spawnCatalogItem('alfombra', { x: 142, y: 0, z: 246, w: 136, d: 96, rotY: 0, rugStyle: 'jute' });
+      spawnCatalogItem('banca', { x: 122, y: 0, z: 219, rotY: 0, color: '#eae3d5' });
+      spawnCatalogItem('planta', { x: 203, y: 0, z: 261, rotY: 0, color: '#d6d3cd' });
+      if (!silent) showToast('Japandi Zen cargado');
+    } else if (presetName === 'estudio') {
+      placeCoreDefaults(164, 102, 307);
+      applyMood('natural', true);
+      setWallColorUI('#d8dde3');
+      deskItem.setFinish('#262930');
+      bedItem.setBedsheetStyle('charcoal');
+      bedItem.setBlanketStyle('#3b4d63');
+
+      // Headboard back wall (Z=0): twin acoustic panels + cyan halo bar
+      spawnCatalogItem('panel', { x: 132, y: 102, z: 2.8, rotY: 0, color: '#334155' });
+      spawnCatalogItem('panel', { x: 196, y: 102, z: 2.8, rotY: 0, color: '#334155' });
+      spawnCatalogItem('ledbar', { x: 164, y: 84, z: 1.5, rotY: 0, color: '#38bdf8' });
+
+      // Right bed wall (X=230): symmetrical acoustic grid framing vinyl art + cyan graze bar
+      spawnCatalogItem('panel', { x: 227.2, y: 106, z: 44, rotY: -Math.PI / 2, color: '#334155' });
+      spawnCatalogItem('cuadro', { x: 228.2, y: 101, z: 108, rotY: -Math.PI / 2, artStyle: 'vinyl', color: '#1e2024' });
+      spawnCatalogItem('panel', { x: 227.2, y: 106, z: 172, rotY: -Math.PI / 2, color: '#334155' });
+      spawnCatalogItem('ledbar', { x: 228.4, y: 84, z: 108, rotY: -Math.PI / 2, color: '#38bdf8' });
+
+      // Left desk wall (X=0): Skadis pegboard + overhead cyan light bar
+      spawnCatalogItem('pegboard', { x: 1.8, y: 134, z: 114, rotY: Math.PI / 2, color: '#f1f5f9' });
+      spawnCatalogItem('ledbar', { x: 1.5, y: 198, z: 114, w: 110, rotY: Math.PI / 2, color: '#38bdf8' });
+
+      // Floor composition: slate rug, nightstand, sansevieria
+      spawnCatalogItem('alfombra', { x: 132, y: 0, z: 248, w: 140, d: 96, rotY: 0, rugStyle: 'slate' });
+      spawnCatalogItem('mesanoche', { x: 206, y: 0, z: 224, rotY: -Math.PI / 2, color: '#1e2024' });
+      spawnCatalogItem('sansevieria', { x: 210, y: 0, z: 268, rotY: 0, color: '#334155' });
+      if (!silent) showToast('Estudio Pro cargado');
+    } else if (presetName === 'loft') {
+      placeCoreDefaults(164, 102, 306);
+      applyMood('calido', true);
+      setWallColorUI('#d8c3b4');
+      deskItem.setFinish('#b8895a');
+      bedItem.setBedsheetStyle('terracotta');
+      bedItem.setBlanketStyle('#22252c');
+
+      // Headboard back wall (Z=0): walnut upholstered headboard + Bauhaus art + brass sconces
+      spawnCatalogItem('cabecero', { x: 164, y: 24, z: 2.8, h: 90, rotY: 0, color: '#6b4423' });
+      spawnCatalogItem('cuadro', { x: 164, y: 124, z: 1.8, rotY: 0, artStyle: 'bauhaus', color: '#1e2024' });
+      spawnCatalogItem('aplique', { x: 116, y: 134, z: 5.8, rotY: 0, color: '#ffcf87' });
+      spawnCatalogItem('aplique', { x: 212, y: 134, z: 5.8, rotY: 0, color: '#ffcf87' });
+
+      // Right bed wall (X=230): Parisian wainscoting + Bauhaus triptych
+      spawnCatalogItem('moldura', { x: 228.7, y: 56, z: 102, w: 168, d: 2, h: 82, rotY: -Math.PI / 2, color: '#ebe4d8' });
+      spawnCatalogItem('galeria', { x: 228.2, y: 148, z: 102, rotY: -Math.PI / 2, artStyle: 'bauhaus', color: '#1e2024' });
+
+      // Left desk wall (X=0): walnut shelf
+      spawnCatalogItem('repisa', { x: 11.3, y: 148, z: 112, rotY: Math.PI / 2, color: '#6b4423' });
+
+      // Floor composition: terracotta rug, bouclé pouf, pedestal table + mushroom lamp
+      spawnCatalogItem('alfombra', { x: 132, y: 0, z: 248, w: 140, d: 96, rotY: 0, rugStyle: 'terracotta' });
+      spawnCatalogItem('puff', { x: 132, y: 0, z: 244, rotY: 0, color: '#dfd4c3' });
+      spawnCatalogItem('mesa_aux', { x: 204, y: 0, z: 222, rotY: 0, color: '#6b4423' });
+      spawnCatalogItem('velador', { x: 204, y: 48, z: 222, rotY: 0, color: '#fbbf24' });
+      spawnCatalogItem('sansevieria', { x: 210, y: 0, z: 266, rotY: 0, color: '#c86d51' });
+      if (!silent) showToast('Mid-Century Loft cargado');
+    } else if (presetName === 'minimal') {
+      placeCoreDefaults(164, 102, 309);
+      applyMood('natural', true);
+      setWallColorUI('#ffffff');
+      deskItem.setFinish('#ffffff');
       bedItem.setBedsheetStyle('sage');
       bedItem.setBlanketStyle('#dfd4c3');
-      // Wood WPC slats behind headboard
-      spawnCatalogItem('wpc', { x: 132, y: 0, z: 2, rotY: 0 });
-      spawnCatalogItem('wpc', { x: 192, y: 0, z: 2, rotY: 0 });
-      // Floating shelf & botanical frame on left wall above desk
-      spawnCatalogItem('repisa', { x: 12, y: 156, z: 112, rotY: Math.PI / 2, color: '#b8895a' });
-      spawnCatalogItem('cuadro', { x: 2, y: 126, z: 158, rotY: Math.PI / 2, artStyle: 'botanical', color: '#8b5e3c' });
-      // Woven bouclé rug beside bed + warm floor lamp + Monstera
-      spawnCatalogItem('alfombra', { x: 112, y: 0, z: 215, rotY: 0, rugStyle: 'cream' });
-      spawnCatalogItem('lampara', { x: 205, y: 0, z: 222, rotY: 0 });
-      spawnCatalogItem('planta', { x: 22, y: 0, z: 214, rotY: 0 });
-      spawnCatalogItem('ledbar', { x: 168, y: 58, z: 2.2, rotY: 0, color: '#fb923c' });
-      selectItem(null);
-      if (!silent) showToast('Idea Acogedor cargada');
-    } else if (presetName === 'estudio') {
-      bedItem.setBedsheetStyle('charcoal');
-      bedItem.setBlanketStyle('#94a3b8');
-      const bPos = clampToRoomPolygon(169, 122, bedItem.w, bedItem.d, 0);
-      bedItem.group.position.set(bPos.x, 0, bPos.z);
 
-      spawnCatalogItem('pegboard', { x: 2, y: 132, z: 114, rotY: Math.PI / 2 });
-      spawnCatalogItem('panel', { x: 158, y: 122, z: 3, rotY: 0, color: '#334155' });
-      spawnCatalogItem('ledbar', { x: 4, y: 78, z: 114, rotY: Math.PI / 2, color: '#38bdf8' });
-      spawnCatalogItem('sansevieria', { x: 210, y: 0, z: 256, rotY: 0 });
-      selectItem(null);
-      if (!silent) showToast('Estudio Pro cargado');
+      // Headboard back wall (Z=0): bouclé channel headboard + botanical frame
+      spawnCatalogItem('cabecero', { x: 164, y: 24, z: 2.8, h: 88, rotY: 0, color: '#ebe6dc' });
+      spawnCatalogItem('cuadro', { x: 164, y: 122, z: 1.8, rotY: 0, artStyle: 'botanical', color: '#d4b48c' });
+
+      // Right bed wall (X=230): crisp white boiserie + oak triptych flanked by sconces
+      spawnCatalogItem('moldura', { x: 228.7, y: 58, z: 102, w: 160, d: 2, h: 64, rotY: -Math.PI / 2, color: '#f2f1ec' });
+      spawnCatalogItem('galeria', { x: 228.2, y: 134, z: 102, rotY: -Math.PI / 2, artStyle: 'botanical', color: '#b8895a' });
+      spawnCatalogItem('aplique', { x: 224.2, y: 144, z: 22, rotY: -Math.PI / 2, color: '#fffaf0' });
+      spawnCatalogItem('aplique', { x: 224.2, y: 144, z: 182, rotY: -Math.PI / 2, color: '#fffaf0' });
+
+      // Left desk wall (X=0): clean white floating shelf
+      spawnCatalogItem('repisa', { x: 11.3, y: 148, z: 112, rotY: Math.PI / 2, color: '#f3efe4' });
+
+      // Floor composition: olive rug, cream bench, Monstera
+      spawnCatalogItem('alfombra', { x: 134, y: 0, z: 248, w: 140, d: 96, rotY: 0, rugStyle: 'olive' });
+      spawnCatalogItem('banca', { x: 122, y: 0, z: 219, rotY: 0, color: '#f3efe4' });
+      spawnCatalogItem('planta', { x: 203, y: 0, z: 261, rotY: 0, color: '#f5f5f4' });
+      if (!silent) showToast('Galería Minimal cargado');
+    } else if (presetName === 'synth') {
+      placeCoreDefaults(164, 102, 306);
+      applyMood('rgb', true);
+      setWallColorUI('#2b3749');
+      deskItem.setFinish('#1e2024');
+      bedItem.setBedsheetStyle('charcoal');
+      bedItem.setBlanketStyle('#22252c');
+
+      // Headboard back wall (Z=0): dark walnut slats + purple LED bar + music spectrum frame
+      spawnCatalogItem('wpc', { x: 134, y: 0, z: 1.8, rotY: 0, color: '#463830' });
+      spawnCatalogItem('wpc', { x: 194, y: 0, z: 1.8, rotY: 0, color: '#463830' });
+      spawnCatalogItem('ledbar', { x: 164, y: 90, z: 4.5, rotY: 0, color: '#c084fc' });
+      spawnCatalogItem('cuadro', { x: 164, y: 100, z: 4.9, rotY: 0, artStyle: 'music', color: '#1e2024' });
+
+      // Right bed wall (X=230): acoustic corner + neon spectrum triptych + cyan under-bar
+      spawnCatalogItem('panel', { x: 227.2, y: 106, z: 44, rotY: -Math.PI / 2, color: '#1e2024' });
+      spawnCatalogItem('galeria', { x: 228.2, y: 114, z: 142, w: 116, rotY: -Math.PI / 2, artStyle: 'music', color: '#1e2024' });
+      spawnCatalogItem('ledbar', { x: 228.4, y: 96, z: 142, w: 116, rotY: -Math.PI / 2, color: '#38bdf8' });
+
+      // Left desk wall (X=0): matte black pegboard + overhead cyan LED bar
+      spawnCatalogItem('pegboard', { x: 1.8, y: 134, z: 114, rotY: Math.PI / 2, color: '#1e2024' });
+      spawnCatalogItem('ledbar', { x: 1.5, y: 198, z: 114, w: 110, rotY: Math.PI / 2, color: '#38bdf8' });
+
+      // Floor composition: checkerboard rug, purple floor lamp, matte black sansevieria
+      spawnCatalogItem('alfombra', { x: 132, y: 0, z: 248, w: 140, d: 96, rotY: 0, rugStyle: 'check' });
+      spawnCatalogItem('lampara', { x: 206, y: 0, z: 224, rotY: 0, color: '#c084fc' });
+      spawnCatalogItem('sansevieria', { x: 210, y: 0, z: 266, rotY: 0, color: '#1e2024' });
+      if (!silent) showToast('Noche Synth cargado');
     }
+
+    selectItem(null);
+    vault.syncLinkedMaterials();
     lightPool.sync(movableItems);
     mirrorPortal.markMovablesDirty();
     arch.markFloorReflectorDirty();
@@ -683,14 +938,17 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
   labelsLayer.append(tagClearX, tagClearZ);
 
   const SHEET_SWATCHES = [
-    { key: 'floral',      bg: 'conic-gradient(#a9cc1d, #94329c, #1e50b5, #f3f6ef)', label: 'Floral' },
-    { key: 'linen_white', bg: '#f2f1ec', label: 'Blanco' },
-    { key: 'sage',        bg: '#8ca189', label: 'Salvia' },
-    { key: 'charcoal',    bg: '#2d323c', label: 'Carbón' },
-    { key: 'sand',        bg: '#dfd4c3', label: 'Arena' },
-    { key: 'terracotta',  bg: '#b96d54', label: 'Terracota' },
-    { key: 'stripes',     bg: 'repeating-linear-gradient(90deg,#f4f2ec 0 4px,#64748b 4px 6px)', label: 'Rayas' },
-    { key: 'gingham',     bg: 'repeating-conic-gradient(#f4f2ed 0 90deg, #9aa899 90deg 180deg)', label: 'Cuadros' }
+    { key: 'floral',        bg: 'conic-gradient(#a9cc1d, #94329c, #1e50b5, #f3f6ef)', label: 'Floral' },
+    { key: 'linen_white',   bg: '#f2f1ec', label: 'Blanco' },
+    { key: 'sage',          bg: '#8ca189', label: 'Salvia' },
+    { key: 'olive',         bg: '#5c6b57', label: 'Oliva' },
+    { key: 'charcoal',      bg: '#2d323c', label: 'Carbón' },
+    { key: 'sand',          bg: '#dfd4c3', label: 'Arena' },
+    { key: 'terracotta',    bg: '#b96d54', label: 'Terracota' },
+    { key: 'ochre',         bg: '#c79a52', label: 'Ocre' },
+    { key: 'stripes',       bg: 'repeating-linear-gradient(90deg,#f4f2ec 0 4px,#64748b 4px 6px)', label: 'Rayas' },
+    { key: 'gingham',       bg: 'repeating-conic-gradient(#f4f2ed 0 90deg, #9aa899 90deg 180deg)', label: 'Cuadros' },
+    { key: 'minimal_check', bg: 'repeating-linear-gradient(0deg,#ede8de 0 6px,#b8a996 6px 7px)', label: 'Grilla' }
   ];
   const BLANKET_SWATCHES = [
     { key: '#3b4d63', label: 'Azul' },
@@ -703,16 +961,22 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
   const FINISH_SWATCHES = ['#f3efe4', '#b8895a', '#6b4423', '#f8fafc', '#8ca189', '#1e2024'];
   const LIGHT_SWATCHES  = ['#ffcf87', '#fffaf0', '#fb923c', '#38bdf8', '#c084fc'];
   const ART_SWATCHES = [
-    { key: 'bauhaus',   bg: 'linear-gradient(135deg,#1e293b 45%,#c86d51 45%,#d9a441)' },
-    { key: 'botanical', bg: 'linear-gradient(135deg,#eef1ec 40%,#3b5d47 100%)' },
-    { key: 'vinyl',     bg: 'radial-gradient(circle,#f8fafc 15%,#0f172a 16%,#e11d48 75%)' },
-    { key: 'horizon',   bg: 'linear-gradient(180deg,#dfd6c8 45%,#8b5e3c 100%)' }
+    { key: 'bauhaus',     bg: 'linear-gradient(135deg,#1e293b 45%,#c86d51 45%,#d9a441)' },
+    { key: 'botanical',   bg: 'linear-gradient(135deg,#eef1ec 40%,#3b5d47 100%)' },
+    { key: 'nordic_arch', bg: 'linear-gradient(180deg,#f1ece2 42%,#c87d5e 42%,#8ca189)' },
+    { key: 'japanese',    bg: 'radial-gradient(circle at 50% 38%,#b9583f 28%,#f4efe4 30%,#272a2e 78%)' },
+    { key: 'vinyl',       bg: 'radial-gradient(circle,#f8fafc 15%,#0f172a 16%,#e11d48 75%)' },
+    { key: 'music',       bg: 'linear-gradient(90deg,#12151e,#38bdf8,#818cf8,#f472b6,#fbbf24)' },
+    { key: 'horizon',     bg: 'linear-gradient(180deg,#dfd6c8 45%,#8b5e3c 100%)' }
   ];
   const RUG_SWATCHES = [
-    { key: 'cream', bg: '#ebe6dc' },
-    { key: 'geo',   bg: 'repeating-linear-gradient(45deg,#e7e3da 0 4px,#94a3b8 4px 6px)' },
-    { key: 'jute',  bg: '#c6ad86' },
-    { key: 'slate', bg: '#475569' }
+    { key: 'cream',      bg: '#ebe6dc' },
+    { key: 'geo',        bg: 'repeating-linear-gradient(45deg,#e7e3da 0 4px,#94a3b8 4px 6px)' },
+    { key: 'jute',       bg: '#c6ad86' },
+    { key: 'slate',      bg: '#475569' },
+    { key: 'terracotta', bg: '#b86a4f' },
+    { key: 'check',      bg: 'repeating-conic-gradient(#ece6db 0 90deg,#584f46 90deg 180deg)' },
+    { key: 'olive',      bg: '#6b7c64' }
   ];
 
   function renderSelectionSwatches(item) {
@@ -739,6 +1003,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
           b.onclick = () => {
           pushUndoSnapshot();
           item.setBedsheetStyle(sw.key);
+          vault.syncLinkedMaterials();
           arch.markFloorReflectorDirty();
           renderSelectionSwatches(item);
           requestRender(5, false, false);
@@ -752,6 +1017,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       colPick.style.cssText = 'width:20px;height:20px;border-radius:999px;border:1px solid rgba(255,255,255,0.3);background:transparent;padding:0;cursor:pointer;flex-shrink:0';
       colPick.oninput = (e) => {
         item.setBedsheetStyle('solid', e.target.value);
+        vault.syncLinkedMaterials();
         arch.markFloorReflectorDirty();
         requestRender(4, false, false);
       };
@@ -773,6 +1039,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         b.onclick = () => {
           pushUndoSnapshot();
           item.setBlanketStyle(sw.key);
+          vault.syncLinkedMaterials();
           arch.markFloorReflectorDirty();
           renderSelectionSwatches(item);
           requestRender(5, true, false);
@@ -794,6 +1061,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         b.onclick = () => {
           pushUndoSnapshot();
           item.setArtStyle(sw.key);
+          vault.syncLinkedMaterials();
           renderSelectionSwatches(item);
           requestRender(4);
         };
@@ -814,6 +1082,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         b.onclick = () => {
           pushUndoSnapshot();
           item.setRugStyle(sw.key);
+          vault.syncLinkedMaterials();
           arch.markFloorReflectorDirty();
           renderSelectionSwatches(item);
           requestRender(5, false, false);
@@ -833,6 +1102,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       pwr.textContent = item.lightEnabled ? 'Encendida' : 'Apagada';
       pwr.onclick = () => {
         item.toggleLight();
+        vault.syncLinkedMaterials();
         lightPool.sync(movableItems);
         arch.markFloorReflectorDirty();
         renderSelectionSwatches(item);
@@ -845,6 +1115,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         b.style.background = hex;
         b.onclick = () => {
           item.setFinish(hex);
+          vault.syncLinkedMaterials();
           lightPool.sync(movableItems);
           arch.markFloorReflectorDirty();
           renderSelectionSwatches(item);
@@ -865,6 +1136,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
         b.onclick = () => {
           pushUndoSnapshot();
           item.setFinish(hex);
+          vault.syncLinkedMaterials();
           arch.markFloorReflectorDirty();
           renderSelectionSwatches(item);
           requestRender(5, false, false);
@@ -877,6 +1149,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       colPick.style.cssText = 'width:20px;height:20px;border-radius:999px;border:1px solid rgba(255,255,255,0.3);background:transparent;padding:0;cursor:pointer;flex-shrink:0';
       colPick.oninput = (e) => {
         item.setFinish(e.target.value);
+        vault.syncLinkedMaterials();
         arch.markFloorReflectorDirty();
         requestRender(4, false, false);
       };
@@ -1061,6 +1334,7 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     new ResizeObserver(syncViewport).observe(container);
   }
   window.addEventListener('resize', syncViewport);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', syncViewport);
   syncViewport();
 
   function panCamera(dx, dy) {
@@ -1289,14 +1563,20 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
   // ===========================================================================
   const ICONS = {
     wpc: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M5 4v16M9 4v16M13 4v16M17 4v16M21 4v16"/></svg>',
+    cabecero: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 6v12M12 6v12M17 6v12"/></svg>',
+    moldura: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="5" width="8" height="14" rx="1"/><rect x="13" y="5" width="8" height="14" rx="1"/><rect x="5" y="7" width="4" height="10" rx="0.5"/><rect x="15" y="7" width="4" height="10" rx="0.5"/></svg>',
+    galeria: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="1.5"/><path d="M8.6 6v12M15.4 6v12"/></svg>',
     repisa: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 14h18M6 14v4M18 14v4M7 10h4v4H7z"/></svg>',
     cuadro: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><circle cx="10" cy="9" r="2"/><path d="M7 17l4-4 3 3 2-2 2 3"/></svg>',
     pegboard: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="10" r="1"/><circle cx="16" cy="10" r="1"/><circle cx="8" cy="14" r="1"/><circle cx="12" cy="14" r="1"/><circle cx="16" cy="14" r="1"/></svg>',
     panel: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg>',
     lampara: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M9 4h6l2 6H7l2-6zM12 10v10M8 20h8"/></svg>',
     velador: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M5 13a7 7 0 0114 0H5zM10 13v7h4v-7M8 20h8"/></svg>',
+    aplique: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M5 6v12M5 12h6"/><circle cx="15" cy="12" r="3.5"/><path d="M12 8h6"/></svg>',
     ledbar: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="10" width="18" height="4" rx="2"/><path d="M6 6v2M12 5v3M18 6v2M6 16v2M12 16v3M18 16v2"/></svg>',
     mesanoche: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="11" rx="1.5"/><path d="M5 10h14M7 16v4M17 16v4"/></svg>',
+    mesa_aux: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="7" ry="2.5"/><path d="M10 9.5v9M14 9.5v9M8 19h8"/></svg>',
+    banca: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="5" rx="2"/><path d="M6 14v5M18 14v5"/></svg>',
     cajonera: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 9.5h16M4 14.5h16M10 7h4M10 12h4M10 17h4"/></svg>',
     zapatero: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M4 6h16v14M4 6v14M4 11h16M4 16h16"/></svg>',
     puff: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><ellipse cx="12" cy="14" rx="8" ry="5"/><path d="M5 14v2a7 4 0 0014 0v-2"/></svg>',
@@ -1552,91 +1832,15 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
 
   document.querySelectorAll('.mood-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.mood-btn').forEach((b) => b.classList.remove('btn-on'));
-      btn.classList.add('btn-on');
-      currentMood = btn.dataset.mood;
-
-      if (currentMood === 'natural') {
-        hemiLight.color.set(0xf4f7ff);
-        hemiLight.groundColor.set(0x9ca3af);
-        hemiLight.intensity = 0.36;
-        ceilingLightsRig.forEach((r) => {
-          r.spot.color.set('#fffaf2');
-          r.fill.color.set('#fffaf2');
-          r.fixture.coreMat.emissive.set('#fffbf0');
-        });
-        floorBounceLight.intensity = 0.20;
-        transomFill.intensity = 0.14;
-        scene.environmentIntensity = 0.36;
-        ledScale = 1.0;
-        renderer.toneMappingExposure = 1.04;
-      } else if (currentMood === 'calido') {
-        hemiLight.color.set(0xfef3c7);
-        hemiLight.groundColor.set(0x785838);
-        hemiLight.intensity = 0.28;
-        ceilingLightsRig.forEach((r) => {
-          r.spot.color.set('#ffd28a');
-          r.fill.color.set('#ffc978');
-          r.fixture.coreMat.emissive.set('#ffd690');
-        });
-        floorBounceLight.intensity = 0.13;
-        transomFill.intensity = 0.09;
-        scene.environmentIntensity = 0.30;
-        ledScale = 0.92;
-        renderer.toneMappingExposure = 1.02;
-      } else if (currentMood === 'noche') {
-        hemiLight.color.set(0x475569);
-        hemiLight.groundColor.set(0x0b1120);
-        hemiLight.intensity = 0.14;
-        ceilingLightsRig.forEach((r) => {
-          r.spot.color.set('#94a3b8');
-          r.fill.color.set('#64748b');
-          r.fixture.coreMat.emissive.set('#cbd5e1');
-        });
-        floorBounceLight.intensity = 0.04;
-        transomFill.intensity = 0.04;
-        scene.environmentIntensity = 0.20;
-        ledScale = 0.16;
-        renderer.toneMappingExposure = 1.08;
-      } else if (currentMood === 'rgb') {
-        hemiLight.color.set(0x6366f1);
-        hemiLight.groundColor.set(0x16133a);
-        hemiLight.intensity = 0.24;
-        ceilingLightsRig[0].spot.color.set('#38bdf8');
-        ceilingLightsRig[0].fill.color.set('#38bdf8');
-        ceilingLightsRig[0].fixture.coreMat.emissive.set('#38bdf8');
-        ceilingLightsRig[1].spot.color.set('#c084fc');
-        ceilingLightsRig[1].fill.color.set('#c084fc');
-        ceilingLightsRig[1].fixture.coreMat.emissive.set('#c084fc');
-        floorBounceLight.intensity = 0.08;
-        transomFill.intensity = 0.08;
-        scene.environmentIntensity = 0.28;
-        ledScale = 0.85;
-        renderer.toneMappingExposure = 1.02;
-      }
-
-      if (deskItem.accentLights) {
-        deskItem.accentLights.forEach((l) => {
-          l.visible = renderQuality === 'photo';
-          l.intensity = l.userData.nominalIntensity || 44;
-        });
-      }
-
-      document.getElementById('rng-exposure').value = Math.round(renderer.toneMappingExposure * 100);
-      document.getElementById('val-exposure').textContent = `${Math.round(renderer.toneMappingExposure * 100)}%`;
-      document.getElementById('rng-led').value = Math.round(ledScale * 100);
-      document.getElementById('val-led').textContent = `${Math.round(ledScale * 100)}%`;
-      updateCeilingLightsIntensity();
-      arch.markFloorReflectorDirty();
-      requestRender(6, true, true);
+      applyMood(btn.dataset.mood);
     });
   });
 
   document.querySelectorAll('.wall-sw').forEach((sw) => {
     sw.addEventListener('click', () => {
-      document.querySelectorAll('.wall-sw').forEach((s) => s.classList.remove('active'));
-      sw.classList.add('active');
-      arch.setWallTint(sw.dataset.wall);
+      setWallColorUI(sw.dataset.wall);
+      vault.syncLinkedMaterials();
+      arch.markFloorReflectorDirty();
       requestRender(6, false, true);
     });
   });
@@ -1769,9 +1973,12 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       z: selectedItem.group.position.z + 18,
       rotY: selectedItem.group.rotation.y,
       color: selectedItem.finishColor || '#e2d9c8',
+      artStyle: selectedItem.artStyle || undefined,
+      rugStyle: selectedItem.rugStyle || undefined,
       elevatable: selectedItem.elevatable,
       wallMount: selectedItem.wallMount
     });
+    vault.syncLinkedMaterials();
     lightPool.sync(movableItems);
     mirrorPortal.markMovablesDirty();
     arch.markFloorReflectorDirty();
@@ -1926,11 +2133,33 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
     get drawCalls() { return renderer.info.render.calls; },
     get triangles() { return renderer.info.render.triangles; },
     get programs() { return renderer.info.programs ? renderer.info.programs.length : 0; },
+    get cameraAspect() { return camera.aspect; },
+    get canvasSize() {
+      const rect = renderer.domElement.getBoundingClientRect();
+      return {
+        cssW: Math.round(rect.width * 100) / 100,
+        cssH: Math.round(rect.height * 100) / 100,
+        bufW: renderer.domElement.width,
+        bufH: renderer.domElement.height,
+        dpr: renderer.getPixelRatio()
+      };
+    },
     applyRenderMode: (m) => applyRenderMode(m),
+    applyPreset: (p, silent = true) => applyPreset(p, silent),
+    applyMood: (m) => applyMood(m),
     setCutawayMode: (m) => setCutawayMode(m),
-    setCameraView: (camMode) => {
+    setCameraView: (camMode, instant = false) => {
       const btn = document.querySelector(`.cam-btn[data-cam="${camMode}"]`);
       if (btn) btn.click();
+      if (instant && camCtrl.goalTarget && camCtrl.goalSpherical) {
+        camCtrl.target.copy(camCtrl.goalTarget);
+        camCtrl.spherical.copy(camCtrl.goalSpherical);
+        camCtrl.goalTarget = null;
+        camCtrl.goalSpherical = null;
+        applyCameraSpherical();
+        arch.updateSmartCutaway(true);
+        requestRender(renderQuality === 'photo' ? 5 : 2, false, false);
+      }
     },
     setCameraOrbit: (tx, ty, tz, radius, phi, theta) => {
       camCtrl.goalTarget = null;
@@ -1940,6 +2169,43 @@ import { CATALOG, createCatalogSpawner } from './furniture/catalog.js';
       applyCameraSpherical();
       arch.updateSmartCutaway(true);
       requestRender(renderQuality === 'photo' ? 5 : 2, false, false);
+    },
+    getDiagnostics: () => {
+      scene.updateMatrixWorld(true);
+      const rect = renderer.domElement.getBoundingClientRect();
+      const box = new THREE.Box3();
+      const subBox = new THREE.Box3();
+      const items = movableItems
+        .filter((m) => m.group.visible)
+        .map((m) => {
+          box.makeEmpty();
+          m.group.traverse((child) => {
+            if (!child.visible || !child.geometry || (child.userData && child.userData.isContactShadow)) return;
+            subBox.setFromObject(child);
+            box.union(subBox);
+          });
+          return {
+            id: m.id,
+            catalogType: m.catalogType || null,
+            name: m.name,
+            isRug: !!m.isRug,
+            wallMount: !!m.wallMount,
+            elevatable: !!m.elevatable,
+            min: [Math.round(box.min.x * 10) / 10, Math.round(box.min.y * 10) / 10, Math.round(box.min.z * 10) / 10],
+            max: [Math.round(box.max.x * 10) / 10, Math.round(box.max.y * 10) / 10, Math.round(box.max.z * 10) / 10]
+          };
+        });
+      return {
+        quality: renderQuality,
+        cameraAspect: camera.aspect,
+        cssAspect: rect.height > 0 ? rect.width / rect.height : 0,
+        bufAspect: renderer.domElement.height > 0 ? renderer.domElement.width / renderer.domElement.height : 0,
+        cssW: rect.width,
+        cssH: rect.height,
+        bufW: renderer.domElement.width,
+        bufH: renderer.domElement.height,
+        items
+      };
     }
   };
 
