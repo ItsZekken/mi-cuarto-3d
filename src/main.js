@@ -758,6 +758,8 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
         customShape: m.customShape || null,
         levels: m.levels || null,
         doorOpen: m.isClosetDoor ? (m.doorOpen || 0) : null,
+        doorOpenLeft: m.isClosetDoor ? (m.doorOpenLeft || 0) : null,
+        doorOpenRight: m.isClosetDoor ? (m.doorOpenRight || 0) : null,
         customImageData: m.customImageData || null,
         lightEnabled: m.lightEnabled !== false,
         x: m.group.position.x,
@@ -859,6 +861,8 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
           shape: s.customShape || undefined,
           levels: s.levels || undefined,
           doorOpen: s.doorOpen || 0,
+          doorOpenLeft: (s.doorOpenLeft !== undefined && s.doorOpenLeft !== null) ? s.doorOpenLeft : undefined,
+          doorOpenRight: (s.doorOpenRight !== undefined && s.doorOpenRight !== null) ? s.doorOpenRight : undefined,
           customImageData: s.customImageData || undefined,
           onImageLoaded: () => {
             vault.syncLinkedMaterials();
@@ -1439,42 +1443,80 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
 
     if (item.isClosetDoor && item.setDoorOpen) {
       hasAny = true;
+      const leftVal = item.doorOpenLeft !== undefined ? item.doorOpenLeft : (item.doorOpen || 0);
+      const rightVal = item.doorOpenRight || 0;
+      const anyOpen = Math.max(leftVal, rightVal) > 0.2;
+
       const rDoor = document.createElement('div');
       rDoor.className = 'swatch-strip';
-      rDoor.innerHTML = `<span class="strip-tag">Corrediza</span>`;
-      const isOpen = (item.doorOpen || 0) > 0.2;
+      rDoor.innerHTML = `<span class="strip-tag">Puerta Izq</span>`;
       const qBtn = document.createElement('button');
-      qBtn.className = 'mini-btn' + (isOpen ? ' btn-on' : '');
-      qBtn.textContent = isOpen ? 'Cerrar' : 'Abrir';
-      const rng = document.createElement('input');
-      rng.type = 'range';
-      rng.min = '0';
-      rng.max = '100';
-      rng.value = String(Math.round((item.doorOpen || 0) * 100));
-      rng.style.flex = '1';
-      const lbl = document.createElement('span');
-      lbl.style.cssText = 'font-size:10px;color:#7dd3fc;min-width:34px;text-align:right';
-      lbl.textContent = `${rng.value}%`;
+      qBtn.className = 'mini-btn' + (anyOpen ? ' btn-on' : '');
+      qBtn.textContent = anyOpen ? 'Cerrar' : 'Abrir';
+      const rngL = document.createElement('input');
+      rngL.type = 'range';
+      rngL.min = '0';
+      rngL.max = '100';
+      rngL.value = String(Math.round(leftVal * 100));
+      rngL.style.flex = '1';
+      const lblL = document.createElement('span');
+      lblL.style.cssText = 'font-size:10px;color:#7dd3fc;min-width:34px;text-align:right';
+      lblL.textContent = `${rngL.value}%`;
+
+      const rDoorR = document.createElement('div');
+      rDoorR.className = 'swatch-strip';
+      rDoorR.innerHTML = `<span class="strip-tag">Puerta Der</span>`;
+      const rngR = document.createElement('input');
+      rngR.type = 'range';
+      rngR.min = '0';
+      rngR.max = '100';
+      rngR.value = String(Math.round(rightVal * 100));
+      rngR.style.flex = '1';
+      const lblR = document.createElement('span');
+      lblR.style.cssText = 'font-size:10px;color:#7dd3fc;min-width:34px;text-align:right';
+      lblR.textContent = `${rngR.value}%`;
+
+      const syncQuickBtn = () => {
+        const openNow = Math.max(item.doorOpenLeft || 0, item.doorOpenRight || 0) > 0.2;
+        qBtn.textContent = openNow ? 'Cerrar' : 'Abrir';
+        qBtn.classList.toggle('btn-on', openNow);
+      };
+
       qBtn.onclick = () => {
         pushUndoSnapshot();
-        const nextVal = (item.doorOpen || 0) > 0.2 ? 0 : 1;
-        item.setDoorOpen(nextVal);
+        const openNow = Math.max(item.doorOpenLeft || 0, item.doorOpenRight || 0) > 0.2;
+        if (openNow) {
+          item.setDoorOpen({ left: 0, right: 0 });
+        } else {
+          item.setDoorLeftOpen ? item.setDoorLeftOpen(1) : item.setDoorOpen(1);
+        }
         syncDoorAndClosetUI();
         arch.markFloorReflectorDirty();
         renderSelectionSwatches(item);
         requestRender(5, true, false);
       };
-      rng.oninput = () => {
-        item.setDoorOpen(parseFloat(rng.value) / 100);
-        lbl.textContent = `${rng.value}%`;
-        qBtn.textContent = (item.doorOpen || 0) > 0.2 ? 'Cerrar' : 'Abrir';
-        qBtn.classList.toggle('btn-on', (item.doorOpen || 0) > 0.2);
+      rngL.oninput = () => {
+        const t = parseFloat(rngL.value) / 100;
+        item.setDoorLeftOpen ? item.setDoorLeftOpen(t) : item.setDoorOpen(t);
+        lblL.textContent = `${rngL.value}%`;
+        syncQuickBtn();
         syncDoorAndClosetUI();
         arch.markFloorReflectorDirty();
         requestRender(5, true, false);
       };
-      rDoor.append(qBtn, rng, lbl);
-      box.appendChild(rDoor);
+      rngR.oninput = () => {
+        const t = parseFloat(rngR.value) / 100;
+        if (item.setDoorRightOpen) item.setDoorRightOpen(t);
+        lblR.textContent = `${rngR.value}%`;
+        syncQuickBtn();
+        syncDoorAndClosetUI();
+        arch.markFloorReflectorDirty();
+        requestRender(5, true, false);
+      };
+
+      rDoor.append(qBtn, rngL, lblL);
+      rDoorR.append(rngR, lblR);
+      box.append(rDoor, rDoorR);
     }
 
     if (item.isArt && item.setArtStyle) {
@@ -2343,6 +2385,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     sansevieria: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M8 15h8l-1 5H9l-1-5zM10 15L9 5l2 5M12 15V4l2 6M14 15l2-9-1 9"/></svg>',
     guitar_tele: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 3v9M10 4l2-1 1 2M9 12c-1.5 1-2.5 3-2 5.5C7.4 19.8 9.2 21 12 21s4.6-1.2 5-3.5c.4-2-.4-4-1.5-4.5-1-.5-1.5 1-2.5 1h-1c-1 0-1.5-2-3-2z"/></svg>',
     guitar_fender_acustica: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 3v8M10 3.5h3.5M8.5 11.5C6.5 13 6 16 7 18.5 8 20.5 10 21 12 21s4-.5 5-2.5c1-2.5.4-5.2-1.5-6.2-1-.5-1.6.7-2.5.7h-1c-1 0-2-2.2-3.5-1.5z"/><circle cx="12" cy="15.5" r="1.4"/></svg>',
+    guitar_acustica_pared: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M9 2.5h6M12 3v8M10 3.5h3.5M8.5 11.5C6.5 13 6 16 7 18.5 8 20.5 10 21 12 21s4-.5 5-2.5c1-2.5.4-5.2-1.5-6.2-1-.5-1.6.7-2.5.7h-1c-1 0-2-2.2-3.5-1.5z"/><circle cx="12" cy="15.5" r="1.4"/></svg>',
     custom: '<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>'
   };
 
@@ -2598,7 +2641,11 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     pushUndoSnapshot();
     const anyOpen = closetDoors.some((d) => (d.doorOpen || 0) > 0.2);
     const target = anyOpen ? 0 : 1;
-    closetDoors.forEach((d) => d.setDoorOpen(target));
+    closetDoors.forEach((d) => {
+      if (target === 0) d.setDoorOpen({ left: 0, right: 0 });
+      else if (d.setDoorLeftOpen) d.setDoorLeftOpen(1);
+      else d.setDoorOpen(1);
+    });
     syncDoorAndClosetUI();
     if (selectedItem && selectedItem.isClosetDoor) renderSelectionSwatches(selectedItem);
     arch.markFloorReflectorDirty();
@@ -3722,6 +3769,8 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       shape: selectedItem.customShape || undefined,
       levels: selectedItem.levels || undefined,
       doorOpen: selectedItem.isClosetDoor ? (selectedItem.doorOpen || 0) : undefined,
+      doorOpenLeft: selectedItem.isClosetDoor ? (selectedItem.doorOpenLeft || 0) : undefined,
+      doorOpenRight: selectedItem.isClosetDoor ? (selectedItem.doorOpenRight || 0) : undefined,
       customImageData: selectedItem.customImageData || undefined,
       onImageLoaded: () => {
         vault.syncLinkedMaterials();

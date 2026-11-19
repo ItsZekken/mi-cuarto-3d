@@ -44,6 +44,7 @@ export const DEFAULT_PRICES_COP = {
   sansevieria: 65000,
   guitar_tele: 0,
   guitar_fender_acustica: 0,
+  guitar_acustica_pared: 0,
   elevador_monitor: 120000,
   guitar_stand: 75000,
   custom: 150000,
