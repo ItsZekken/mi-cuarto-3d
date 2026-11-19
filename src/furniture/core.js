@@ -28,6 +28,87 @@ export function makeRoundedRectShape(w, d, r) {
   return s;
 }
 
+export function applyDataUrlTexture(dataUrl, material, onLoaded) {
+  if (!dataUrl || !material) return;
+  material.userData = material.userData || {};
+  const reqId = (material.userData._customTexReqId || 0) + 1;
+  material.userData._customTexReqId = reqId;
+
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    if (material.userData._customTexReqId !== reqId) return;
+
+    const maxDim = 1024;
+    const rawAspect = material.userData.targetAspect;
+    const targetAspect = Number.isFinite(rawAspect) && rawAspect > 0 ? rawAspect : 1;
+    let cw = maxDim;
+    let ch = maxDim;
+    if (targetAspect > 1) {
+      cw = maxDim;
+      ch = Math.max(128, Math.round(maxDim / targetAspect));
+    } else if (targetAspect < 1) {
+      ch = maxDim;
+      cw = Math.max(128, Math.round(maxDim * targetAspect));
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const iw = Math.max(1, img.naturalWidth || img.width || cw);
+      const ih = Math.max(1, img.naturalHeight || img.height || ch);
+      const srcAspect = iw / ih;
+      const dstAspect = cw / ch;
+      let sx = 0;
+      let sy = 0;
+      let sw = iw;
+      let sh = ih;
+      if (srcAspect > dstAspect) {
+        sw = ih * dstAspect;
+        sx = (iw - sw) * 0.5;
+      } else {
+        sh = iw / dstAspect;
+        sy = (ih - sh) * 0.5;
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+
+    const prevTex = material.userData._customUserTex;
+    material.userData._customUserTex = tex;
+    material.map = tex;
+    if (material.userData.useEmissiveMap) {
+      material.emissiveMap = tex;
+    }
+    material.needsUpdate = true;
+
+    // Sync emissiveMap to linked Lo-Fi / Stencil Mirror proxy materials if already vaulted
+    const link = material.userData._vaultLink;
+    if (link && material.userData.useEmissiveMap) {
+      [link.lofi, link.mirror].forEach((proxy) => {
+        if (!proxy) return;
+        proxy.emissiveMap = tex;
+        proxy.needsUpdate = true;
+      });
+    }
+
+    if (prevTex && prevTex !== tex && !prevTex.userData?.shared) {
+      prevTex.dispose();
+    }
+
+    onLoaded?.();
+  };
+  img.src = dataUrl;
+}
+
 export function createCoreFurniture(registerMovable) {
   const contactShadowTex = makeSoftContactShadowTexture();
   const keysTex = makePianoKeysTexture();
@@ -184,16 +265,21 @@ export function createCoreFurniture(registerMovable) {
     monScreen.rotation.y = 0.05;
     monScreen.castShadow = true;
 
+    const monDisplayMat = new THREE.MeshStandardMaterial({
+      map: monitorTex,
+      emissiveMap: monitorTex,
+      emissive: '#ffffff',
+      emissiveIntensity: 0.62,
+      roughness: 0.58,
+      metalness: 0.02
+    });
+    monDisplayMat.userData.dynamicMaterial = true;
+    monDisplayMat.userData.useEmissiveMap = true;
+    monDisplayMat.userData.targetAspect = 51.5 / 29.5;
+
     const monDisplay = new THREE.Mesh(
       new THREE.PlaneGeometry(51.5, 29.5),
-      new THREE.MeshStandardMaterial({
-        map: monitorTex,
-        emissiveMap: monitorTex,
-        emissive: '#ffffff',
-        emissiveIntensity: 0.62,
-        roughness: 0.58,
-        metalness: 0.02
-      })
+      monDisplayMat
     );
     monDisplay.rotation.y = Math.PI / 2;
     monDisplay.position.set(1.06, 0, 0);
@@ -377,10 +463,37 @@ export function createCoreFurniture(registerMovable) {
       d: 160,
       h: 124,
       isCore: true,
+      isSurfaceSupport: true,
+      surfaceTopY: DESK_HEIGHT + 1.4,
       samplePts: lShapePts,
       customizableFinish: true,
+      customImageData: null,
       setFinish(hex) {
         melamineMat.color.set(hex);
+      },
+      setCustomImage(dataUrl, onLoaded) {
+        if (dataUrl) {
+          this.customImageData = dataUrl;
+          applyDataUrlTexture(dataUrl, monDisplayMat, onLoaded);
+        } else {
+          this.customImageData = null;
+          monDisplayMat.userData._customTexReqId = (monDisplayMat.userData._customTexReqId || 0) + 1;
+          const prevTex = monDisplayMat.userData._customUserTex;
+          monDisplayMat.userData._customUserTex = null;
+          monDisplayMat.map = monitorTex;
+          monDisplayMat.emissiveMap = monitorTex;
+          monDisplayMat.needsUpdate = true;
+          const link = monDisplayMat.userData._vaultLink;
+          if (link) {
+            [link.lofi, link.mirror].forEach((proxy) => {
+              if (!proxy) return;
+              proxy.emissiveMap = monitorTex;
+              proxy.needsUpdate = true;
+            });
+          }
+          if (prevTex && !prevTex.userData?.shared) prevTex.dispose();
+          onLoaded?.();
+        }
       }
     });
     item.accentLights = [deskGlowLight];
@@ -601,6 +714,8 @@ export function createCoreFurniture(registerMovable) {
       h: 55,
       isCore: true,
       isBed: true,
+      isSurfaceSupport: true,
+      surfaceTopY: 55,
       bedState,
       setBedsheetStyle,
       setBlanketStyle
@@ -702,16 +817,23 @@ export function createCoreFurniture(registerMovable) {
     );
     frame.position.y = 22.5;
     frame.castShadow = true;
+    const tvScreenMat = new THREE.MeshPhysicalMaterial({
+      color: '#0e1118',
+      emissive: '#000000',
+      emissiveIntensity: 0.0,
+      roughness: 0.06,
+      metalness: 0.25,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.1
+    });
+    tvScreenMat.userData.dynamicMaterial = true;
+    tvScreenMat.userData.useEmissiveMap = true;
+    tvScreenMat.userData.targetAspect = 74.5 / 41.5;
+
     const screen = new THREE.Mesh(
       new THREE.PlaneGeometry(74.5, 41.5),
-      new THREE.MeshPhysicalMaterial({
-        color: '#0e1118',
-        roughness: 0.06,
-        metalness: 0.25,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.08,
-        envMapIntensity: 1.1
-      })
+      tvScreenMat
     );
     screen.position.set(0, 22.5, 1.85);
 
@@ -733,7 +855,45 @@ export function createCoreFurniture(registerMovable) {
       h: 45,
       elevatable: true,
       wallMount: true,
-      isCore: true
+      isCore: true,
+      customImageData: null,
+      setCustomImage(dataUrl, onLoaded) {
+        if (dataUrl) {
+          this.customImageData = dataUrl;
+          applyDataUrlTexture(dataUrl, tvScreenMat, () => {
+            tvScreenMat.color.set('#ffffff');
+            tvScreenMat.emissive.set('#ffffff');
+            tvScreenMat.emissiveIntensity = 0.52;
+            tvScreenMat.roughness = 0.22;
+            tvScreenMat.metalness = 0.05;
+            tvScreenMat.needsUpdate = true;
+            onLoaded?.();
+          });
+        } else {
+          this.customImageData = null;
+          tvScreenMat.userData._customTexReqId = (tvScreenMat.userData._customTexReqId || 0) + 1;
+          const prevTex = tvScreenMat.userData._customUserTex;
+          tvScreenMat.userData._customUserTex = null;
+          tvScreenMat.map = null;
+          tvScreenMat.emissiveMap = null;
+          tvScreenMat.color.set('#0e1118');
+          tvScreenMat.emissive.set('#000000');
+          tvScreenMat.emissiveIntensity = 0.0;
+          tvScreenMat.roughness = 0.06;
+          tvScreenMat.metalness = 0.25;
+          tvScreenMat.needsUpdate = true;
+          const link = tvScreenMat.userData._vaultLink;
+          if (link) {
+            [link.lofi, link.mirror].forEach((proxy) => {
+              if (!proxy) return;
+              proxy.emissiveMap = null;
+              proxy.needsUpdate = true;
+            });
+          }
+          if (prevTex && !prevTex.userData?.shared) prevTex.dispose();
+          onLoaded?.();
+        }
+      }
     });
   }
 

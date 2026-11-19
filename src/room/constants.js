@@ -38,17 +38,169 @@ export const CEILING_LEDS = [
   { id: 'front', label: 'Frente', x: 118.0, z: 242.0, radius: 10.0 }
 ];
 
+// Built-in cement/travertine closet shelf top heights (cm) & bounding volume
+export const CLOSET_SHELVES_Y = [12.0, 58.0, 103.0, 208.5];
+export const CLOSET_BOUNDS = {
+  minX: -53.0,
+  maxX: 0.0,
+  minZ: 197.5,
+  maxZ: 350.5
+};
+
+// Entrance door exact geometry: 80 cm wide, opens INWARD toward the RIGHT WALL (X = 230)
+const _doorSpanLen = Math.hypot(230.0 - 140.5, 330.4 - 338.2);
+const _doorDirX = (230.0 - 140.5) / _doorSpanLen;
+const _doorDirZ = (330.4 - 338.2) / _doorSpanLen;
+// Inward normal pointing into room (-Z)
+const _doorInNx = _doorDirZ;
+const _doorInNz = -_doorDirX;
+const _ptDoorL = { x: 140.5 + _doorDirX * 6,  z: 338.2 + _doorDirZ * 6 };
+const _ptDoorR = { x: 140.5 + _doorDirX * 86, z: 338.2 + _doorDirZ * 86 };
+
+export const DOOR_GEOM = {
+  width: 80.0,
+  height: 205.0,
+  ptLeft: _ptDoorL,
+  ptRight: _ptDoorR,
+  // Hinge is on the right side (nearest X = 230) so the leaf swings inward toward the right wall
+  hinge: { x: _ptDoorR.x, z: _ptDoorR.z },
+  latchClosed: { x: _ptDoorL.x, z: _ptDoorL.z },
+  // Open 90 deg inward toward right wall (direction = inward normal)
+  latchOpen: {
+    x: _ptDoorR.x + _doorInNx * 80.0,
+    z: _ptDoorR.z + _doorInNz * 80.0
+  },
+  dirX: _doorDirX,
+  dirZ: _doorDirZ,
+  inNx: _doorInNx,
+  inNz: _doorInNz,
+  yaw: Math.atan2(_doorDirZ, _doorDirX),
+  // Angles in XZ plane (Math.atan2(dz, dx)) from hinge -> closed leaf to hinge -> open leaf
+  closedAngle: Math.atan2(_ptDoorL.z - _ptDoorR.z, _ptDoorL.x - _ptDoorR.x),
+  openAngle: Math.atan2(_doorInNz, _doorInNx)
+};
+
+// Mabe Mini-Split AC physical bounding box & front airflow clearance zone (Right Wall X = 230)
+export const AC_FORBIDDEN_BOX = {
+  minX: 205.0,
+  maxX: 230.0,
+  minY: 184.0,
+  maxY: 220.0,
+  minZ: 204.0,
+  maxZ: 292.0
+};
+
+export const AC_AIRFLOW_BOX = {
+  minX: 148.0,
+  maxX: 230.0,
+  minY: 168.0,
+  maxY: 218.0,
+  minZ: 206.0,
+  maxZ: 290.0
+};
+
+export function computePolygonAreaM2(poly) {
+  let area2 = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    area2 += a.x * b.z - b.x * a.z;
+  }
+  return Math.abs(area2) * 0.5 / 10000;
+}
+
+export const WALKABLE_AREA_M2 = Number(computePolygonAreaM2(WALKABLE_POLY).toFixed(2));
+export const FULL_FLOOR_AREA_M2 = Number(computePolygonAreaM2(FULL_FLOOR_PTS).toFixed(2));
+
+// Exact paintable architectural surfaces metadata (net areas in m² subtracting openings/mirror)
+export const WALL_SURFACES_META = {
+  wall_back: {
+    id: 'wall_back',
+    label: 'Pared Cabecera (Fondo)',
+    widthCm: 147.0,
+    heightCm: H,
+    grossAreaM2: 3.43,
+    netAreaM2: 3.43,
+    defaultColor: '#ffffff'
+  },
+  wall_right: {
+    id: 'wall_right',
+    label: 'Pared Derecha (Cama / AC)',
+    widthCm: 330.4,
+    heightCm: H,
+    grossAreaM2: 7.70,
+    netAreaM2: 7.46, // minus AC unit footprint (~0.24 m²)
+    defaultColor: '#ffffff'
+  },
+  wall_left: {
+    id: 'wall_left',
+    label: 'Pared Izquierda (Escritorio)',
+    widthCm: 167.5,
+    heightCm: H,
+    grossAreaM2: 3.90,
+    netAreaM2: 3.90,
+    defaultColor: '#ffffff'
+  },
+  col_back: {
+    id: 'col_back',
+    label: 'Columna Fondo-Izquierda',
+    widthCm: 113.0,
+    heightCm: H,
+    grossAreaM2: 2.63,
+    netAreaM2: 2.63,
+    defaultColor: '#ffffff'
+  },
+  wall_front: {
+    id: 'wall_front',
+    label: 'Pared Frontal (Piano / TV)',
+    widthCm: 93.4,
+    heightCm: H,
+    grossAreaM2: 2.18,
+    netAreaM2: 2.18,
+    defaultColor: '#ffffff'
+  },
+  col_mirror: {
+    id: 'col_mirror',
+    label: 'Columna Espejo',
+    widthCm: 127.0,
+    heightCm: H,
+    grossAreaM2: 2.96,
+    netAreaM2: 2.46, // minus 39x128 cm full-length mirror (~0.50 m²)
+    defaultColor: '#ffffff'
+  },
+  wall_door: {
+    id: 'wall_door',
+    label: 'Pared Puerta + Dintel',
+    widthCm: 89.8,
+    heightCm: H,
+    grossAreaM2: 2.09,
+    netAreaM2: 0.45, // minus 80x205 cm door opening (1.64 m²)
+    defaultColor: '#ffffff'
+  },
+  ceiling: {
+    id: 'ceiling',
+    label: 'Techo (Cielo Raso)',
+    widthCm: 230.0,
+    heightCm: 350.0,
+    grossAreaM2: FULL_FLOOR_AREA_M2,
+    netAreaM2: Number((FULL_FLOOR_AREA_M2 - 0.06).toFixed(2)), // minus 2 recessed LEDs
+    defaultColor: '#f2f4f7'
+  }
+};
+
 // Wall segments with inward normals pointing into walkable space
 export const WALL_SNAP_SEGMENTS = [
-  { id: 'back_bed',    a: { x: 83.0,  z: 0.0 },   b: { x: 230.0, z: 0.0 },   nx: 0,  nz: 1 },
-  { id: 'col_back_f',  a: { x: 0.0,   z: 30.0 },  b: { x: 83.0,  z: 30.0 },  nx: 0,  nz: 1 },
-  { id: 'col_back_r',  a: { x: 83.0,  z: 0.0 },   b: { x: 83.0,  z: 30.0 },  nx: 1,  nz: 0 },
-  { id: 'left_desk',   a: { x: 0.0,   z: 30.0 },  b: { x: 0.0,   z: 197.5 }, nx: 1,  nz: 0 },
-  { id: 'right_main',  a: { x: 230.0, z: 0.0 },   b: { x: 230.0, z: 330.4 }, nx: -1, nz: 0 },
-  { id: 'front_piano', a: { x: 0.0,   z: 350.5 }, b: { x: 93.0,  z: 342.4 }, nx: -0.0867, nz: -0.9962 },
-  { id: 'col_ent_l',   a: { x: 93.0,  z: 296.9 }, b: { x: 93.0,  z: 342.4 }, nx: -1, nz: 0 },
-  { id: 'col_ent_f',   a: { x: 93.0,  z: 296.9 }, b: { x: 140.5, z: 304.2 }, nx: 0.1519, nz: -0.9884 },
-  { id: 'col_ent_r',   a: { x: 140.5, z: 304.2 }, b: { x: 140.5, z: 338.2 }, nx: 1,  nz: 0 }
+  { id: 'back_bed',     surfaceId: 'wall_back',  a: { x: 83.0,  z: 0.0 },   b: { x: 230.0, z: 0.0 },   nx: 0,       nz: 1 },
+  { id: 'col_back_f',   surfaceId: 'col_back',   a: { x: 0.0,   z: 30.0 },  b: { x: 83.0,  z: 30.0 },  nx: 0,       nz: 1 },
+  { id: 'col_back_r',   surfaceId: 'col_back',   a: { x: 83.0,  z: 0.0 },   b: { x: 83.0,  z: 30.0 },  nx: 1,       nz: 0 },
+  { id: 'left_desk',    surfaceId: 'wall_left',  a: { x: 0.0,   z: 30.0 },  b: { x: 0.0,   z: 197.5 }, nx: 1,       nz: 0 },
+  { id: 'closet_mouth', surfaceId: 'closet_interior', a: { x: 0.0, z: 197.5 }, b: { x: 0.0, z: 350.5 }, nx: 1,    nz: 0, isClosetMouth: true },
+  { id: 'right_main',   surfaceId: 'wall_right', a: { x: 230.0, z: 0.0 },   b: { x: 230.0, z: 330.4 }, nx: -1,      nz: 0 },
+  { id: 'front_piano',  surfaceId: 'wall_front', a: { x: 0.0,   z: 350.5 }, b: { x: 93.0,  z: 342.4 }, nx: -0.0867, nz: -0.9962 },
+  { id: 'col_ent_l',    surfaceId: 'col_mirror', a: { x: 93.0,  z: 296.9 }, b: { x: 93.0,  z: 342.4 }, nx: -1,      nz: 0 },
+  { id: 'col_ent_f',    surfaceId: 'col_mirror', a: { x: 93.0,  z: 296.9 }, b: { x: 140.5, z: 304.2 }, nx: 0.1519,  nz: -0.9884 },
+  { id: 'col_ent_r',    surfaceId: 'col_mirror', a: { x: 140.5, z: 304.2 }, b: { x: 140.5, z: 338.2 }, nx: 1,       nz: 0 },
+  { id: 'front_door',   surfaceId: 'wall_door',  a: { x: 140.5, z: 338.2 }, b: { x: 230.0, z: 330.4 }, nx: -0.0867, nz: -0.9962 }
 ];
 
 export function pointInPolygon(px, pz, poly) {
@@ -90,7 +242,7 @@ export function closestPointInPolygon(px, pz, poly) {
   return best;
 }
 
-export function clampToRoomPolygon(cx, cz, w, d, rotY, customLocalPts) {
+export function clampToRoomPolygon(cx, cz, w, d, rotY, customLocalPts, poly = WALKABLE_POLY) {
   const cos = Math.cos(rotY);
   const sin = Math.sin(rotY);
   const pts = customLocalPts || [
@@ -112,8 +264,8 @@ export function clampToRoomPolygon(cx, cz, w, d, rotY, customLocalPts) {
     for (let i = 0; i < pts.length; i++) {
       const wx = rx + pts[i].lx * cos + pts[i].lz * sin;
       const wz = rz - pts[i].lx * sin + pts[i].lz * cos;
-      if (!pointInPolygon(wx, wz, WALKABLE_POLY)) {
-        const inside = closestPointInPolygon(wx, wz, WALKABLE_POLY);
+      if (!pointInPolygon(wx, wz, poly)) {
+        const inside = closestPointInPolygon(wx, wz, poly);
         const dx = inside.x - wx;
         const dz = inside.z - wz;
         const len = Math.hypot(dx, dz);
@@ -133,21 +285,69 @@ export function clampToRoomPolygon(cx, cz, w, d, rotY, customLocalPts) {
   return { x: rx, z: rz };
 }
 
-export function snapToNearestWall(x, z, w, d) {
+export function findNearestWallSegment(x, z, opts = {}) {
+  const allowClosetMouth = opts.allowClosetMouth !== false;
+  const onlyClosetMouth = !!opts.onlyClosetMouth;
   let best = null;
   let bestD2 = Infinity;
   for (const seg of WALL_SNAP_SEGMENTS) {
+    if (onlyClosetMouth && !seg.isClosetMouth) continue;
+    if (!allowClosetMouth && seg.isClosetMouth) continue;
     const pt = closestPointOnSegment(x, z, seg.a.x, seg.a.z, seg.b.x, seg.b.z);
     const d2 = (x - pt.x) ** 2 + (z - pt.z) ** 2;
     if (d2 < bestD2) {
       bestD2 = d2;
-      best = { seg, pt };
+      best = { seg, pt, dist: Math.sqrt(d2) };
     }
   }
-  if (!best) return { x, z, rotY: 0 };
+  return best;
+}
+
+export function snapToNearestWall(x, z, w, d, opts = {}) {
+  const best = findNearestWallSegment(x, z, opts);
+  if (!best) return { x, z, rotY: 0, seg: null };
   const rotY = Math.atan2(best.seg.nx, best.seg.nz);
   const rawX = best.pt.x + best.seg.nx * (d / 2 + 0.4);
   const rawZ = best.pt.z + best.seg.nz * (d / 2 + 0.4);
   const clamped = clampToRoomPolygon(rawX, rawZ, w, d, rotY);
-  return { x: clamped.x, z: clamped.z, rotY };
+  return { x: clamped.x, z: clamped.z, rotY, seg: best.seg };
+}
+
+// Raycast a 2D axis-aligned ray from (ox, oz) in direction (dx, dz) against WALKABLE_POLY edges
+export function raycastPolygon2D(ox, oz, dx, dz, poly = WALKABLE_POLY) {
+  let minT = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const sx = b.x - a.x;
+    const sz = b.z - a.z;
+    const denom = dx * sz - dz * sx;
+    if (Math.abs(denom) < 1e-7) continue;
+    const qpx = a.x - ox;
+    const qpz = a.z - oz;
+    const t = (qpx * sz - qpz * sx) / denom;
+    const u = (qpx * dz - qpz * dx) / denom;
+    if (t >= -0.01 && u >= -1e-4 && u <= 1 + 1e-4 && t < minT) {
+      minT = Math.max(0, t);
+    }
+  }
+  return Number.isFinite(minT) ? minT : 0;
+}
+
+// Accurate 2D clearance from an item's XZ AABB to the true WALKABLE_POLY boundary (handles irregular columns!)
+export function computeBoxWallClearances(minX, maxX, minZ, maxZ, cx, cz) {
+  const dLeft = raycastPolygon2D(minX, cz, -1, 0, WALKABLE_POLY);
+  const dRight = raycastPolygon2D(maxX, cz, 1, 0, WALKABLE_POLY);
+  const dBack = raycastPolygon2D(cx, minZ, 0, -1, WALKABLE_POLY);
+  const dFront = raycastPolygon2D(cx, maxZ, 0, 1, WALKABLE_POLY);
+  return {
+    dLeft,
+    dRight,
+    dBack,
+    dFront,
+    leftPt: { x: minX - dLeft, z: cz },
+    rightPt: { x: maxX + dRight, z: cz },
+    backPt: { x: cx, z: minZ - dBack },
+    frontPt: { x: cx, z: maxZ + dFront }
+  };
 }

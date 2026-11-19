@@ -1,15 +1,48 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { H, WALL_T, FULL_FLOOR_PTS, CEILING_LEDS } from './constants.js';
+import { H, WALL_T, FULL_FLOOR_PTS, CEILING_LEDS, DOOR_GEOM } from './constants.js';
 import {
   makePorcelainTilePBR,
   makePlasterWallPBR,
   makeTravertinePBR,
+  makeWoodGrainPBR,
   makeDoorPBR,
   makeMabeFrontTexture,
-  makeCeilingHaloTexture
+  makeCeilingHaloTexture,
+  makeCreativeWallPBR,
+  makeAlternativeFloorPBR,
+  makeClosetInteriorPBR
 } from './textures.js';
 import { tagReflectorLayerRecursive, mergeStaticGeometries } from './optimizer.js';
+
+function normalizeColumnWallUVs(geo) {
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  const spanX = Math.max(1, bb.max.x - bb.min.x);
+  const spanZ = Math.max(1, bb.max.z - bb.min.z);
+  const pos = geo.attributes.position;
+  const norm = geo.attributes.normal;
+  const uv = geo.attributes.uv;
+  if (!pos || !norm || !uv) return;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const nx = Math.abs(norm.getX(i));
+    const ny = Math.abs(norm.getY(i));
+    const nz = Math.abs(norm.getZ(i));
+    if (ny > 0.7) {
+      uv.setXY(i, (x - bb.min.x) / spanX, (z - bb.min.z) / spanZ);
+    } else {
+      const u = nx > nz
+        ? (z - bb.min.z) / spanZ
+        : (x - bb.min.x) / spanX;
+      const v = THREE.MathUtils.clamp(y / H, 0, 1);
+      uv.setXY(i, u, v);
+    }
+  }
+  uv.needsUpdate = true;
+}
 
 export function buildRoomArchitecture(scene, camera) {
   const floorPBR = makePorcelainTilePBR();
@@ -28,6 +61,50 @@ export function buildRoomArchitecture(scene, camera) {
   const wallMaterials = [];
   const ceilingMaterials = [];
 
+  // Per-surface registry & paintable meshes list for Paint Mode raycasting
+  const surfaceRegistry = {};
+  const paintableMeshes = [];
+
+  function registerSurface(surfaceId, mesh, mat, opts = {}) {
+    if (!surfaceId || !mesh) return;
+    mesh.userData.surfaceId = surfaceId;
+    if (!paintableMeshes.includes(mesh)) {
+      paintableMeshes.push(mesh);
+    }
+    if (!surfaceRegistry[surfaceId]) {
+      surfaceRegistry[surfaceId] = {
+        meshes: [],
+        mats: [],
+        subtlePatches: !!opts.subtlePatches,
+        isCeiling: !!opts.isCeiling
+      };
+    }
+    const entry = surfaceRegistry[surfaceId];
+    if (!entry.meshes.includes(mesh)) entry.meshes.push(mesh);
+    if (mat && !entry.mats.includes(mat)) entry.mats.push(mat);
+    if (opts.subtlePatches) entry.subtlePatches = true;
+    if (opts.isCeiling) entry.isCeiling = true;
+  }
+
+  const surfaceState = {
+    walls: {
+      wall_back:  { style: 'solid', color: '#ffffff', accentColor: '#c87d5e', splitHeightPct: 0.48, archWidthPct: 0.56, archHeightPct: 0.78 },
+      wall_right: { style: 'solid', color: '#ffffff', accentColor: '#c87d5e', splitHeightPct: 0.48, archWidthPct: 0.56, archHeightPct: 0.78 },
+      wall_left:  { style: 'solid', color: '#ffffff', accentColor: '#c87d5e', splitHeightPct: 0.48, archWidthPct: 0.56, archHeightPct: 0.78 },
+      col_back:   { style: 'solid', color: '#ffffff', accentColor: '#c87d5e', splitHeightPct: 0.48, archWidthPct: 0.56, archHeightPct: 0.78 },
+      wall_front: { style: 'solid', color: '#ffffff', accentColor: '#c87d5e', splitHeightPct: 0.48, archWidthPct: 0.56, archHeightPct: 0.78 },
+      col_mirror: { style: 'solid', color: '#ffffff', accentColor: '#c87d5e', splitHeightPct: 0.48, archWidthPct: 0.56, archHeightPct: 0.78 },
+      wall_door:  { style: 'solid', color: '#ffffff', accentColor: '#c87d5e', splitHeightPct: 0.48, archWidthPct: 0.56, archHeightPct: 0.78 },
+      ceiling:    { style: 'solid', color: '#f2f4f7', accentColor: '#e5e0d8', splitHeightPct: 0.5,  archWidthPct: 0.56, archHeightPct: 0.78 }
+    },
+    floorStyle: 'porcelain',
+    closetStyle: 'travertine',
+    closetColor: '#dfd1bc',
+    closetLed: { enabled: false, color: '#ffd28a' },
+    doorColor: '#1b1d22',
+    doorOpen: 0
+  };
+
   // Floor materials (Physical for Photorealistic, Lambert compiled via optimizer for Lo-Fi)
   const matFloor = new THREE.MeshPhysicalMaterial({
     map: floorPBR.map,
@@ -41,6 +118,7 @@ export function buildRoomArchitecture(scene, camera) {
     ior: 1.52,
     envMapIntensity: 0.48
   });
+  matFloor.userData.dynamicMaterial = true;
 
   const matBaseboard = new THREE.MeshStandardMaterial({
     color: '#ebe7de',
@@ -60,6 +138,7 @@ export function buildRoomArchitecture(scene, camera) {
     clearcoatRoughness: 0.28,
     envMapIntensity: 0.45
   });
+  matCeramic.userData.dynamicMaterial = true;
 
   const matPocheCap = new THREE.MeshStandardMaterial({
     color: '#20242e',
@@ -111,6 +190,7 @@ export function buildRoomArchitecture(scene, camera) {
   const floorMesh = new THREE.Mesh(floorGeo, matFloor);
   floorMesh.receiveShadow = true;
   floorMesh.userData.skipReflectorLayer = true;
+  registerSurface('floor', floorMesh, matFloor);
   shellGroup.add(floorMesh);
 
   // Subtle blurred Fresnel porcelain reflection overlay (192x192 + selective layer 1 + frame throttle)
@@ -130,6 +210,7 @@ export function buildRoomArchitecture(scene, camera) {
   floorReflector.userData.skipReflectorLayer = true;
   floorReflector.material.transparent = true;
   floorReflector.material.depthWrite = false;
+  floorReflector.material.uniforms.uReflectStrength = { value: 1.0 };
   floorReflector.material.vertexShader = `
     uniform mat4 textureMatrix;
     varying vec4 vUv;
@@ -144,6 +225,7 @@ export function buildRoomArchitecture(scene, camera) {
   floorReflector.material.fragmentShader = `
     uniform vec3 color;
     uniform sampler2D tDiffuse;
+    uniform float uReflectStrength;
     varying vec4 vUv;
     varying vec3 vWorldPos;
     void main() {
@@ -160,7 +242,7 @@ export function buildRoomArchitecture(scene, camera) {
       sum += texture2D(tDiffuse, projUv + vec2( 0.0,  2.0) * texel).rgb * 0.12;
       sum += texture2D(tDiffuse, projUv + vec2( 2.0,  2.0) * texel).rgb * 0.08;
       vec3 V = normalize(cameraPosition - vWorldPos);
-      float fresnel = pow(1.0 - max(V.y, 0.0), 3.0) * 0.12;
+      float fresnel = pow(1.0 - max(V.y, 0.0), 3.0) * 0.12 * uReflectStrength;
       gl_FragColor = vec4(min(sum, vec3(0.88)), fresnel);
     }
   `;
@@ -253,13 +335,15 @@ export function buildRoomArchitecture(scene, camera) {
   const cPos = ceilingGeo.attributes.position;
   const cUv = ceilingGeo.attributes.uv;
   for (let i = 0; i < cPos.count; i++) {
-    cUv.setXY(i, cPos.getX(i), cPos.getZ(i));
+    cUv.setXY(i, (cPos.getX(i) + 56.0) / 289.0, (cPos.getZ(i) + 3.0) / 361.2);
   }
+  cUv.needsUpdate = true;
 
   const ceilingMesh = new THREE.Mesh(ceilingGeo, matCeiling);
   ceilingMesh.position.y = H + 0.05;
   ceilingMesh.receiveShadow = true;
   ceilingMesh.castShadow = false;
+  registerSurface('ceiling', ceilingMesh, matCeiling, { isCeiling: true });
   shellGroup.add(ceilingMesh);
 
   const ceilingCutawayMeshes = [ceilingMesh];
@@ -366,6 +450,15 @@ export function buildRoomArchitecture(scene, camera) {
     const mat = opts.mat || makeSegmentWallMat(!!opts.patched);
     const segH = y1 - y0;
     const geo = new THREE.BoxGeometry(len + (opts.extendLen || 0), segH, thick);
+    // Align partial-height wall segments (e.g. door transom) to full room vertical UV [0..1]
+    if (opts.surfaceId && (y0 > 0.5 || y1 < H - 0.5)) {
+      const uvAttr = geo.attributes.uv;
+      for (let i = 0; i < uvAttr.count; i++) {
+        const v = uvAttr.getY(i);
+        uvAttr.setY(i, THREE.MathUtils.clamp((y0 + v * segH) / H, 0, 1));
+      }
+      uvAttr.needsUpdate = true;
+    }
     const mesh = new THREE.Mesh(geo, mat);
 
     const midX = (p1.x + p2.x) / 2 - inNx * (thick / 2);
@@ -375,6 +468,9 @@ export function buildRoomArchitecture(scene, camera) {
     mesh.castShadow = opts.castShadow !== false;
     mesh.receiveShadow = true;
     if (opts.skipMirror) mesh.userData.skipMirror = true;
+    if (opts.surfaceId) {
+      registerSurface(opts.surfaceId, mesh, mat, { subtlePatches: !!opts.patched });
+    }
     shellGroup.add(mesh);
 
     const groupMeshes = [mesh];
@@ -436,10 +532,12 @@ export function buildRoomArchitecture(scene, camera) {
   const colBackGeo = new THREE.ExtrudeGeometry(colBackShape, { depth: H, bevelEnabled: false });
   colBackGeo.rotateX(Math.PI / 2);
   colBackGeo.translate(0, H, 0);
+  normalizeColumnWallUVs(colBackGeo);
   const colBackMat = makeSegmentWallMat(false);
   const colBackMesh = new THREE.Mesh(colBackGeo, colBackMat);
   colBackMesh.castShadow = true;
   colBackMesh.receiveShadow = true;
+  registerSurface('col_back', colBackMesh, colBackMat);
   shellGroup.add(colBackMesh);
 
   const colBackCapGeo = new THREE.ExtrudeGeometry(colBackShape, { depth: 0.8, bevelEnabled: false });
@@ -463,13 +561,13 @@ export function buildRoomArchitecture(scene, camera) {
   buildWallSegment({ x: 83, z: 30 }, { x: 83, z: 0 }, { y0: 0, y1: 0.1, thick: 0.1, baseboard: true, topCap: false, cutaway: false, attachToSegment: colBackSeg });
 
   // Back wall (x = 83..230, z = 0)
-  buildWallSegment({ x: 83, z: 0 }, { x: 230, z: 0 }, { patched: true, baseboard: true, extendLen: WALL_T * 2 });
+  buildWallSegment({ x: 83, z: 0 }, { x: 230, z: 0 }, { surfaceId: 'wall_back', patched: true, baseboard: true, extendLen: WALL_T * 2 });
 
   // Left wall (x = 0, z = 30..197.5)
-  buildWallSegment({ x: 0, z: 197.5 }, { x: 0, z: 30 }, { patched: false, baseboard: true });
+  buildWallSegment({ x: 0, z: 197.5 }, { x: 0, z: 30 }, { surfaceId: 'wall_left', patched: false, baseboard: true });
 
   // Right wall (x = 230, z = 0..330.4)
-  buildWallSegment({ x: 230, z: 0 }, { x: 230, z: 330.4 }, { patched: true, baseboard: true, extendLen: WALL_T * 2 });
+  buildWallSegment({ x: 230, z: 0 }, { x: 230, z: 330.4 }, { surfaceId: 'wall_right', patched: true, baseboard: true, extendLen: WALL_T * 2 });
 
   // ---------------------------------------------------------------------------
   // 4. MABE MINI-SPLIT AC + DUCTS + POWER OUTLETS (Right Wall)
@@ -579,7 +677,7 @@ export function buildRoomArchitecture(scene, camera) {
   const frontPianoSeg = buildWallSegment(
     { x: 93.0, z: 342.4 },
     { x: -53.0, z: 355.2 },
-    { patched: false, baseboard: false, extendLen: WALL_T, skipMirror: true }
+    { surfaceId: 'wall_front', patched: false, baseboard: false, extendLen: WALL_T, skipMirror: true }
   );
   buildWallSegment(
     { x: 93.0, z: 342.4 },
@@ -608,11 +706,13 @@ export function buildRoomArchitecture(scene, camera) {
   const colFrontGeo = new THREE.ExtrudeGeometry(colFrontShape, { depth: H, bevelEnabled: false });
   colFrontGeo.rotateX(Math.PI / 2);
   colFrontGeo.translate(0, H, 0);
+  normalizeColumnWallUVs(colFrontGeo);
   const colFrontMat = makeSegmentWallMat(false);
   const colFrontMesh = new THREE.Mesh(colFrontGeo, colFrontMat);
   colFrontMesh.castShadow = true;
   colFrontMesh.receiveShadow = true;
   colFrontMesh.userData.skipMirror = true;
+  registerSurface('col_mirror', colFrontMesh, colFrontMat);
   shellGroup.add(colFrontMesh);
 
   const colFrontCapGeo = new THREE.ExtrudeGeometry(colFrontShape, { depth: 0.8, bevelEnabled: false });
@@ -709,24 +809,24 @@ export function buildRoomArchitecture(scene, camera) {
   colFrontSeg.meshes.push(mirrorFrameMesh, lanyardMesh, badgeCard, mirrorGlass);
   colFrontSeg.mats.push(mirrorFrameMat, lanyardMat, badgeCardMat, mirrorOpacityProxy);
 
-  // Door Span & Semi-Matte Black Door (80 x 205 cm)
-  const doorSpanLen = Math.hypot(230.0 - 140.5, 330.4 - 338.2);
-  const doorDirX = (230.0 - 140.5) / doorSpanLen;
-  const doorDirZ = (330.4 - 338.2) / doorSpanLen;
-  const ptDoorL = { x: 140.5 + doorDirX * 6, z: 338.2 + doorDirZ * 6 };
-  const ptDoorR = { x: 140.5 + doorDirX * 86, z: 338.2 + doorDirZ * 86 };
+  // Door Span & Semi-Matte Black Door (80 x 205 cm) with Interactive Right-Hinge Pivot
+  const doorDirX = DOOR_GEOM.dirX;
+  const doorDirZ = DOOR_GEOM.dirZ;
+  const ptDoorL = DOOR_GEOM.ptLeft;
+  const ptDoorR = DOOR_GEOM.ptRight;
 
-  const doorWallL = buildWallSegment(ptDoorL, { x: 140.5, z: 338.2 }, { baseboard: true, castShadow: false, skipMirror: true });
-  buildWallSegment({ x: 230.0, z: 330.4 }, ptDoorR, { baseboard: true, extendLen: 0, castShadow: false, skipMirror: true });
-  const transomSeg = buildWallSegment(ptDoorR, ptDoorL, { y0: 205, y1: H, baseboard: false, castShadow: false, skipMirror: true });
+  const doorWallL = buildWallSegment(ptDoorL, { x: 140.5, z: 338.2 }, { surfaceId: 'wall_door', baseboard: true, castShadow: false, skipMirror: true });
+  buildWallSegment({ x: 230.0, z: 330.4 }, ptDoorR, { surfaceId: 'wall_door', baseboard: true, extendLen: 0, castShadow: false, skipMirror: true });
+  const transomSeg = buildWallSegment(ptDoorR, ptDoorL, { surfaceId: 'wall_door', y0: 205, y1: H, baseboard: false, castShadow: false, skipMirror: true });
   transomSeg.mat.emissive = new THREE.Color('#eef0f2');
   transomSeg.mat.emissiveIntensity = 0.015;
 
   const doorMidX = (ptDoorL.x + ptDoorR.x) / 2;
   const doorMidZ = (ptDoorL.z + ptDoorR.z) / 2;
-  const doorYaw = Math.atan2(doorDirZ, doorDirX);
+  const doorYaw = DOOR_GEOM.yaw;
 
   const doorMat = new THREE.MeshPhysicalMaterial({
+    color: '#ffffff',
     map: doorPBR.map,
     normalMap: doorPBR.normalMap,
     normalScale: new THREE.Vector2(0.35, 0.35),
@@ -736,12 +836,13 @@ export function buildRoomArchitecture(scene, camera) {
     clearcoatRoughness: 0.42,
     envMapIntensity: 0.42
   });
-  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(80, 205, 4.5), doorMat);
-  doorPanel.position.set(doorMidX - doorWallL.inNx * 2.0, 102.5, doorMidZ - doorWallL.inNz * 2.0);
-  doorPanel.rotation.y = -doorYaw;
-  doorPanel.castShadow = true;
-  doorPanel.receiveShadow = true;
-  doorPanel.userData.skipMirror = true;
+  doorMat.userData.dynamicMaterial = true;
+
+  // Fixed frame aligned with diagonal wall (+X toward right hinge X=230, -Z inward into room)
+  const doorFrameGroup = new THREE.Group();
+  doorFrameGroup.position.set(doorMidX - DOOR_GEOM.inNx * 2.0, 102.5, doorMidZ - DOOR_GEOM.inNz * 2.0);
+  doorFrameGroup.rotation.y = -doorYaw;
+  doorFrameGroup.userData.skipMirror = true;
 
   const jambMat = new THREE.MeshStandardMaterial({ color: '#111317', roughness: 0.5 });
   const jambsMesh = new THREE.Mesh(
@@ -752,7 +853,23 @@ export function buildRoomArchitecture(scene, camera) {
     ]),
     jambMat
   );
-  doorPanel.add(jambsMesh);
+  jambsMesh.userData.skipMirror = true;
+  doorFrameGroup.add(jambsMesh);
+
+  // Right-hinge pivot on inward corner so negative rotation.y swings latch cleanly inward (-Z) toward X=230
+  const doorPivot = new THREE.Group();
+  doorPivot.position.set(39.0, 0, -2.25);
+  doorFrameGroup.add(doorPivot);
+
+  const doorLeafGroup = new THREE.Group();
+  doorLeafGroup.position.set(-39.0, 0, 2.25);
+  doorPivot.add(doorLeafGroup);
+
+  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(DOOR_GEOM.width, DOOR_GEOM.height, 4.5), doorMat);
+  doorPanel.castShadow = true;
+  doorPanel.receiveShadow = true;
+  doorPanel.userData.skipMirror = true;
+  registerSurface('door_panel', doorPanel, doorMat);
 
   const grooveMat = new THREE.MeshStandardMaterial({ color: '#0b0c0f', roughness: 0.65 });
   const groovesMesh = new THREE.Mesh(
@@ -763,6 +880,7 @@ export function buildRoomArchitecture(scene, camera) {
     grooveMat
   );
   groovesMesh.userData.skipReflectorLayer = true;
+  groovesMesh.userData.skipMirror = true;
   doorPanel.add(groovesMesh);
 
   const brassMat = new THREE.MeshStandardMaterial({ color: '#d4af37', roughness: 0.20, metalness: 0.90 });
@@ -773,8 +891,10 @@ export function buildRoomArchitecture(scene, camera) {
     ]),
     brassMat
   );
+  brassHardware.userData.skipMirror = true;
   doorPanel.add(brassHardware);
-  shellGroup.add(doorPanel);
+  doorLeafGroup.add(doorPanel);
+  shellGroup.add(doorFrameGroup);
 
   const lightSwitchMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28 });
   const lightSwitch = new THREE.Mesh(new THREE.BoxGeometry(5.5, 10.5, 1.2), lightSwitchMat);
@@ -791,17 +911,35 @@ export function buildRoomArchitecture(scene, camera) {
   transomSeg.segment.mats.push(doorMat, jambMat, grooveMat, brassMat);
 
   // ---------------------------------------------------------------------------
-  // 6. BUILT-IN TRAVERTINE CEMENT CLOSET (GPU Instanced Props: ~72 -> ~12 calls)
+  // 6. BUILT-IN TRAVERTINE CEMENT CLOSET (GPU Instanced Props + Renovatable Finishes + LEDs)
   // ---------------------------------------------------------------------------
+  const closetBackMat = new THREE.MeshPhysicalMaterial({
+    color: '#ffffff',
+    map: plasterClean.map,
+    normalMap: plasterClean.normalMap,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughness: 0.92,
+    metalness: 0.0,
+    clearcoat: 0.0,
+    clearcoatRoughness: 0.45,
+    envMapIntensity: 0.34,
+    transparent: false,
+    opacity: 1.0
+  });
+  closetBackMat.userData.dynamicMaterial = true;
+
+  const closetDividerMat = matCeramic.clone();
+  closetDividerMat.userData.dynamicMaterial = true;
+
   buildWallSegment(
     { x: -53.0, z: 355.2 },
     { x: -53.0, z: 197.5 },
-    { mat: makeSegmentWallMat(false), baseboard: false, extendLen: WALL_T }
+    { surfaceId: 'closet_interior', mat: closetBackMat, baseboard: false, extendLen: WALL_T }
   );
   buildWallSegment(
     { x: -53.0, z: 197.5 },
     { x: 0.0,   z: 197.5 },
-    { mat: matCeramic.clone(), thick: 8, baseboard: false, cutaway: false }
+    { surfaceId: 'closet_interior', mat: closetDividerMat, thick: 8, baseboard: false, cutaway: false }
   );
 
   function makeClosetSlabMesh(depthX, thicknessY, yBottom) {
@@ -821,6 +959,7 @@ export function buildRoomArchitecture(scene, camera) {
     m.position.y = yBottom + thicknessY;
     m.castShadow = true;
     m.receiveShadow = true;
+    registerSurface('closet_interior', m, matCeramic);
     shellGroup.add(m);
     return m;
   }
@@ -836,11 +975,41 @@ export function buildRoomArchitecture(scene, camera) {
       pos: [idx === 0 ? 0 : -6, ry, 275],
       rot: [Math.PI / 2, 0, 0]
     }))),
-    matCeramic
+    closetDividerMat
   );
   bullnosesMesh.receiveShadow = true;
   bullnosesMesh.castShadow = true;
+  registerSurface('closet_interior', bullnosesMesh, closetDividerMat);
   shellGroup.add(bullnosesMesh);
+
+  // 3 Slim Emissive LED Strips tucked underneath the 3 upper closet cement slabs (y = 50.6, 95.6, 200.6)
+  const closetLedMat = new THREE.MeshStandardMaterial({
+    color: '#fffaf0',
+    emissive: new THREE.Color('#ffd28a'),
+    emissiveIntensity: 0.0,
+    roughness: 0.25,
+    metalness: 0.05
+  });
+  closetLedMat.userData.dynamicMaterial = true;
+
+  const closetLedMesh = new THREE.Mesh(
+    mergeStaticGeometries([50.6, 95.6, 200.6].map((ly) => ({
+      geo: new THREE.BoxGeometry(1.4, 0.7, 144),
+      pos: [-12, ly, 274]
+    }))),
+    closetLedMat
+  );
+  closetLedMesh.visible = false;
+  closetLedMesh.userData.cannotReceiveAO = true;
+  closetLedMesh.userData.skipMirror = true;
+  closetLedMesh.userData.skipReflectorLayer = true;
+  shellGroup.add(closetLedMesh);
+
+  // Reusable descriptors for invariant-topology accentLightPool (0 extra Three.js lights)
+  const closetExtraLights = [
+    { enabled: false, pos: new THREE.Vector3(-22, 188, 274), color: '#ffd28a', intensity: 26, distance: 165, decay: 1.3 },
+    { enabled: false, pos: new THREE.Vector3(-22, 82, 274),  color: '#ffd28a', intensity: 22, distance: 145, decay: 1.3 }
+  ];
 
   const closetProps = new THREE.Group();
   shellGroup.add(closetProps);
@@ -1135,9 +1304,276 @@ export function buildRoomArchitecture(scene, camera) {
     return anyChanging;
   }
 
-  function setWallTint(hex) {
-    wallMaterials.forEach((m) => m.color.set(hex));
+  // ---------------------------------------------------------------------------
+  // 8. FASE 1 SURFACE CUSTOMIZATION, DOOR PIVOT & CLOSET STUDIO API
+  // ---------------------------------------------------------------------------
+  const FLOOR_PRESET_SPECS = {
+    porcelain:   { clearcoat: 0.34, clearcoatRoughness: 0.32, roughness: 0.85, normalScale: 0.45, envMapIntensity: 0.48, reflectStrength: 1.0 },
+    spc_oak:     { clearcoat: 0.12, clearcoatRoughness: 0.54, roughness: 0.88, normalScale: 0.38, envMapIntensity: 0.32, reflectStrength: 0.35 },
+    spc_walnut:  { clearcoat: 0.18, clearcoatRoughness: 0.44, roughness: 0.82, normalScale: 0.40, envMapIntensity: 0.38, reflectStrength: 0.45 },
+    herringbone: { clearcoat: 0.16, clearcoatRoughness: 0.48, roughness: 0.84, normalScale: 0.44, envMapIntensity: 0.36, reflectStrength: 0.40 },
+    microcement: { clearcoat: 0.08, clearcoatRoughness: 0.62, roughness: 0.90, normalScale: 0.26, envMapIntensity: 0.28, reflectStrength: 0.22 }
+  };
+
+  function applyWallSurfaceMaterial(surfaceId) {
+    const entry = surfaceRegistry[surfaceId];
+    const cfg = surfaceState.walls[surfaceId];
+    if (!entry || !cfg) return;
+
+    const style = cfg.style || 'solid';
+    if (style === 'solid') {
+      const basePlaster = entry.subtlePatches ? plasterPatched : plasterClean;
+      const nScale = photoMode ? (entry.isCeiling ? 0.18 : 0.28) : 0.0;
+      entry.mats.forEach((m) => {
+        m.map = basePlaster.map;
+        m.normalMap = basePlaster.normalMap;
+        m.normalScale.set(nScale, nScale);
+        m.color.set(cfg.color || (entry.isCeiling ? '#f2f4f7' : '#ffffff'));
+        m.needsUpdate = true;
+      });
+    } else {
+      const pbr = makeCreativeWallPBR({
+        style,
+        color: cfg.color,
+        accentColor: cfg.accentColor,
+        splitHeightPct: cfg.splitHeightPct,
+        archWidthPct: cfg.archWidthPct,
+        archHeightPct: cfg.archHeightPct,
+        subtlePatches: entry.subtlePatches
+      });
+      const baseN = style === 'limewash' ? 0.34 : (entry.isCeiling ? 0.18 : 0.28);
+      const nScale = photoMode ? baseN : 0.0;
+      entry.mats.forEach((m) => {
+        m.map = pbr.map;
+        m.normalMap = pbr.normalMap;
+        m.normalScale.set(nScale, nScale);
+        m.color.set('#ffffff');
+        m.needsUpdate = true;
+      });
+    }
     floorReflDirty = true;
+  }
+
+  function setSurfaceFinish(surfaceId, patch = {}) {
+    if (surfaceId === 'floor') {
+      if (patch.style || patch.floorStyle) {
+        setFloorStyle(patch.style || patch.floorStyle);
+      }
+      return;
+    }
+    if (surfaceId === 'closet_interior') {
+      setClosetStyle(patch.style || surfaceState.closetStyle, patch.color || surfaceState.closetColor);
+      return;
+    }
+    if (surfaceId === 'door_panel') {
+      if (patch.color) setDoorColor(patch.color);
+      return;
+    }
+    if (!surfaceState.walls[surfaceId]) return;
+    Object.assign(surfaceState.walls[surfaceId], patch);
+    applyWallSurfaceMaterial(surfaceId);
+  }
+
+  function setWallTint(hex) {
+    Object.keys(surfaceState.walls).forEach((id) => {
+      if (id === 'ceiling') return;
+      surfaceState.walls[id].style = 'solid';
+      surfaceState.walls[id].color = hex;
+      applyWallSurfaceMaterial(id);
+    });
+    floorReflDirty = true;
+  }
+
+  function applyFloorQuality() {
+    const spec = FLOOR_PRESET_SPECS[surfaceState.floorStyle] || FLOOR_PRESET_SPECS.porcelain;
+    matFloor.clearcoat = photoMode ? spec.clearcoat : 0.0;
+    matFloor.clearcoatRoughness = spec.clearcoatRoughness;
+    matFloor.roughness = spec.roughness;
+    matFloor.envMapIntensity = spec.envMapIntensity;
+    const ns = photoMode ? spec.normalScale : 0.0;
+    matFloor.normalScale.set(ns, ns);
+    if (floorReflector.material?.uniforms?.uReflectStrength) {
+      floorReflector.material.uniforms.uReflectStrength.value = spec.reflectStrength;
+    }
+  }
+
+  function setFloorStyle(styleKey = 'porcelain') {
+    const validKey = FLOOR_PRESET_SPECS[styleKey] ? styleKey : 'porcelain';
+    surfaceState.floorStyle = validKey;
+    const pbr = makeAlternativeFloorPBR(validKey);
+    matFloor.map = pbr.map;
+    matFloor.normalMap = pbr.normalMap;
+    matFloor.roughnessMap = pbr.roughnessMap || null;
+    matFloor.color.set('#ffffff');
+    applyFloorQuality();
+    matFloor.needsUpdate = true;
+    floorReflDirty = true;
+  }
+
+  function applyClosetQuality() {
+    const style = surfaceState.closetStyle;
+    const isTrav = style === 'travertine';
+    const isWood = style === 'wood';
+    const isWhitewash = style === 'whitewash';
+    const cc = photoMode ? (isTrav ? 0.28 : (isWood ? 0.14 : (isWhitewash ? 0.12 : 0.08))) : 0.0;
+    const ns = photoMode ? (isTrav ? 0.45 : (isWood ? 0.34 : (isWhitewash ? 0.26 : 0.24))) : 0.0;
+
+    matCeramic.clearcoat = cc;
+    matCeramic.normalScale.set(ns, ns);
+    closetDividerMat.clearcoat = cc;
+    closetDividerMat.normalScale.set(ns, ns);
+    closetBackMat.clearcoat = isTrav ? 0.0 : cc;
+    const backNs = photoMode ? (isTrav ? 0.28 : ns) : 0.0;
+    closetBackMat.normalScale.set(backNs, backNs);
+  }
+
+  function setClosetStyle(styleKey = 'travertine', color) {
+    const valid = ['travertine', 'microcement', 'wood', 'whitewash'].includes(styleKey) ? styleKey : 'travertine';
+    const nextColor = color || surfaceState.closetColor || (valid === 'wood' ? '#c49a6c' : (valid === 'whitewash' ? '#f4f3ef' : '#dfd1bc'));
+    surfaceState.closetStyle = valid;
+    surfaceState.closetColor = nextColor;
+
+    if (valid === 'travertine') {
+      const pbr = makeClosetInteriorPBR('travertine');
+      [matCeramic, closetDividerMat].forEach((m) => {
+        m.map = pbr.map;
+        m.normalMap = pbr.normalMap;
+        m.roughnessMap = pbr.roughnessMap;
+        m.roughness = 0.85;
+        m.clearcoatRoughness = 0.28;
+        m.color.set('#ffffff');
+        m.needsUpdate = true;
+      });
+      closetBackMat.map = plasterClean.map;
+      closetBackMat.normalMap = plasterClean.normalMap;
+      closetBackMat.roughnessMap = null;
+      closetBackMat.roughness = 0.92;
+      closetBackMat.color.set('#ffffff');
+      closetBackMat.needsUpdate = true;
+    } else if (valid === 'wood') {
+      const slabPbr = makeClosetInteriorPBR('wood', nextColor);
+      const wallPbr = makeWoodGrainPBR(nextColor, 0.14, 2, 2);
+      matCeramic.map = slabPbr.map;
+      matCeramic.normalMap = slabPbr.normalMap;
+      matCeramic.roughnessMap = null;
+      matCeramic.roughness = 0.62;
+      matCeramic.clearcoatRoughness = 0.44;
+      matCeramic.color.set('#ffffff');
+      matCeramic.needsUpdate = true;
+
+      [closetDividerMat, closetBackMat].forEach((m) => {
+        m.map = wallPbr.map;
+        m.normalMap = wallPbr.normalMap;
+        m.roughnessMap = null;
+        m.roughness = 0.62;
+        m.clearcoatRoughness = 0.44;
+        m.color.set('#ffffff');
+        m.needsUpdate = true;
+      });
+    } else {
+      const pbr = makeClosetInteriorPBR(valid, nextColor);
+      const rough = valid === 'whitewash' ? 0.72 : 0.88;
+      const ccRough = valid === 'whitewash' ? 0.42 : 0.58;
+      [matCeramic, closetDividerMat, closetBackMat].forEach((m) => {
+        m.map = pbr.map;
+        m.normalMap = pbr.normalMap;
+        m.roughnessMap = pbr.roughnessMap || null;
+        m.roughness = rough;
+        m.clearcoatRoughness = ccRough;
+        m.color.set('#ffffff');
+        m.needsUpdate = true;
+      });
+    }
+
+    applyClosetQuality();
+    floorReflDirty = true;
+  }
+
+  function setClosetLed(enabled, color) {
+    surfaceState.closetLed.enabled = !!enabled;
+    if (color) surfaceState.closetLed.color = color;
+    const isOn = surfaceState.closetLed.enabled;
+    const hex = surfaceState.closetLed.color;
+
+    closetLedMesh.visible = isOn;
+    closetLedMat.emissive.set(hex);
+    closetLedMat.emissiveIntensity = isOn ? 2.8 : 0.0;
+    closetLedMat.color.set(isOn ? '#fffaf0' : '#3a3f4a');
+
+    for (let i = 0; i < closetExtraLights.length; i++) {
+      closetExtraLights[i].enabled = isOn;
+      closetExtraLights[i].color = hex;
+    }
+    floorReflDirty = true;
+  }
+
+  function getClosetExtraLights() {
+    return closetExtraLights;
+  }
+
+  function setDoorOpen(t = 0) {
+    const clamped = THREE.MathUtils.clamp(Number(t) || 0, 0, 1);
+    surfaceState.doorOpen = clamped;
+    const maxOpenRad = (88 * Math.PI) / 180;
+    doorPivot.rotation.y = -clamped * maxOpenRad;
+    floorReflDirty = true;
+  }
+
+  function setDoorColor(hex = '#1b1d22') {
+    const nextHex = hex || '#1b1d22';
+    surfaceState.doorColor = nextHex;
+    if (nextHex.toLowerCase() === '#1b1d22') {
+      doorMat.map = doorPBR.map;
+      doorMat.color.set('#ffffff');
+    } else {
+      doorMat.map = null;
+      doorMat.color.set(nextHex);
+    }
+    doorMat.normalMap = doorPBR.normalMap;
+    doorMat.needsUpdate = true;
+    floorReflDirty = true;
+  }
+
+  function getSurfaceState() {
+    const wallsCopy = {};
+    Object.keys(surfaceState.walls).forEach((id) => {
+      wallsCopy[id] = { ...surfaceState.walls[id] };
+    });
+    return {
+      walls: wallsCopy,
+      floorStyle: surfaceState.floorStyle,
+      closetStyle: surfaceState.closetStyle,
+      closetColor: surfaceState.closetColor,
+      closetLed: { ...surfaceState.closetLed },
+      doorColor: surfaceState.doorColor,
+      doorOpen: surfaceState.doorOpen
+    };
+  }
+
+  function restoreSurfaceState(state) {
+    if (!state || typeof state !== 'object') return;
+    if (state.walls && typeof state.walls === 'object') {
+      Object.keys(surfaceState.walls).forEach((id) => {
+        if (state.walls[id]) {
+          setSurfaceFinish(id, state.walls[id]);
+        }
+      });
+    }
+    if (state.floorStyle) {
+      setFloorStyle(state.floorStyle);
+    }
+    if (state.closetStyle || state.closetColor) {
+      setClosetStyle(state.closetStyle || surfaceState.closetStyle, state.closetColor || surfaceState.closetColor);
+    }
+    if (state.closetLed && typeof state.closetLed === 'object') {
+      setClosetLed(!!state.closetLed.enabled, state.closetLed.color || surfaceState.closetLed.color);
+    }
+    if (state.doorColor) {
+      setDoorColor(state.doorColor);
+    }
+    if (typeof state.doorOpen === 'number') {
+      setDoorOpen(state.doorOpen);
+    }
   }
 
   function setRenderQualityMode(isPhoto) {
@@ -1145,14 +1581,17 @@ export function buildRoomArchitecture(scene, camera) {
     camera.getWorldDirection(camDir);
     floorReflector.visible = isPhoto && !(cutawayMode === 'auto' && camDir.y < -0.82);
     floorReflDirty = true;
-    matFloor.clearcoat = isPhoto ? 0.34 : 0.0;
-    matFloor.clearcoatRoughness = 0.32;
-    matFloor.normalScale.set(isPhoto ? 0.45 : 0.0, isPhoto ? 0.45 : 0.0);
-    matCeramic.clearcoat = isPhoto ? 0.28 : 0.0;
-    matCeramic.normalScale.set(isPhoto ? 0.45 : 0.0, isPhoto ? 0.45 : 0.0);
+    applyFloorQuality();
+    applyClosetQuality();
     doorMat.clearcoat = isPhoto ? 0.18 : 0.0;
-    wallMaterials.forEach((m) => {
-      m.normalScale.set(isPhoto ? 0.28 : 0.0, isPhoto ? 0.28 : 0.0);
+    doorMat.normalScale.set(isPhoto ? 0.35 : 0.0, isPhoto ? 0.35 : 0.0);
+    Object.keys(surfaceState.walls).forEach((id) => {
+      const entry = surfaceRegistry[id];
+      const cfg = surfaceState.walls[id];
+      if (!entry || !cfg) return;
+      const baseN = cfg.style === 'limewash' ? 0.34 : (entry.isCeiling ? 0.18 : 0.28);
+      const ns = isPhoto ? baseN : 0.0;
+      entry.mats.forEach((m) => m.normalScale.set(ns, ns));
     });
     ledFixtures.forEach((lf) => {
       lf.halo.visible = isPhoto && lf.enabled;
@@ -1174,11 +1613,22 @@ export function buildRoomArchitecture(scene, camera) {
     mirrorOpacityProxy,
     ledFixtures,
     cutawaySegments,
+    paintableMeshes,
     get cutawayMode() { return cutawayMode; },
     set cutawayMode(v) { cutawayMode = v; },
     updateSmartCutaway,
     setWallTint,
+    setSurfaceFinish,
+    setFloorStyle,
+    setClosetStyle,
+    setClosetLed,
+    getClosetExtraLights,
+    setDoorOpen,
+    setDoorColor,
+    getSurfaceState,
+    restoreSurfaceState,
     setRenderQualityMode,
     markFloorReflectorDirty
   };
 }
+

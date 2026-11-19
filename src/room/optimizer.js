@@ -261,7 +261,7 @@ export function disposeHierarchyRecursive(node) {
 // -----------------------------------------------------------------------------
 // 2. INVARIANT-TOPOLOGY FIXED ACCENT LIGHT POOL (ZERO SHADER RECOMPILES!)
 // -----------------------------------------------------------------------------
-export function createAccentLightPool(scene, maxSlots = 3) {
+export function createAccentLightPool(scene, maxSlots = 8) {
   const slots = [];
   for (let i = 0; i < maxSlots; i++) {
     const p = new THREE.PointLight('#ffcf87', 0, 280, 1.15);
@@ -273,23 +273,50 @@ export function createAccentLightPool(scene, maxSlots = 3) {
   }
   const tmpVec = new THREE.Vector3();
 
-  function sync(movableItems) {
-    let used = 0;
-    for (let i = 0; i < movableItems.length && used < slots.length; i++) {
+  function sync(movableItems, extraLights = []) {
+    const candidates = [];
+    for (let i = 0; i < movableItems.length; i++) {
       const item = movableItems[i];
       if (!item || !item.group.visible || !item.lightConfig) continue;
       const cfg = item.lightConfig;
       if (item.lightEnabled === false || cfg.intensity <= 0) continue;
-
-      const slot = slots[used++];
       tmpVec.copy(cfg.localPos || new THREE.Vector3(0, item.h * 0.6, 0));
       item.group.updateMatrixWorld(true);
       item.group.localToWorld(tmpVec);
-      slot.position.copy(tmpVec);
-      slot.color.set(item.finishColor || cfg.color || '#ffcf87');
-      slot.intensity = cfg.intensity;
-      slot.distance = cfg.distance || 260;
-      slot.decay = cfg.decay || 1.15;
+      candidates.push({
+        pos: tmpVec.clone(),
+        color: item.finishColor || cfg.color || '#ffcf87',
+        intensity: cfg.intensity * (item.audioBoost || 1),
+        distance: cfg.distance || 260,
+        decay: cfg.decay || 1.15
+      });
+    }
+    if (Array.isArray(extraLights)) {
+      for (let i = 0; i < extraLights.length; i++) {
+        const ex = extraLights[i];
+        if (!ex || !ex.enabled || !ex.intensity || ex.intensity <= 0) continue;
+        candidates.push({
+          pos: ex.pos,
+          color: ex.color || '#ffd28a',
+          intensity: ex.intensity,
+          distance: ex.distance || 220,
+          decay: ex.decay || 1.15
+        });
+      }
+    }
+    if (candidates.length > slots.length) {
+      candidates.sort((a, b) => b.intensity - a.intensity);
+    }
+
+    let used = 0;
+    for (let i = 0; i < candidates.length && used < slots.length; i++) {
+      const c = candidates[i];
+      const slot = slots[used++];
+      slot.position.copy(c.pos);
+      slot.color.set(c.color);
+      slot.intensity = c.intensity;
+      slot.distance = c.distance;
+      slot.decay = c.decay;
     }
     for (let j = used; j < slots.length; j++) {
       slots[j].intensity = 0;

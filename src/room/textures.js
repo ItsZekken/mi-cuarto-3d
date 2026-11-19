@@ -1008,3 +1008,677 @@ export function makePianoKeysTexture() {
     return makeColorTexture(canvas, 1, 1);
   });
 }
+
+// -----------------------------------------------------------------------------
+// FASE 1: TALLER DE SUPERFICIES Y PINTURA CREATIVA (Walls, Floors, Closet)
+// -----------------------------------------------------------------------------
+const CREATIVE_WALL_CACHE = new Map();
+const CREATIVE_WALL_CACHE_MAX = 32;
+
+function clamp01(v, min = 0, max = 1) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function parseHexRgb(hex, fallback = [255, 255, 255]) {
+  if (typeof hex !== 'string') return fallback.slice();
+  const clean = hex.trim().replace(/^#/, '');
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return [r, g, b];
+  } else if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return [r, g, b];
+  }
+  return fallback.slice();
+}
+
+function rgbCss(r, g, b, a = 1) {
+  const cr = Math.max(0, Math.min(255, Math.round(r)));
+  const cg = Math.max(0, Math.min(255, Math.round(g)));
+  const cb = Math.max(0, Math.min(255, Math.round(b)));
+  return a >= 1 ? `rgb(${cr},${cg},${cb})` : `rgba(${cr},${cg},${cb},${a})`;
+}
+
+function mixRgb(a, b, t) {
+  return [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t
+  ];
+}
+
+let sharedLimewashNormal = null;
+function getLimewashNormalMap() {
+  if (sharedLimewashNormal) return sharedLimewashNormal;
+  const size = 256;
+  const rng = createRng(4419);
+  const gray = new Float32Array(size * size);
+
+  // Broad crisscrossing limewash brush ridges + fine mineral grain
+  for (let y = 0; y < size; y++) {
+    const row = y * size;
+    const ny = (y / size) * Math.PI * 2;
+    for (let x = 0; x < size; x++) {
+      const nx = (x / size) * Math.PI * 2;
+      const waveA = Math.sin(nx * 2 + ny * 3) * 0.14;
+      const waveB = Math.cos(nx * 4 - ny * 2) * 0.11;
+      const waveC = Math.sin(nx * 7 + ny * 5) * 0.06;
+      const grain = (rng() - 0.5) * 0.08;
+      gray[row + x] = clamp01(0.5 + waveA + waveB + waveC + grain);
+    }
+  }
+  sharedLimewashNormal = grayBufferToNormalTexture(gray, size, size, 0.72, 2, 2);
+  sharedLimewashNormal.userData = { shared: true };
+  return sharedLimewashNormal;
+}
+
+function overlayPlasterTexture(ctx, size, rng, subtlePatches = false) {
+  const cloudCount = subtlePatches ? 52 : 30;
+  for (let i = 0; i < cloudCount; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const rad = 22 + rng() * 76;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, rad);
+    const lighter = rng() > 0.48;
+    g.addColorStop(0, lighter ? 'rgba(255,255,255,0.065)' : 'rgba(18,22,28,0.042)');
+    g.addColorStop(1, 'rgba(128,128,128,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+
+  // Subtle top/bottom architectural contact shading
+  const aoV = ctx.createLinearGradient(0, 0, 0, size);
+  aoV.addColorStop(0, 'rgba(20,24,32,0.045)');
+  aoV.addColorStop(0.07, 'rgba(20,24,32,0)');
+  aoV.addColorStop(0.93, 'rgba(20,24,32,0)');
+  aoV.addColorStop(1, 'rgba(20,24,32,0.055)');
+  ctx.fillStyle = aoV;
+  ctx.fillRect(0, 0, size, size);
+}
+
+// 15. Creative Wall Finishes (solid, bicolor, arch, limewash, stripes)
+export function makeCreativeWallPBR(opts = {}) {
+  const cfg = {
+    style: opts.style || 'solid',
+    color: opts.color || '#ffffff',
+    accentColor: opts.accentColor || '#c87d5e',
+    splitHeightPct: Number(clamp01(opts.splitHeightPct ?? 0.48, 0.08, 0.92).toFixed(3)),
+    archWidthPct: Number(clamp01(opts.archWidthPct ?? 0.56, 0.18, 0.92).toFixed(3)),
+    archHeightPct: Number(clamp01(opts.archHeightPct ?? 0.78, 0.25, 0.96).toFixed(3)),
+    subtlePatches: !!opts.subtlePatches
+  };
+
+  const cacheKey = JSON.stringify(cfg);
+  if (CREATIVE_WALL_CACHE.has(cacheKey)) {
+    const hit = CREATIVE_WALL_CACHE.get(cacheKey);
+    // Refresh LRU order
+    CREATIVE_WALL_CACHE.delete(cacheKey);
+    CREATIVE_WALL_CACHE.set(cacheKey, hit);
+    return hit;
+  }
+
+  const size = cfg.style === 'solid' ? 256 : 512;
+  const cDiff = document.createElement('canvas');
+  cDiff.width = cDiff.height = size;
+  const ctx = cDiff.getContext('2d');
+  const rng = createRng(cfg.subtlePatches ? 9041 : 5041);
+
+  const baseRgb = parseHexRgb(cfg.color, [255, 255, 255]);
+  const accentRgb = parseHexRgb(cfg.accentColor, [200, 125, 94]);
+
+  ctx.fillStyle = rgbCss(baseRgb[0], baseRgb[1], baseRgb[2]);
+  ctx.fillRect(0, 0, size, size);
+
+  let normalMap = getPlasterNormalMap();
+  let repX = 1;
+  let repY = 1;
+
+  if (cfg.style === 'bicolor') {
+    // Three.js BoxGeometry UV v=0 is bottom, v=1 is top; Canvas2D y=0 is top, y=H is bottom
+    const splitY = Math.round(size * (1 - cfg.splitHeightPct));
+    ctx.fillStyle = rgbCss(accentRgb[0], accentRgb[1], accentRgb[2]);
+    ctx.fillRect(0, splitY, size, size - splitY);
+
+    // Subtle crisp painter's-tape edge micro-contrast
+    const edgeGrad = ctx.createLinearGradient(0, splitY - 2, 0, splitY + 3);
+    edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    edgeGrad.addColorStop(0.45, 'rgba(0,0,0,0.06)');
+    edgeGrad.addColorStop(0.55, 'rgba(255,255,255,0.05)');
+    edgeGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = edgeGrad;
+    ctx.fillRect(0, splitY - 2, size, 5);
+
+    overlayPlasterTexture(ctx, size, rng, cfg.subtlePatches);
+  } else if (cfg.style === 'arch') {
+    const cx = size * 0.5;
+    const rad = Math.max(24, (size * cfg.archWidthPct) * 0.5);
+    const topY = size * (1 - cfg.archHeightPct);
+    const arcCenterY = Math.min(size - 6, topY + rad);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx - rad, size);
+    ctx.lineTo(cx - rad, arcCenterY);
+    ctx.arc(cx, arcCenterY, rad, Math.PI, 0, false);
+    ctx.lineTo(cx + rad, size);
+    ctx.closePath();
+
+    // Gentle matte paint feathering along the arch contour
+    ctx.shadowColor = rgbCss(accentRgb[0], accentRgb[1], accentRgb[2], 0.45);
+    ctx.shadowBlur = 2.0;
+    ctx.fillStyle = rgbCss(accentRgb[0], accentRgb[1], accentRgb[2]);
+    ctx.fill();
+    ctx.restore();
+
+    // Subtle matte organic variation inside the arch
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx - rad, size);
+    ctx.lineTo(cx - rad, arcCenterY);
+    ctx.arc(cx, arcCenterY, rad, Math.PI, 0, false);
+    ctx.lineTo(cx + rad, size);
+    ctx.closePath();
+    ctx.clip();
+    for (let i = 0; i < 22; i++) {
+      const x = cx - rad + rng() * rad * 2;
+      const y = topY + rng() * (size - topY);
+      const r = 20 + rng() * 58;
+      const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+      g.addColorStop(0, i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    ctx.restore();
+
+    overlayPlasterTexture(ctx, size, rng, cfg.subtlePatches);
+  } else if (cfg.style === 'limewash') {
+    const warmHi = [baseRgb[0] + 20, baseRgb[1] + 17, baseRgb[2] + 11];
+    const coolLo = [baseRgb[0] - 18, baseRgb[1] - 15, baseRgb[2] - 11];
+    const deepLo = [baseRgb[0] - 28, baseRgb[1] - 24, baseRgb[2] - 20];
+
+    // Seamless wrapped mineral limewash clouds
+    for (let i = 0; i < 95; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const rad = 34 + rng() * 96;
+      const mode = i % 3;
+      const col = mode === 0 ? warmHi : (mode === 1 ? coolLo : deepLo);
+      const alpha = mode === 2 ? 0.11 : 0.16;
+
+      for (let ox = -size; ox <= size; ox += size) {
+        if (x + ox + rad < 0 || x + ox - rad > size) continue;
+        for (let oy = -size; oy <= size; oy += size) {
+          if (y + oy + rad < 0 || y + oy - rad > size) continue;
+          const g = ctx.createRadialGradient(x + ox, y + oy, 4, x + ox, y + oy, rad);
+          g.addColorStop(0, rgbCss(col[0], col[1], col[2], alpha));
+          g.addColorStop(1, rgbCss(col[0], col[1], col[2], 0));
+          ctx.fillStyle = g;
+          ctx.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+        }
+      }
+    }
+
+    // Broad crisscrossing limewash brush sweeps
+    ctx.lineCap = 'round';
+    for (let s = 0; s < 64; s++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const len = 46 + rng() * 110;
+      const ang = (rng() - 0.5) * 1.4 + (s % 2 === 0 ? 0.35 : -0.35);
+      const lighter = s % 2 === 0;
+      const col = lighter ? warmHi : coolLo;
+      ctx.strokeStyle = rgbCss(col[0], col[1], col[2], 0.085);
+      ctx.lineWidth = 10 + rng() * 20;
+      ctx.beginPath();
+      ctx.moveTo(x - Math.cos(ang) * len * 0.5, y - Math.sin(ang) * len * 0.5);
+      ctx.lineTo(x + Math.cos(ang) * len * 0.5, y + Math.sin(ang) * len * 0.5);
+      ctx.stroke();
+    }
+
+    normalMap = getLimewashNormalMap();
+  } else if (cfg.style === 'stripes') {
+    // Refined Scandinavian designer stripes (softened contrast + subtle linen weave)
+    const stripeCount = 16;
+    const sw = size / stripeCount;
+    const softAccent = mixRgb(baseRgb, accentRgb, 0.44);
+    const pinLine = mixRgb(baseRgb, accentRgb, 0.22);
+
+    for (let i = 0; i < stripeCount; i++) {
+      if (i % 2 === 1) {
+        ctx.fillStyle = rgbCss(softAccent[0], softAccent[1], softAccent[2]);
+        ctx.fillRect(i * sw, 0, sw, size);
+        // Subtle vertical woven paper/paint edges
+        ctx.fillStyle = rgbCss(pinLine[0], pinLine[1], pinLine[2], 0.45);
+        ctx.fillRect(i * sw, 0, 1.2, size);
+        ctx.fillRect((i + 1) * sw - 1.2, 0, 1.2, size);
+      }
+    }
+
+    // Delicate vertical Scandinavian wallpaper fiber lines
+    for (let i = 0; i < 240; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(20,24,30,0.032)';
+      ctx.fillRect(x, y, 1.2, 18 + rng() * 52);
+    }
+
+    overlayPlasterTexture(ctx, size, rng, cfg.subtlePatches);
+  } else {
+    // 'solid' matte architectural plaster tinted cleanly to cfg.color
+    overlayPlasterTexture(ctx, size, rng, cfg.subtlePatches);
+  }
+
+  const map = makeColorTexture(cDiff, repX, repY);
+  map.userData = { ...(map.userData || {}), shared: true };
+
+  const result = { map, normalMap };
+  CREATIVE_WALL_CACHE.set(cacheKey, result);
+
+  // Evict oldest entry when cache exceeds cap
+  if (CREATIVE_WALL_CACHE.size > CREATIVE_WALL_CACHE_MAX) {
+    const oldestKey = CREATIVE_WALL_CACHE.keys().next().value;
+    const evicted = CREATIVE_WALL_CACHE.get(oldestKey);
+    CREATIVE_WALL_CACHE.delete(oldestKey);
+    if (evicted && evicted.map) {
+      evicted.map.dispose();
+    }
+  }
+
+  return result;
+}
+
+// Helper for realistic staggered wood/SPC planks (120 x 120 cm world-scale tile)
+function buildStaggeredPlankFloorPBR(palette, grainRgba, bevelColor, roughRange, seed) {
+  const size = 512;
+  const rng = createRng(seed);
+
+  const cDiff = document.createElement('canvas');
+  cDiff.width = cDiff.height = size;
+  const ctx = cDiff.getContext('2d');
+
+  const cHeight = document.createElement('canvas');
+  cHeight.width = cHeight.height = size;
+  const hCtx = cHeight.getContext('2d', { willReadFrequently: true });
+
+  const cRough = document.createElement('canvas');
+  cRough.width = cRough.height = size;
+  const rCtx = cRough.getContext('2d');
+
+  const rows = 6; // 6 planks across 120 cm = 20 cm wide planks
+  const plankH = size / rows;
+  const staggerFracs = [0.0, 0.35, 0.72, 0.18, 0.56, 0.85];
+
+  hCtx.fillStyle = '#dcdcdc';
+  hCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = rgbCss(roughRange[0], roughRange[0], roughRange[0]);
+  rCtx.fillRect(0, 0, size, size);
+
+  const drawPlankSegment = (px, py, pw, ph, pIdx) => {
+    const baseHex = palette[pIdx % palette.length];
+    const baseRgb = parseHexRgb(baseHex, [196, 165, 130]);
+    const toneShift = (rng() - 0.5) * 14;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, py, pw, ph);
+    ctx.clip();
+
+    ctx.fillStyle = rgbCss(baseRgb[0] + toneShift, baseRgb[1] + toneShift * 0.9, baseRgb[2] + toneShift * 0.8);
+    ctx.fillRect(px, py, pw, ph);
+
+    // Subtle roughness variation per plank
+    const rVal = roughRange[0] + rng() * (roughRange[1] - roughRange[0]);
+    rCtx.fillStyle = rgbCss(rVal, rVal, rVal);
+    rCtx.fillRect(px, py, pw, ph);
+
+    // Fine longitudinal wood fibers
+    for (let y = py; y < py + ph; y += 2) {
+      const delta = (rng() - 0.5) * 0.13;
+      ctx.fillStyle = delta > 0 ? `rgba(255,248,235,${delta})` : `rgba(24,14,6,${-delta})`;
+      ctx.fillRect(px, y, pw, 1.5);
+    }
+
+    // Flowing cathedral grain ribbons
+    ctx.strokeStyle = grainRgba;
+    for (let g = 0; g < 6; g++) {
+      ctx.lineWidth = 0.8 + rng() * 1.4;
+      const gy0 = py + (g + 0.5) * (ph / 6);
+      const phase = rng() * Math.PI * 2;
+      const amp = 2.2 + rng() * 4.5;
+      ctx.beginPath();
+      ctx.moveTo(px, gy0);
+      for (let x = 0; x <= pw; x += 24) {
+        ctx.lineTo(px + x, gy0 + Math.sin(x * 0.018 + phase) * amp);
+      }
+      ctx.stroke();
+
+      hCtx.strokeStyle = 'rgba(180,180,180,0.35)';
+      hCtx.lineWidth = 1.0;
+      hCtx.beginPath();
+      hCtx.moveTo(px, gy0);
+      for (let x = 0; x <= pw; x += 24) {
+        hCtx.lineTo(px + x, gy0 + Math.sin(x * 0.018 + phase) * amp);
+      }
+      hCtx.stroke();
+    }
+
+    ctx.restore();
+  };
+
+  for (let r = 0; r < rows; r++) {
+    const py = r * plankH;
+    const splitX = Math.round(staggerFracs[r % staggerFracs.length] * size);
+    const pA = r * 2;
+    const pB = r * 2 + 1;
+
+    if (splitX > 2) {
+      drawPlankSegment(0, py, splitX, plankH, pA);
+      drawPlankSegment(splitX, py, size - splitX, plankH, pB);
+    } else {
+      drawPlankSegment(0, py, size, plankH, pA);
+    }
+
+    // Horizontal V-bevel seam between rows
+    ctx.fillStyle = bevelColor;
+    ctx.fillRect(0, py, size, 1.8);
+    hCtx.fillStyle = '#4a4a4a';
+    hCtx.fillRect(0, py - 1, size, 3.2);
+    rCtx.fillStyle = '#d4d4d4';
+    rCtx.fillRect(0, py, size, 2.2);
+
+    // Vertical end-joint seam
+    ctx.fillStyle = bevelColor;
+    ctx.fillRect(splitX, py, 1.6, plankH);
+    hCtx.fillStyle = '#525252';
+    hCtx.fillRect(splitX - 1, py, 2.8, plankH);
+    rCtx.fillStyle = '#d4d4d4';
+    rCtx.fillRect(splitX, py, 2.0, plankH);
+  }
+
+  const rep = 1 / 120; // 120 x 120 cm tile matching floorGeo cm UVs
+  return {
+    map: makeColorTexture(cDiff, rep, rep),
+    normalMap: heightCanvasToNormalTexture(cHeight, 1.85, rep, rep),
+    roughnessMap: makeLinearDataTexture(cRough, rep, rep)
+  };
+}
+
+// 16. Alternative Floor Styles (porcelain, spc_oak, spc_walnut, herringbone, microcement)
+export function makeAlternativeFloorPBR(styleKey = 'porcelain') {
+  if (styleKey === 'porcelain') {
+    return makePorcelainTilePBR();
+  }
+
+  return getCached(`floor_alt_${styleKey}`, () => {
+    if (styleKey === 'spc_oak') {
+      return buildStaggeredPlankFloorPBR(
+        ['#d2b690', '#c9aa82', '#d8bf9b', '#c2a279', '#cfb28b'],
+        'rgba(82, 54, 28, 0.16)',
+        'rgba(78, 56, 34, 0.55)',
+        [132, 166],
+        5101
+      );
+    }
+
+    if (styleKey === 'spc_walnut') {
+      return buildStaggeredPlankFloorPBR(
+        ['#624532', '#563c2a', '#6e4e38', '#4d3525', '#684a35'],
+        'rgba(22, 12, 6, 0.24)',
+        'rgba(24, 15, 9, 0.68)',
+        [108, 144],
+        5209
+      );
+    }
+
+    if (styleKey === 'herringbone') {
+      const size = 512;
+      const u = 32; // 16 cells across 512 px -> 7.5 cm wide x 30 cm long planks at 1/120 scale
+      const k = 4;  // 1:4 plank aspect ratio, exact periodic tiling with period 2k = 8 cells
+      const N = size / u; // 16 = 2 * 2k -> 100% seamless wrap
+      const period = 2 * k;
+
+      const cDiff = document.createElement('canvas');
+      cDiff.width = cDiff.height = size;
+      const ctx = cDiff.getContext('2d');
+
+      const cHeight = document.createElement('canvas');
+      cHeight.width = cHeight.height = size;
+      const hCtx = cHeight.getContext('2d', { willReadFrequently: true });
+
+      const cRough = document.createElement('canvas');
+      cRough.width = cRough.height = size;
+      const rCtx = cRough.getContext('2d');
+
+      ctx.fillStyle = '#c8a981';
+      ctx.fillRect(0, 0, size, size);
+      hCtx.fillStyle = '#dcdcdc';
+      hCtx.fillRect(0, 0, size, size);
+      rCtx.fillStyle = '#8c8c8c';
+      rCtx.fillRect(0, 0, size, size);
+
+      const oakPalette = ['#d2b58e', '#c6a57c', '#d8be99', '#be9c73', '#ccb088', '#c3a279'];
+
+      const drawHerringbonePlank = (gx, gy, horizontal) => {
+        // Deterministic periodic hash so planks crossing canvas border match identically
+        const wx = ((gx % N) + N) % N;
+        const wy = ((gy % N) + N) % N;
+        const hash = (wx * 73 + wy * 151 + (horizontal ? 17 : 41)) >>> 0;
+        const prng = createRng(hash + 881);
+
+        const x = gx * u;
+        const y = gy * u;
+        const w = horizontal ? k * u : u;
+        const h = horizontal ? u : k * u;
+
+        const baseRgb = parseHexRgb(oakPalette[hash % oakPalette.length], [204, 174, 134]);
+        const shift = (prng() - 0.5) * 16;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+        ctx.clip();
+
+        ctx.fillStyle = rgbCss(baseRgb[0] + shift, baseRgb[1] + shift * 0.9, baseRgb[2] + shift * 0.8);
+        ctx.fillRect(x, y, w, h);
+
+        // Directional grain along the plank's long axis
+        const lines = 7;
+        for (let i = 0; i < lines; i++) {
+          const alpha = 0.07 + prng() * 0.08;
+          ctx.fillStyle = i % 2 === 0 ? `rgba(74,48,24,${alpha})` : `rgba(255,246,232,${alpha * 0.7})`;
+          if (horizontal) {
+            ctx.fillRect(x, y + (i + 0.3) * (h / lines), w, 1.6);
+          } else {
+            ctx.fillRect(x + (i + 0.3) * (w / lines), y, 1.6, h);
+          }
+        }
+        ctx.restore();
+
+        // Roughness per plank
+        const rVal = Math.round(126 + prng() * 34);
+        rCtx.fillStyle = rgbCss(rVal, rVal, rVal);
+        rCtx.fillRect(x + 1, y + 1, w - 2, h - 2);
+
+        // Crisp parquet bevel grooves
+        ctx.strokeStyle = 'rgba(72, 50, 28, 0.52)';
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(x + 0.8, y + 0.8, w - 1.6, h - 1.6);
+
+        hCtx.strokeStyle = '#4e4e4e';
+        hCtx.lineWidth = 2.6;
+        hCtx.strokeRect(x + 1.0, y + 1.0, w - 2.0, h - 2.0);
+
+        rCtx.strokeStyle = '#d4d4d4';
+        rCtx.lineWidth = 2.0;
+        rCtx.strokeRect(x + 0.8, y + 0.8, w - 1.6, h - 1.6);
+      };
+
+      for (let gy = -k; gy < N + k; gy++) {
+        for (let gx = -k; gx < N + k; gx++) {
+          const diag = (((gx - gy) % period) + period) % period;
+          if (diag === 0) {
+            drawHerringbonePlank(gx, gy, true);
+          } else if (diag === period - 1) {
+            drawHerringbonePlank(gx, gy, false);
+          }
+        }
+      }
+
+      const rep = 1 / 120;
+      return {
+        map: makeColorTexture(cDiff, rep, rep),
+        normalMap: heightCanvasToNormalTexture(cHeight, 2.0, rep, rep),
+        roughnessMap: makeLinearDataTexture(cRough, rep, rep)
+      };
+    }
+
+    // 'microcement': seamless warm-grey architectural microcement floor
+    const size = 512;
+    const rng = createRng(6301);
+    const cDiff = document.createElement('canvas');
+    cDiff.width = cDiff.height = size;
+    const ctx = cDiff.getContext('2d');
+
+    const cHeight = document.createElement('canvas');
+    cHeight.width = cHeight.height = size;
+    const hCtx = cHeight.getContext('2d', { willReadFrequently: true });
+
+    const cRough = document.createElement('canvas');
+    cRough.width = cRough.height = size;
+    const rCtx = cRough.getContext('2d');
+
+    ctx.fillStyle = '#cac5bd';
+    ctx.fillRect(0, 0, size, size);
+    hCtx.fillStyle = '#808080';
+    hCtx.fillRect(0, 0, size, size);
+    rCtx.fillStyle = '#929292'; // soft satin-matte ~0.57
+    rCtx.fillRect(0, 0, size, size);
+
+    // Seamless wrapped trowel clouds
+    for (let i = 0; i < 85; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const rad = 36 + rng() * 98;
+      const light = i % 2 === 0;
+      for (let ox = -size; ox <= size; ox += size) {
+        if (x + ox + rad < 0 || x + ox - rad > size) continue;
+        for (let oy = -size; oy <= size; oy += size) {
+          if (y + oy + rad < 0 || y + oy - rad > size) continue;
+          const g = ctx.createRadialGradient(x + ox, y + oy, 3, x + ox, y + oy, rad);
+          g.addColorStop(0, light ? 'rgba(232,228,220,0.22)' : 'rgba(164,158,150,0.18)');
+          g.addColorStop(1, 'rgba(202,197,189,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+
+          const hg = hCtx.createRadialGradient(x + ox, y + oy, 3, x + ox, y + oy, rad);
+          hg.addColorStop(0, light ? 'rgba(155,155,155,0.22)' : 'rgba(104,104,104,0.22)');
+          hg.addColorStop(1, 'rgba(128,128,128,0)');
+          hCtx.fillStyle = hg;
+          hCtx.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+
+          const rg = rCtx.createRadialGradient(x + ox, y + oy, 3, x + ox, y + oy, rad);
+          rg.addColorStop(0, light ? 'rgba(126,126,126,0.26)' : 'rgba(170,170,170,0.24)');
+          rg.addColorStop(1, 'rgba(146,146,146,0)');
+          rCtx.fillStyle = rg;
+          rCtx.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+        }
+      }
+    }
+
+    // Fine mineral aggregate micro-speckles
+    for (let i = 0; i < 420; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(92,88,82,0.10)';
+      ctx.fillRect(x, y, 1.5, 1.5);
+    }
+
+    const rep = 1 / 140;
+    return {
+      map: makeColorTexture(cDiff, rep, rep),
+      normalMap: heightCanvasToNormalTexture(cHeight, 0.85, rep, rep),
+      roughnessMap: makeLinearDataTexture(cRough, rep, rep)
+    };
+  });
+}
+
+// 17. Built-In Closet Interior Renovation Finishes (travertine, microcement, wood, whitewash)
+export function makeClosetInteriorPBR(styleKey = 'travertine', color = '#dfd1bc') {
+  if (styleKey === 'travertine') {
+    return makeTravertinePBR();
+  }
+  if (styleKey === 'wood') {
+    return makeWoodGrainPBR(color || '#c49a6c', 0.14, 1 / 80, 1 / 80);
+  }
+
+  const safeColor = color || (styleKey === 'whitewash' ? '#f4f3ef' : '#ded9d0');
+  return getCached(`closet_${styleKey}_${safeColor}`, () => {
+    const size = 256;
+    const rng = createRng(styleKey === 'whitewash' ? 7911 : 7811);
+    const baseRgb = parseHexRgb(safeColor, [224, 218, 208]);
+
+    const cDiff = document.createElement('canvas');
+    cDiff.width = cDiff.height = size;
+    const ctx = cDiff.getContext('2d');
+
+    const cHeight = document.createElement('canvas');
+    cHeight.width = cHeight.height = size;
+    const hCtx = cHeight.getContext('2d', { willReadFrequently: true });
+
+    const cRough = document.createElement('canvas');
+    cRough.width = cRough.height = size;
+    const rCtx = cRough.getContext('2d');
+
+    ctx.fillStyle = rgbCss(baseRgb[0], baseRgb[1], baseRgb[2]);
+    ctx.fillRect(0, 0, size, size);
+    hCtx.fillStyle = '#888888';
+    hCtx.fillRect(0, 0, size, size);
+    rCtx.fillStyle = styleKey === 'whitewash' ? '#7a7a7a' : '#9c9c9c';
+    rCtx.fillRect(0, 0, size, size);
+
+    // Organic mineral plaster clouds
+    for (let i = 0; i < 48; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const rad = 16 + rng() * 52;
+      const lighter = i % 2 === 0;
+      const g = ctx.createRadialGradient(x, y, 2, x, y, rad);
+      g.addColorStop(0, lighter ? 'rgba(255,255,255,0.14)' : 'rgba(60,55,48,0.09)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+
+      const hg = hCtx.createRadialGradient(x, y, 2, x, y, rad);
+      hg.addColorStop(0, lighter ? 'rgba(154,154,154,0.22)' : 'rgba(112,112,112,0.22)');
+      hg.addColorStop(1, 'rgba(136,136,136,0)');
+      hCtx.fillStyle = hg;
+      hCtx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+
+    if (styleKey === 'whitewash') {
+      // Faint painted-over travertine masonry joints visible beneath satin paint
+      const drawSoftJoints = (context, col, lw) => {
+        context.strokeStyle = col;
+        context.lineWidth = lw;
+        context.strokeRect(1, 1, size / 2 - 2, size / 2 - 2);
+        context.strokeRect(size / 2 + 1, 1, size / 2 - 2, size / 2 - 2);
+        context.strokeRect(1, size / 2 + 1, size / 2 - 2, size / 2 - 2);
+        context.strokeRect(size / 2 + 1, size / 2 + 1, size / 2 - 2, size / 2 - 2);
+      };
+      drawSoftJoints(ctx, 'rgba(160,158,152,0.22)', 1.5);
+      drawSoftJoints(hCtx, 'rgba(92,92,92,0.55)', 2.0);
+      drawSoftJoints(rCtx, 'rgba(176,176,176,0.55)', 2.0);
+    }
+
+    return {
+      map: makeColorTexture(cDiff, 2, 2),
+      normalMap: heightCanvasToNormalTexture(cHeight, styleKey === 'whitewash' ? 1.15 : 0.75, 2, 2),
+      roughnessMap: makeLinearDataTexture(cRough, 2, 2)
+    };
+  });
+}
+

@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Mi Cuarto · 3D Sandbox</title>
+  <title>Mi Cuarto · 3D Sandbox Studio</title>
   <style>
     :root {
       --bg-scene: #12151c;
-      --glass: rgba(13, 16, 23, 0.74);
-      --glass-strong: rgba(13, 16, 23, 0.90);
+      --glass: rgba(13, 16, 23, 0.76);
+      --glass-strong: rgba(13, 16, 23, 0.92);
       --border: rgba(255, 255, 255, 0.12);
       --border-soft: rgba(255, 255, 255, 0.08);
       --text: #f4f5f7;
@@ -17,6 +17,15 @@
       --accent-border: rgba(56, 189, 248, 0.58);
       --accent-text: #e0f2fe;
       --warm-text: #fde68a;
+      --ok-bg: rgba(16, 185, 129, 0.18);
+      --ok-border: rgba(16, 185, 129, 0.45);
+      --ok-text: #a7f3d0;
+      --warn-bg: rgba(245, 158, 11, 0.18);
+      --warn-border: rgba(245, 158, 11, 0.45);
+      --warn-text: #fde68a;
+      --danger-bg: rgba(244, 63, 94, 0.18);
+      --danger-border: rgba(244, 63, 94, 0.45);
+      --danger-text: #fda4af;
     }
     * {
       box-sizing: border-box;
@@ -47,18 +56,22 @@
       accent-color: #38bdf8;
       cursor: pointer;
     }
-    input[type="number"], input[type="text"] {
+    input[type="number"], input[type="text"], input[type="url"], select {
       font-family: inherit;
       user-select: text;
       color: var(--text);
-      background: rgba(0, 0, 0, 0.42);
+      background: rgba(0, 0, 0, 0.46);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 5px 7px;
       font-size: 11px;
       outline: none;
     }
-    input[type="number"]:focus, input[type="text"]:focus {
+    select option {
+      background: #0f131c;
+      color: #f4f5f7;
+    }
+    input[type="number"]:focus, input[type="text"]:focus, input[type="url"]:focus, select:focus {
       border-color: var(--accent-border);
     }
     .hidden { display: none !important; }
@@ -106,6 +119,16 @@
       background: var(--accent-bg) !important;
       border-color: var(--accent-border) !important;
       color: var(--accent-text) !important;
+    }
+    .btn-ok {
+      background: var(--ok-bg) !important;
+      border-color: var(--ok-border) !important;
+      color: var(--ok-text) !important;
+    }
+    .btn-warn {
+      background: var(--warn-bg) !important;
+      border-color: var(--warn-border) !important;
+      color: var(--warn-text) !important;
     }
 
     /* Top Bar */
@@ -182,8 +205,18 @@
       position: absolute;
       right: 0;
       top: calc(100% + 8px);
-      width: 244px;
-      max-height: 74dvh;
+      width: 274px;
+      max-height: 78dvh;
+      overflow-y: auto;
+      padding: 12px;
+      z-index: 40;
+    }
+    .xray-pop {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 8px);
+      width: 280px;
+      max-height: 76dvh;
       overflow-y: auto;
       padding: 12px;
       z-index: 40;
@@ -195,12 +228,14 @@
       text-transform: uppercase;
       color: var(--muted);
       margin-bottom: 6px;
+      margin-top: 8px;
     }
+    .pop-label:first-child { margin-top: 0; }
     .mood-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 4px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
     .mood-btn {
       padding: 6px 4px;
@@ -218,14 +253,42 @@
     }
     .mood-dot { width: 10px; height: 10px; border-radius: 999px; }
 
+    .led-card {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border-soft);
+      border-radius: 11px;
+      padding: 7px 8px;
+      margin-bottom: 6px;
+    }
+    .led-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .kelvin-bar {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ff9227 0%, #ffd28a 40%, #fffaf2 68%, #dbeafe 100%);
+      margin: 2px 0 4px;
+      opacity: 0.8;
+    }
     .led-toggles {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 6px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
+    }
+    .led-toggles-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+      margin-bottom: 8px;
     }
     .led-pill {
-      padding: 5px 8px;
+      padding: 5px 7px;
       border-radius: 10px;
       background: rgba(255,255,255,0.05);
       border: 1px solid var(--border-soft);
@@ -234,9 +297,11 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 5px;
+      gap: 4px;
       color: #cbd5e1;
+      transition: 0.14s ease;
     }
+    .led-pill:hover { background: rgba(255,255,255,0.1); color: #fff; }
 
     .swatch-row {
       display: flex;
@@ -263,10 +328,44 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 11px;
-      margin-bottom: 3px;
+      font-size: 10.5px;
+      margin-bottom: 2px;
+      color: #cbd5e1;
     }
-    .full-range { width: 100%; margin-bottom: 8px; }
+    .full-range { width: 100%; margin-bottom: 6px; }
+
+    /* Metrics / Badges */
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .metric-box {
+      padding: 7px 8px;
+      border-radius: 11px;
+      background: rgba(255,255,255,0.045);
+      border: 1px solid var(--border-soft);
+    }
+    .metric-k { font-size: 9.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .metric-v { font-size: 13px; font-weight: 700; color: #f8fafc; margin-top: 2px; }
+    .alert-list {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .alert-chip {
+      font-size: 10px;
+      padding: 5px 8px;
+      border-radius: 9px;
+      border: 1px solid var(--border-soft);
+      background: rgba(255,255,255,0.05);
+      color: #e2e8f0;
+    }
+    .alert-chip.ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-text); }
+    .alert-chip.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+    .alert-chip.danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); }
 
     /* Toast */
     #toast {
@@ -274,7 +373,7 @@
       top: 56px;
       left: 50%;
       transform: translateX(-50%);
-      z-index: 35;
+      z-index: 50;
       padding: 6px 14px;
       font-size: 11px;
       font-weight: 500;
@@ -283,7 +382,58 @@
       pointer-events: none;
       transition: opacity 0.2s ease;
       white-space: nowrap;
+      max-width: calc(100vw - 24px);
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
+
+    /* First-Person Bar */
+    #fp-bar {
+      position: fixed;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 26;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      max-width: calc(100vw - 20px);
+      overflow-x: auto;
+    }
+    .fp-hint {
+      position: fixed;
+      bottom: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 22;
+      padding: 5px 12px;
+      font-size: 10.5px;
+      color: #cbd5e1;
+      pointer-events: none;
+    }
+    #fp-dpad {
+      position: fixed;
+      left: 16px;
+      bottom: 84px;
+      z-index: 24;
+      display: grid;
+      grid-template-columns: repeat(3, 38px);
+      grid-template-rows: repeat(3, 38px);
+      gap: 4px;
+    }
+    .dpad-btn {
+      border-radius: 10px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      color: #e2e8f0;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(12px);
+    }
+    .dpad-btn:active { background: var(--accent-bg); border-color: var(--accent-border); }
 
     /* Modals above bottom dock */
     #modals-container {
@@ -300,10 +450,11 @@
     .modal-card {
       pointer-events: auto;
       width: 100%;
-      max-width: 440px;
+      max-width: 470px;
       padding: 11px 12px;
       margin-bottom: 6px;
     }
+    .modal-card.wide { max-width: 540px; }
     .modal-head {
       display: flex;
       align-items: center;
@@ -343,6 +494,7 @@
       justify-content: center;
       gap: 4px;
       transition: background 0.14s ease;
+      white-space: nowrap;
     }
     .mini-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
     .mini-btn.danger { background: rgba(244,63,94,0.16); color: #fda4af; border-color: rgba(244,63,94,0.28); }
@@ -367,7 +519,7 @@
     .strip-tag {
       font-size: 10px;
       color: var(--muted);
-      min-width: 44px;
+      min-width: 46px;
       flex-shrink: 0;
     }
 
@@ -417,9 +569,11 @@
       font-weight: 600;
       font-size: 11px;
       flex-shrink: 0;
+      transition: filter 0.14s ease;
     }
+    .primary-btn:hover { filter: brightness(1.08); }
 
-    /* Catalog Modal */
+    /* Tabs */
     .cat-tabs {
       display: flex;
       gap: 4px;
@@ -442,7 +596,7 @@
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 6px;
-      max-height: 29dvh;
+      max-height: 27dvh;
       overflow-y: auto;
       padding: 2px 0;
     }
@@ -473,13 +627,113 @@
       flex-wrap: wrap;
     }
 
-    /* Presets Grid */
+    /* Paint Studio Modal */
+    .paint-body {
+      padding-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 44dvh;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148,163,184,0.32) transparent;
+    }
+    .style-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .style-pill {
+      padding: 5px 9px;
+      border-radius: 9px;
+      font-size: 10.5px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border-soft);
+      color: #cbd5e1;
+    }
+    .style-pill:hover { background: rgba(255,255,255,0.10); color: #fff; }
+
+    /* Planner / Obra Modal */
+    .planner-scroll {
+      max-height: 40dvh;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 6px 4px 6px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148,163,184,0.32) transparent;
+    }
+    .planner-scroll::-webkit-scrollbar,
+    .paint-body::-webkit-scrollbar,
+    .spawn-grid::-webkit-scrollbar,
+    .preset-grid::-webkit-scrollbar,
+    .saved-list::-webkit-scrollbar { width: 5px; height: 5px; }
+    .planner-scroll::-webkit-scrollbar-track,
+    .paint-body::-webkit-scrollbar-track,
+    .spawn-grid::-webkit-scrollbar-track,
+    .preset-grid::-webkit-scrollbar-track,
+    .saved-list::-webkit-scrollbar-track { background: transparent; }
+    .planner-scroll::-webkit-scrollbar-thumb,
+    .paint-body::-webkit-scrollbar-thumb,
+    .spawn-grid::-webkit-scrollbar-thumb,
+    .preset-grid::-webkit-scrollbar-thumb,
+    .saved-list::-webkit-scrollbar-thumb {
+      background: rgba(148,163,184,0.32);
+      border-radius: 999px;
+    }
+    .bom-row {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 6px;
+      align-items: center;
+      padding: 7px 8px;
+      border-radius: 11px;
+      background: rgba(255,255,255,0.045);
+      border: 1px solid var(--border-soft);
+    }
+    .bom-row-sub {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .bom-name { font-size: 11px; font-weight: 600; color: #f8fafc; }
+    .bom-meta { font-size: 9.5px; color: var(--muted); }
+    .bom-price-in { width: 88px; text-align: right; }
+    .bom-summary-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: rgba(56,189,248,0.10);
+      border: 1px solid rgba(56,189,248,0.28);
+      margin-top: 6px;
+    }
+    .note-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.045);
+      border: 1px solid var(--border-soft);
+    }
+    .note-dot { width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0; }
+
+    /* Presets & Projects Grid */
     .preset-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
       gap: 6px;
       padding: 8px 0;
-      max-height: 36dvh;
+      max-height: 28dvh;
       overflow-y: auto;
     }
     .preset-card {
@@ -493,11 +747,30 @@
     .preset-card:hover { background: rgba(255,255,255,0.10); }
     .preset-card-title { font-size: 11px; font-weight: 600; color: #f8fafc; }
     .preset-card-sub { font-size: 9.5px; color: var(--muted); margin-top: 2px; }
+    .saved-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 22dvh;
+      overflow-y: auto;
+      padding: 4px 0 8px;
+    }
+    .saved-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.045);
+      border: 1px solid var(--border-soft);
+    }
     .save-row {
       display: flex;
       gap: 6px;
       padding-top: 8px;
       border-top: 1px solid var(--border-soft);
+      flex-wrap: wrap;
     }
 
     /* Laser Bar */
@@ -517,6 +790,10 @@
       background: #34d399;
       box-shadow: 0 0 8px #34d399;
     }
+    .pulse-dot.amber {
+      background: #f59e0b;
+      box-shadow: 0 0 8px #f59e0b;
+    }
 
     /* Bottom Dock */
     #bottom-dock {
@@ -526,16 +803,19 @@
       transform: translateX(-50%);
       z-index: 20;
       pointer-events: auto;
-      max-width: calc(100vw - 16px);
+      max-width: calc(100vw - 12px);
     }
     .dock-inner {
       display: flex;
       align-items: center;
       padding: 4px;
-      gap: 3px;
+      gap: 2px;
+      overflow-x: auto;
+      scrollbar-width: none;
     }
+    .dock-inner::-webkit-scrollbar { display: none; }
     .dock-btn {
-      padding: 8px 12px;
+      padding: 8px 11px;
       border-radius: 999px;
       font-size: 11px;
       font-weight: 500;
@@ -550,7 +830,7 @@
     .dock-btn:hover { background: rgba(255,255,255,0.08); }
     .dock-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
 
-    /* Dimension tags */
+    /* Dimension & Note tags */
     .dim-tag {
       position: absolute;
       transform: translate(-50%, -50%);
@@ -578,18 +858,61 @@
       font-size: 11px;
       padding: 3px 9px;
     }
+    .note-pin-tag {
+      position: absolute;
+      transform: translate(-50%, -115%);
+      pointer-events: auto;
+      cursor: pointer;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+      max-width: 170px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      background: rgba(13, 16, 23, 0.90);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #f8fafc;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .note-pin-tag:hover { transform: translate(-50%, -120%) scale(1.04); }
 
-    @media (max-width: 640px) {
+    /* Dropzone highlight for JSON / Image drop */
+    body.drag-over::after {
+      content: "Suelta un archivo JSON de diseño para cargarlo";
+      position: fixed;
+      inset: 16px;
+      z-index: 90;
+      border: 2px dashed #38bdf8;
+      border-radius: 20px;
+      background: rgba(8, 47, 73, 0.72);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      font-weight: 600;
+      color: #e0f2fe;
+      pointer-events: none;
+    }
+
+    @media (max-width: 680px) {
       .top-bar { gap: 5px; }
       #toast { top: 96px; }
+      #fp-bar { top: 96px; }
       .seg-btn { padding: 5px 8px; font-size: 10.5px; }
-      .spawn-grid { grid-template-columns: repeat(3, 1fr); max-height: 31dvh; }
-      .dock-btn { padding: 7px 10px; font-size: 10.5px; gap: 4px; }
+      .spawn-grid { grid-template-columns: repeat(3, 1fr); max-height: 29dvh; }
+      .dock-btn { padding: 7px 9px; font-size: 10px; gap: 4px; }
       .dock-btn .hide-xs { display: none; }
       .cutaway-desktop { display: none; }
       .cutaway-mobile { display: inline-flex; }
     }
-    @media (min-width: 641px) {
+    @media (min-width: 681px) {
       .cutaway-mobile { display: none; }
     }
   </style>
@@ -597,6 +920,10 @@
 <body>
   <div id="canvas-container"></div>
   <div id="labels-layer"></div>
+
+  <!-- Hidden file inputs for JSON import & custom user photo uploads -->
+  <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+  <input id="input-custom-photo" type="file" accept="image/*" class="hidden" />
 
   <!-- Minimal Top Floating Bar -->
   <div class="top-bar">
@@ -614,7 +941,7 @@
       <div id="top-left-pills" class="hud-pill seg-bar">
         <button data-cam="orbit" class="cam-btn seg-btn btn-on">3D</button>
         <button data-cam="planta" class="cam-btn seg-btn">Planta</button>
-        <button data-cam="pov" class="cam-btn seg-btn">POV</button>
+        <button data-cam="habitar" class="cam-btn seg-btn" title="Caminar en 1.ª Persona">Habitar</button>
         <button data-cam="escritorio" class="cam-btn seg-btn">Escritorio</button>
         <button data-cam="cama" class="cam-btn seg-btn">Cama</button>
         <button data-cam="closet" class="cam-btn seg-btn">Clóset</button>
@@ -622,13 +949,13 @@
     </div>
 
     <div id="top-right-pills" class="top-cluster">
-      <!-- Render Mode Switcher: Lo-Fi vs Fotorrealista -->
+      <!-- Render Mode Switcher -->
       <div class="hud-pill seg-bar">
         <button data-quality="lofi" class="qual-btn seg-btn"><span class="quality-dot lofi"></span>Lo-Fi</button>
         <button data-quality="photo" class="qual-btn seg-btn btn-on"><span class="quality-dot"></span>Realista</button>
       </div>
 
-      <!-- Wall Cutout (Segmented on Desktop, Compact Cycle on Mobile) -->
+      <!-- Wall Cutout -->
       <div class="hud-pill seg-bar cutaway-desktop">
         <button data-cut="auto" class="cut-btn seg-btn btn-on">Auto</button>
         <button data-cut="abierto" class="cut-btn seg-btn">Abierto</button>
@@ -637,9 +964,38 @@
       <button id="btn-cut-cycle" class="hud-pill seg-btn cutaway-mobile" title="Modo muros">Auto</button>
 
       <button id="btn-cotas" title="Cotas en cm" class="hud-pill seg-btn">cm</button>
+      <button id="btn-split-ab" title="Comparador Antes vs Después" class="hud-pill seg-btn">A/B</button>
 
+      <!-- Spatial X-Ray & Acoustics Popover -->
       <div class="rel">
-        <button id="btn-light" title="Luz y Ambiente" class="hud-pill icon-btn" style="color:#fde68a">
+        <button id="btn-xray" title="Rayos X, Ergonomía y Acústica" class="hud-pill seg-btn">Rayos X</button>
+        <div id="pop-xray" class="hidden hud-modal xray-pop">
+          <div class="pop-label">Capas Analíticas</div>
+          <div class="led-toggles">
+            <button id="btn-toggle-xray" class="led-pill">Ergonomía</button>
+            <button id="btn-toggle-acoustics" class="led-pill">Acústica</button>
+          </div>
+          <div class="led-toggles" style="margin-bottom:4px">
+            <button id="btn-toggle-door-open" class="led-pill">Puerta 80cm</button>
+            <button id="btn-toggle-notes-vis" class="led-pill btn-on">Notas 3D</button>
+          </div>
+
+          <div class="pop-label">Habitabilidad en Vivo</div>
+          <div class="metric-grid">
+            <div class="metric-box"><div class="metric-k">Suelo libre</div><div id="m-free-area" class="metric-v">-- m²</div></div>
+            <div class="metric-box"><div class="metric-k">Ocupación</div><div id="m-occ-pct" class="metric-v">--%</div></div>
+            <div class="metric-box"><div class="metric-k">Pasillo mín</div><div id="m-corridor" class="metric-v">-- cm</div></div>
+            <div class="metric-box"><div class="metric-k">Puntaje</div><div id="m-score" class="metric-v" style="color:#38bdf8">--/100</div></div>
+          </div>
+
+          <div id="xray-alerts" class="alert-list"></div>
+          <div id="acoustics-summary" class="alert-list hidden"></div>
+        </div>
+      </div>
+
+      <!-- Light, Kelvin & Vibe Studio Popover -->
+      <div class="rel">
+        <button id="btn-light" title="Luz Kelvin, Ambiente y Vibe" class="hud-pill icon-btn" style="color:#fde68a">
           <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
           </svg>
@@ -654,31 +1010,49 @@
             <button data-mood="rgb" class="mood-btn"><span class="mood-dot" style="background:linear-gradient(135deg,#22d3ee,#a855f7)"></span>RGB</button>
           </div>
 
-          <div class="pop-label">Lámparas techo</div>
-          <div class="led-toggles">
-            <button id="btn-led-back" class="led-pill btn-on">● Fondo</button>
-            <button id="btn-led-front" class="led-pill btn-on">● Frente</button>
+          <div class="pop-label">Plafones LED (Kelvin + Dimmer)</div>
+          <div class="led-card">
+            <div class="led-card-head">
+              <button id="btn-led-back" class="mini-btn btn-on">● Fondo</button>
+              <span id="val-kelvin-back" style="font-size:10px;color:#fde68a">4200K · 100%</span>
+            </div>
+            <div class="kelvin-bar"></div>
+            <input id="rng-kelvin-back" class="full-range" type="range" min="2200" max="6500" step="100" value="4200" title="Temperatura Kelvin Fondo">
+            <input id="rng-int-back" class="full-range" type="range" min="0" max="150" step="5" value="100" title="Intensidad Fondo" style="margin-bottom:0">
           </div>
 
-          <div class="pop-label">Paredes</div>
-          <div id="wall-swatches" class="swatch-row" style="margin-bottom:10px">
-            <button data-wall="#ffffff" class="swatch wall-sw active" style="background:#eef0f2" title="Blanco actual"></button>
-            <button data-wall="#f0e8dc" class="swatch wall-sw" style="background:#f0e8dc" title="Lino tibio"></button>
-            <button data-wall="#ece4d6" class="swatch wall-sw" style="background:#e8dfd1" title="Arena cálido"></button>
-            <button data-wall="#d8c3b4" class="swatch wall-sw" style="background:#d8c3b4" title="Terracota suave"></button>
-            <button data-wall="#d8dde3" class="swatch wall-sw" style="background:#d2d8e0" title="Gris piedra"></button>
-            <button data-wall="#c8d4c5" class="swatch wall-sw" style="background:#c8d4c5" title="Salvia mate"></button>
-            <button data-wall="#474d59" class="swatch wall-sw" style="background:#474d59" title="Carbón"></button>
-            <button data-wall="#2b3749" class="swatch wall-sw" style="background:#2b3749" title="Azul noche"></button>
+          <div class="led-card">
+            <div class="led-card-head">
+              <button id="btn-led-front" class="mini-btn btn-on">● Frente</button>
+              <span id="val-kelvin-front" style="font-size:10px;color:#fde68a">4200K · 100%</span>
+            </div>
+            <div class="kelvin-bar"></div>
+            <input id="rng-kelvin-front" class="full-range" type="range" min="2200" max="6500" step="100" value="4200" title="Temperatura Kelvin Frente">
+            <input id="rng-int-front" class="full-range" type="range" min="0" max="150" step="5" value="100" title="Intensidad Frente" style="margin-bottom:0">
           </div>
+
+          <div class="pop-label">Modo Vibe Audio-Reactivo</div>
+          <div class="led-toggles-3">
+            <button id="btn-vibe-off" class="led-pill btn-on">Off</button>
+            <button id="btn-vibe-lofi" class="led-pill">Lo-Fi</button>
+            <button id="btn-vibe-mic" class="led-pill">Mic</button>
+          </div>
+
+          <div class="pop-label">Clóset LED y Puerta</div>
+          <div class="led-toggles">
+            <button id="btn-closet-led" class="led-pill">LED Clóset</button>
+            <button id="btn-door-quick" class="led-pill">Abrir Puerta</button>
+          </div>
+          <div class="slider-row"><span>Apertura puerta</span><span id="val-door-open" style="color:#7dd3fc">0%</span></div>
+          <input id="rng-door-open" class="full-range" type="range" min="0" max="100" value="0">
 
           <div class="slider-row"><span>Exposición</span><span id="val-exposure" style="color:#7dd3fc">104%</span></div>
           <input id="rng-exposure" class="full-range" type="range" min="60" max="145" value="104">
 
-          <div class="slider-row"><span>Intensidad LED</span><span id="val-led" style="color:#fde68a">100%</span></div>
+          <div class="slider-row"><span>Intensidad Global LED</span><span id="val-led" style="color:#fde68a">100%</span></div>
           <input id="rng-led" class="full-range" type="range" min="0" max="150" value="100">
 
-          <button id="btn-snapshot" class="mini-btn" style="width:100%;height:30px;margin-top:2px;justify-content:center">
+          <button id="btn-snapshot" class="mini-btn" style="width:100%;height:30px;margin-top:4px;justify-content:center">
             <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
               <circle cx="12" cy="13" r="3"/>
@@ -690,9 +1064,24 @@
     </div>
   </div>
 
+  <!-- First-Person Posture Bar (shown only in Habitar mode) -->
+  <div id="fp-bar" class="hidden hud-pill">
+    <button data-posture="entering" class="fp-posture-btn seg-btn btn-on">Entrando</button>
+    <button data-posture="desk_seat" class="fp-posture-btn seg-btn">En el PC</button>
+    <button data-posture="bed_tv" class="fp-posture-btn seg-btn">En la Cama</button>
+    <button data-posture="closet_view" class="fp-posture-btn seg-btn">Clóset</button>
+    <button id="btn-fp-exit" class="seg-btn" style="color:#fda4af">Salir ✕</button>
+  </div>
+  <div id="fp-hint" class="hidden hud-pill fp-hint">WASD / Flechas para caminar · Arrastra para mirar · Esc para salir</div>
+  <div id="fp-dpad" class="hidden">
+    <div></div><button data-dpad="0,1" class="dpad-btn">▲</button><div></div>
+    <button data-dpad="-1,0" class="dpad-btn">◀</button><button data-dpad="0,0" class="dpad-btn">●</button><button data-dpad="1,0" class="dpad-btn">▶</button>
+    <div></div><button data-dpad="0,-1" class="dpad-btn">▼</button><div></div>
+  </div>
+
   <div id="toast" class="hud-pill"></div>
 
-  <!-- Contextual Floating Modals / Selection Inspector -->
+  <!-- Contextual Floating Modals / Inspectors -->
   <div id="modals-container">
     <!-- Selection Inspector -->
     <div id="sel-pill" class="hidden hud-modal modal-card">
@@ -705,6 +1094,8 @@
           </button>
         </div>
         <div class="sel-actions">
+          <button id="btn-lock" class="mini-btn" title="Bloquear / Desbloquear (L)">🔓</button>
+          <button id="btn-center-wall" class="mini-btn" title="Centrar en pared o sobre la cama">⌖</button>
           <button id="btn-wall-snap" class="mini-btn" title="Pegar a pared más cercana">
             <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16M8 16l4-4 4 4M12 12V4"/></svg>
           </button>
@@ -718,7 +1109,7 @@
         </div>
       </div>
 
-      <!-- Visual Swatch Strip (Bedsheets / Materials / Art / Rugs / Light) -->
+      <!-- Visual Swatch Strip (Bedsheets / Materials / Art + Photo Upload / Rugs / Light / Closet Slider) -->
       <div id="sel-swatches" class="hidden sel-swatches"></div>
 
       <!-- Transforms -->
@@ -733,8 +1124,9 @@
           <input id="rng-rot" type="range" min="-180" max="180" step="1" value="0" style="width:100%">
         </div>
         <div id="row-elev" class="hidden elev-row">
-          <span style="font-size:10px;color:var(--muted);min-width:74px">Y: <strong id="val-elev" style="color:#7dd3fc">140 cm</strong></span>
-          <input id="rng-elev" type="range" min="0" max="210" step="2" value="140" style="flex:1">
+          <span style="font-size:10px;color:var(--muted);min-width:68px">Y: <strong id="val-elev" style="color:#7dd3fc">140 cm</strong></span>
+          <input id="rng-elev" type="range" min="0" max="215" step="1" value="140" style="flex:1">
+          <button id="btn-auto-stack" class="mini-btn btn-on" title="Auto-apoyo sobre escritorios, mesas y entrepaños del clóset">Apoyo</button>
         </div>
       </div>
 
@@ -747,10 +1139,10 @@
       </div>
     </div>
 
-    <!-- + Añadir Visual Catalog Modal -->
+    <!-- + Añadir Visual Catalog & Parametric Builder Modal -->
     <div id="modal-add" class="hidden hud-modal modal-card">
       <div class="modal-head">
-        <div class="modal-title">Catálogo (cm)</div>
+        <div class="modal-title">Catálogo y Constructor (cm)</div>
         <button data-close-modal class="mini-btn" style="padding:0 7px">✕</button>
       </div>
 
@@ -766,21 +1158,214 @@
       <div id="catalog-grid" class="spawn-grid"></div>
 
       <div class="custom-box-row">
-        <input id="c-name" type="text" placeholder="Nombre" value="Mueble" style="width:82px;flex:1;min-width:72px">
-        <input id="c-w" type="number" value="60" min="5" max="220" title="Ancho cm" style="width:46px;text-align:center">
+        <select id="c-shape" title="Forma paramétrica" style="max-width:108px">
+          <option value="box">Caja</option>
+          <option value="shelf_rack">Estantería</option>
+          <option value="floating_ledge">Repisa labio</option>
+          <option value="photo_frame">Cuadro foto</option>
+          <option value="led_strip">Tira LED</option>
+        </select>
+        <input id="c-name" type="text" placeholder="Nombre" value="Mueble" style="width:74px;flex:1;min-width:64px">
+        <input id="c-w" type="number" value="60" min="5" max="220" title="Ancho cm" style="width:44px;text-align:center">
         <span style="color:var(--muted)">×</span>
-        <input id="c-d" type="number" value="40" min="5" max="220" title="Prof cm" style="width:46px;text-align:center">
+        <input id="c-d" type="number" value="40" min="2" max="220" title="Prof cm" style="width:44px;text-align:center">
         <span style="color:var(--muted)">×</span>
-        <input id="c-h" type="number" value="75" min="2" max="230" title="Alto cm" style="width:46px;text-align:center">
-        <input id="c-col" type="color" value="#e2d9c8" style="width:28px;height:26px;border:1px solid var(--border);border-radius:7px;background:transparent;cursor:pointer">
+        <input id="c-h" type="number" value="75" min="2" max="230" title="Alto cm" style="width:44px;text-align:center">
+        <input id="c-levels" type="number" value="4" min="2" max="8" title="Niveles" class="hidden" style="width:40px;text-align:center">
+        <input id="c-col" type="color" value="#d4b48c" style="width:26px;height:26px;border:1px solid var(--border);border-radius:7px;background:transparent;cursor:pointer">
         <button id="btn-c-add" class="primary-btn">Crear</button>
       </div>
     </div>
 
-    <!-- Diseños / Layouts Modal -->
+    <!-- Taller de Superficies / Pintar Modal -->
+    <div id="modal-paint" class="hidden hud-modal modal-card">
+      <div class="modal-head">
+        <div class="modal-title">
+          <span class="pulse-dot amber"></span>
+          <span>Taller de Pintura y Superficies</span>
+        </div>
+        <div style="display:flex;gap:5px">
+          <button id="btn-paint-all-reset" class="mini-btn" title="Restaurar blanco original">Reset</button>
+          <button data-close-modal class="mini-btn" style="padding:0 7px">✕</button>
+        </div>
+      </div>
+
+      <div class="cat-tabs">
+        <button data-ptab="walls" class="paint-tab cat-tab btn-on">Paredes</button>
+        <button data-ptab="floor" class="paint-tab cat-tab">Piso</button>
+        <button data-ptab="closet" class="paint-tab cat-tab">Clóset</button>
+        <button data-ptab="door" class="paint-tab cat-tab">Puerta</button>
+      </div>
+
+      <!-- Walls Tab -->
+      <div id="ptab-walls" class="paint-body">
+        <div style="display:flex;align-items:center;gap:6px">
+          <select id="sel-wall-target" style="flex:1">
+            <option value="all">Todas las paredes</option>
+            <option value="wall_back">Pared Cabecera (Fondo · 3.43 m²)</option>
+            <option value="wall_right">Pared Derecha Cama/AC (7.46 m²)</option>
+            <option value="wall_left">Pared Izquierda Escritorio (3.90 m²)</option>
+            <option value="col_back">Columna Fondo-Izquierda (2.63 m²)</option>
+            <option value="wall_front">Pared Frontal Piano/TV (2.18 m²)</option>
+            <option value="col_mirror">Columna Espejo (2.46 m²)</option>
+            <option value="wall_door">Pared Puerta + Dintel (0.45 m²)</option>
+            <option value="ceiling">Techo / Cielo Raso (8.00 m²)</option>
+          </select>
+          <span style="font-size:9.5px;color:var(--muted);white-space:nowrap">o toca un muro en 3D</span>
+        </div>
+
+        <div class="style-pills" id="wall-style-pills">
+          <button data-wstyle="solid" class="style-pill btn-on">Sólido</button>
+          <button data-wstyle="bicolor" class="style-pill">Bicolor</button>
+          <button data-wstyle="arch" class="style-pill">Arco Pintado</button>
+          <button data-wstyle="limewash" class="style-pill">Limewash</button>
+          <button data-wstyle="stripes" class="style-pill">Rayas</button>
+        </div>
+
+        <div class="swatch-strip">
+          <span class="strip-tag">Base</span>
+          <div id="paint-base-swatches" class="swatch-row"></div>
+          <input id="paint-base-picker" type="color" value="#ffffff" style="width:22px;height:22px;border-radius:999px;border:1px solid rgba(255,255,255,0.3);background:transparent;padding:0;cursor:pointer;flex-shrink:0">
+        </div>
+
+        <div id="paint-accent-wrap" class="hidden">
+          <div class="swatch-strip">
+            <span class="strip-tag">Acento</span>
+            <div id="paint-accent-swatches" class="swatch-row"></div>
+            <input id="paint-accent-picker" type="color" value="#c87d5e" style="width:22px;height:22px;border-radius:999px;border:1px solid rgba(255,255,255,0.3);background:transparent;padding:0;cursor:pointer;flex-shrink:0">
+          </div>
+          <div id="paint-split-wrap" style="margin-top:6px">
+            <div class="slider-row"><span>Altura corte / arco</span><span id="val-paint-split" style="color:#7dd3fc">112 cm</span></div>
+            <input id="rng-paint-split" class="full-range" type="range" min="25" max="85" value="48" style="margin-bottom:0">
+          </div>
+        </div>
+      </div>
+
+      <!-- Floor Tab -->
+      <div id="ptab-floor" class="hidden paint-body">
+        <div class="style-pills">
+          <button data-floor="porcelain" class="floor-btn style-pill btn-on">Porcelanato 55×55 (Actual)</button>
+          <button data-floor="spc_oak" class="floor-btn style-pill">SPC Roble Claro</button>
+          <button data-floor="spc_walnut" class="floor-btn style-pill">SPC Nogal</button>
+          <button data-floor="herringbone" class="floor-btn style-pill">Espiga Madera</button>
+          <button data-floor="microcement" class="floor-btn style-pill">Microcemento Cálido</button>
+        </div>
+        <div style="font-size:10px;color:var(--muted)">Los pisos SPC y microcemento se instalan sobre tu porcelanato actual sin demolición (~8.8 m² con merma).</div>
+      </div>
+
+      <!-- Closet Tab -->
+      <div id="ptab-closet" class="hidden paint-body">
+        <div class="style-pills">
+          <button data-closet="travertine" class="closet-btn style-pill btn-on">Travertino (Actual)</button>
+          <button data-closet="microcement" class="closet-btn style-pill">Microcemento Crema</button>
+          <button data-closet="wood" class="closet-btn style-pill">Revestimiento Madera</button>
+          <button data-closet="whitewash" class="closet-btn style-pill">Blanco Satinado</button>
+        </div>
+        <div class="swatch-strip">
+          <span class="strip-tag">LED Int.</span>
+          <button id="btn-paint-closet-led" class="mini-btn">Apagado</button>
+          <button data-cled="#ffd28a" class="swatch cled-sw active" style="background:#ffd28a"></button>
+          <button data-cled="#fffaf0" class="swatch cled-sw" style="background:#fffaf0"></button>
+          <button data-cled="#38bdf8" class="swatch cled-sw" style="background:#38bdf8"></button>
+          <button data-cled="#c084fc" class="swatch cled-sw" style="background:#c084fc"></button>
+        </div>
+      </div>
+
+      <!-- Door Tab -->
+      <div id="ptab-door" class="hidden paint-body">
+        <div class="swatch-strip">
+          <span class="strip-tag">Color</span>
+          <button data-doorcol="#1b1d22" class="swatch door-sw active" style="background:#1b1d22" title="Negro semi-mate (Actual)"></button>
+          <button data-doorcol="#f4f1ea" class="swatch door-sw" style="background:#f4f1ea" title="Blanco cálido"></button>
+          <button data-doorcol="#b8895a" class="swatch door-sw" style="background:#b8895a" title="Roble natural"></button>
+          <button data-doorcol="#5c6b57" class="swatch door-sw" style="background:#5c6b57" title="Verde oliva"></button>
+          <button data-doorcol="#2b3749" class="swatch door-sw" style="background:#2b3749" title="Azul noche"></button>
+          <button data-doorcol="#6b4423" class="swatch door-sw" style="background:#6b4423" title="Nogal"></button>
+        </div>
+        <div>
+          <div class="slider-row"><span>Probar apertura (hacia pared derecha)</span><span id="val-paint-door" style="color:#7dd3fc">0%</span></div>
+          <input id="rng-paint-door" class="full-range" type="range" min="0" max="100" value="0" style="margin-bottom:0">
+        </div>
+      </div>
+    </div>
+
+    <!-- Planificador de Obra, Compras (COP), Pintura m², Post-its 3D y Plano 2D -->
+    <div id="modal-planner" class="hidden hud-modal modal-card wide">
+      <div class="modal-head">
+        <div class="modal-title">Planificador de Obra y Compras</div>
+        <div style="display:flex;align-items:center;gap:5px">
+          <select id="sel-currency" title="Moneda" style="padding:3px 6px;font-size:10px">
+            <option value="COP" selected>COP</option>
+            <option value="USD">USD</option>
+            <option value="MXN">MXN</option>
+            <option value="EUR">EUR</option>
+          </select>
+          <button data-close-modal class="mini-btn" style="padding:0 7px">✕</button>
+        </div>
+      </div>
+
+      <div class="cat-tabs">
+        <button data-otab="bom" class="obra-tab cat-tab btn-on">Compras</button>
+        <button data-otab="paint" class="obra-tab cat-tab">Pintura m²</button>
+        <button data-otab="notes" class="obra-tab cat-tab">Post-its 3D</button>
+        <button data-otab="blueprint" class="obra-tab cat-tab">Plano 2D</button>
+      </div>
+
+      <!-- Shopping List Tab -->
+      <div id="otab-bom">
+        <div id="bom-list" class="planner-scroll"></div>
+        <div class="bom-summary-bar">
+          <div>
+            <div style="font-size:9.5px;color:var(--muted)">PRESUPUESTO TOTAL ESTIMADO</div>
+            <div id="bom-total-val" style="font-size:14px;font-weight:700;color:#e0f2fe">$0 COP</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:9.5px;color:var(--muted)">FALTA POR COMPRAR</div>
+            <div id="bom-remaining-val" style="font-size:12px;font-weight:600;color:#fde68a">$0 COP</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Paint & Materials Calc Tab -->
+      <div id="otab-paint" class="hidden">
+        <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
+          <label style="font-size:10px;color:var(--muted)">Manos: <input id="paint-coats" type="number" min="1" max="4" value="2" style="width:42px;text-align:center"></label>
+          <label style="font-size:10px;color:var(--muted)">Rendimiento m²/L: <input id="paint-cov" type="number" min="5" max="16" value="10" style="width:46px;text-align:center"></label>
+        </div>
+        <div id="paint-calc-list" class="planner-scroll"></div>
+      </div>
+
+      <!-- 3D Spatial Post-its Tab -->
+      <div id="otab-notes" class="hidden">
+        <div style="display:flex;gap:5px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+          <select id="note-cat" style="width:105px">
+            <option value="arreglo">🔧 Arreglo</option>
+            <option value="compra">🛒 Compra</option>
+            <option value="electricidad">⚡ Eléctrico</option>
+            <option value="idea">💡 Idea</option>
+          </select>
+          <input id="note-text" type="text" placeholder="Ej: Resanar grieta / Canaleta PC" style="flex:1;min-width:120px">
+          <button id="btn-pin-note-mode" class="primary-btn">Pinchar en 3D</button>
+        </div>
+        <div id="notes-list" class="planner-scroll"></div>
+      </div>
+
+      <!-- 2D Technical Blueprint Tab -->
+      <div id="otab-blueprint" class="hidden">
+        <div style="padding:8px 2px;color:#cbd5e1;font-size:11px;line-height:1.45">
+          Genera un <strong>plano arquitectónico 2D a escala real</strong> de tu cuarto no ortogonal con muebles actuales acotados, arco de apertura de puerta (`80 cm` hacia pared derecha), notas de obra, paleta de pintura y total en COP. Ideal para enviar a carpintero, pintor o tienda.
+        </div>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          <button id="btn-dl-svg" class="primary-btn" style="flex:1;padding:8px">Descargar Plano SVG</button>
+          <button id="btn-dl-png" class="mini-btn" style="flex:1;height:33px;justify-content:center">Descargar Plano PNG (HD)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Diseños / Presets & Multi-Project Slots Modal -->
     <div id="modal-layouts" class="hidden hud-modal modal-card">
       <div class="modal-head">
-        <div class="modal-title">Diseños</div>
+        <div class="modal-title">Diseños y Mis Proyectos</div>
         <div style="display:flex;align-items:center;gap:6px">
           <button id="btn-snap" class="mini-btn btn-on">Snap 5 cm</button>
           <button data-close-modal class="mini-btn" style="padding:0 7px">✕</button>
@@ -822,19 +1407,29 @@
         </button>
       </div>
 
+      <div class="pop-label" style="margin-top:4px">Mis Ideas Guardadas</div>
+      <div id="saved-projects-list" class="saved-list"></div>
+
       <div class="save-row">
-        <button id="btn-save-idea" class="mini-btn" style="flex:1;height:30px;background:rgba(16,185,129,0.16);border-color:rgba(16,185,129,0.35);color:#a7f3d0">Guardar</button>
-        <button id="btn-load-idea" class="mini-btn" style="flex:1;height:30px">Cargar</button>
-        <button id="btn-export-json" class="mini-btn" style="height:30px">JSON</button>
+        <input id="inp-project-name" type="text" placeholder="Nombre de mi idea..." style="flex:1;min-width:110px">
+        <button id="btn-save-idea" class="mini-btn btn-ok" style="height:30px">Guardar</button>
+        <button id="btn-import-json" class="mini-btn" style="height:30px" title="Importar archivo .json">Importar</button>
+        <button id="btn-export-json" class="mini-btn" style="height:30px" title="Exportar archivo .json">JSON</button>
       </div>
     </div>
 
-    <!-- Laser Tape Measure -->
+    <!-- Laser Tape Measure / Note Pinning Bar -->
     <div id="modal-laser" class="hidden hud-modal laser-pill">
       <span class="pulse-dot"></span>
       <span id="laser-txt">Toca el punto 1 en el 3D</span>
       <button id="btn-laser-reset" class="mini-btn">Limpiar</button>
       <button data-close-modal class="mini-btn" style="padding:0 7px">✕</button>
+    </div>
+
+    <div id="modal-pin-bar" class="hidden hud-modal laser-pill">
+      <span class="pulse-dot amber"></span>
+      <span id="pin-bar-txt">Toca cualquier punto del 3D para clavar tu Post-it</span>
+      <button id="btn-pin-cancel" class="mini-btn">Cancelar</button>
     </div>
   </div>
 
@@ -849,16 +1444,27 @@
         <svg fill="none" stroke="#fbbf24" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
         <span>Añadir</span>
       </button>
+      <button id="dock-paint" class="dock-btn">
+        <svg fill="none" stroke="#fb923c" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/></svg>
+        <span>Pintar</span>
+      </button>
       <button id="dock-laser" class="dock-btn">
         <svg fill="none" stroke="#34d399" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
-        <span>Medir</span>
+        <span class="hide-xs">Medir</span>
+      </button>
+      <button id="dock-obra" class="dock-btn">
+        <svg fill="none" stroke="#a7f3d0" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+        <span>Obra</span>
       </button>
       <button id="dock-layouts" class="dock-btn">
         <svg fill="none" stroke="#cbd5e1" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
         <span>Diseños</span>
       </button>
-      <button id="dock-undo" class="dock-btn" title="Deshacer">
+      <button id="dock-undo" class="dock-btn" title="Deshacer (Ctrl+Z)" style="padding:8px 8px">
         <svg fill="none" stroke="#94a3b8" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/></svg>
+      </button>
+      <button id="dock-redo" class="dock-btn" title="Rehacer (Ctrl+Shift+Z)" style="padding:8px 8px">
+        <svg fill="none" stroke="#94a3b8" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 15l6-6m0 0l-6-6m6 6H9a6 6 0 000 12h3"/></svg>
       </button>
     </div>
   </div>
