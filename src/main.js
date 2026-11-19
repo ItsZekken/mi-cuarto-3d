@@ -49,6 +49,7 @@ import {
 } from './room/planner.js';
 import { createCoreFurniture, makeRoundedRectShape } from './furniture/core.js';
 import { CATALOG, createCatalogSpawner, getItemTopSurfaceY } from './furniture/catalog.js';
+import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from './room/studioRenderer.js';
 
 (function () {
   'use strict';
@@ -258,6 +259,7 @@ import { CATALOG, createCatalogSpawner, getItemTopSurfaceY } from './furniture/c
   let n8aoPass = null;
   let bloomPass = null;
   let smaaPass = null;
+  let outputPass = null;
   let lastVpW = 0;
   let lastVpH = 0;
   let lastVpDpr = 0;
@@ -296,7 +298,8 @@ import { CATALOG, createCatalogSpawner, getItemTopSurfaceY } from './furniture/c
     smaaPass = new SMAAPass();
     composer.addPass(smaaPass);
 
-    composer.addPass(new OutputPass());
+    outputPass = new OutputPass();
+    composer.addPass(outputPass);
   } catch (err) {
     composer = null;
     renderQuality = 'lofi';
@@ -3206,57 +3209,24 @@ import { CATALOG, createCatalogSpawner, getItemTopSurfaceY } from './furniture/c
     showToast('Foto PNG guardada');
   });
 
-  // High-Quality Static "Modo Render HD" (2K Shadows + Full-Res N8AO 12 Accumulation Passes)
-  let hdRenderBusy = false;
-  let lastHdRenderDataUrl = null;
-  async function runHdRender() {
-    if (hdRenderBusy) return null;
-    hdRenderBusy = true;
-
-    const modal = document.getElementById('modal-render-hd');
-    const statusEl = document.getElementById('render-hd-status');
-    const imgEl = document.getElementById('render-hd-img');
-    const metaEl = document.getElementById('render-hd-meta');
-    const dlBtn = document.getElementById('btn-render-hd-dl');
-
-    document.getElementById('pop-light').classList.add('hidden');
-    document.getElementById('pop-xray').classList.add('hidden');
-    modal.classList.remove('hidden');
-    statusEl.textContent = 'Renderizando Ultra HD (sombras 2K + N8AO 12 pasadas)...';
-    metaEl.textContent = 'Procesando fotograma de alta resolución...';
-    imgEl.classList.add('hidden');
-    dlBtn.disabled = true;
-
-    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 40)));
-
-    const prevQuality = renderQuality;
-    const prevSel = selectedItem;
-    const prevXRay = spatialOverlays.isXRayEnabled();
-    const prevAc = spatialOverlays.isAcousticsEnabled();
-    const prevNotes = notesManager.isVisible();
-    const prevCotas = cotasOn;
-    const prevLaserVis = laserLine.visible;
-    const prevDotAVis = dotA.visible;
-    const prevDotBVis = dotB.visible;
-    const prevDpr = renderer.getPixelRatio();
-    const prevAoCfg = n8aoPass ? {
-      halfRes: n8aoPass.configuration.halfRes,
-      aoSamples: n8aoPass.configuration.aoSamples,
-      denoiseSamples: n8aoPass.configuration.denoiseSamples,
-      denoiseIterations: n8aoPass.configuration.denoiseIterations
-    } : null;
-    const prevShadowSizes = ceilingLightsRig.map((r) => ({
-      w: r.spot.shadow.mapSize.width,
-      h: r.spot.shadow.mapSize.height
-    }));
-    const savedAniso = new Map();
-
-    let dataUrl = '';
-    let bufW = 0;
-    let bufH = 0;
-
-    try {
-      // Hide interactive helpers and overlays
+  // ===========================================================================
+  // ESTUDIO DE RENDER ARCHVIZ (OFFLINE PROGRESSIVE GI + SSAA + DOF + GRADING)
+  // ===========================================================================
+  let savedStudioOverlays = null;
+  function setStudioOverlayVisibility(visible) {
+    if (!visible) {
+      if (!savedStudioOverlays) {
+        savedStudioOverlays = {
+          sel: selectedItem,
+          xray: spatialOverlays.isXRayEnabled(),
+          acoustics: spatialOverlays.isAcousticsEnabled(),
+          notes: notesManager.isVisible(),
+          cotas: cotasOn,
+          laserVis: laserLine.visible,
+          dotAVis: dotA.visible,
+          dotBVis: dotB.visible
+        };
+      }
       selBoxHelper.visible = false;
       clearLineX.visible = false;
       clearLineZ.visible = false;
@@ -3264,172 +3234,325 @@ import { CATALOG, createCatalogSpawner, getItemTopSurfaceY } from './furniture/c
       tagClearZ.classList.add('hidden');
       cotasGroup.visible = false;
       cotasTags.forEach((t) => t.el.classList.add('hidden'));
-      dotA.visible = dotB.visible = laserLine.visible = false;
+      dotA.visible = false;
+      dotB.visible = false;
+      laserLine.visible = false;
       tagLaser.classList.add('hidden');
-      if (prevXRay) spatialOverlays.setXRayEnabled(false);
-      if (prevAc) spatialOverlays.setAcousticsEnabled(false);
-      if (prevNotes) notesManager.setVisible(false);
-
-      if (prevQuality !== 'photo' && composer) {
-        applyRenderMode('photo');
-      }
-
-      const w = Math.max(1, container.clientWidth || window.innerWidth || 800);
-      const h = Math.max(1, container.clientHeight || window.innerHeight || 600);
-      const targetDpr = Math.min(2.4, Math.max(1.8, 2000 / Math.max(640, w)));
-
-      renderer.setPixelRatio(targetDpr);
-      renderer.setSize(w, h, false);
-      if (composer) {
-        composer.setPixelRatio(targetDpr);
-        composer.setSize(w, h);
-      }
-
-      // Boost ceiling spot shadows to 2048x2048
-      ceilingLightsRig.forEach((r) => {
-        if (r.spot.shadow.map) {
-          r.spot.shadow.map.dispose();
-          r.spot.shadow.map = null;
-        }
-        r.spot.shadow.mapSize.set(2048, 2048);
-      });
-
-      // Boost texture anisotropy across scene meshes
-      const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 4);
-      scene.traverse((obj) => {
-        if (!obj.isMesh || !obj.material) return;
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        mats.forEach((m) => {
-          ['map', 'normalMap', 'roughnessMap'].forEach((k) => {
-            const tex = m && m[k];
-            if (tex && tex.isTexture && !savedAniso.has(tex)) {
-              savedAniso.set(tex, tex.anisotropy);
-              tex.anisotropy = maxAniso;
-              tex.needsUpdate = true;
-            }
-          });
-        });
-      });
-
-      // Boost N8AO to full-resolution high-sample accumulation
-      if (n8aoPass) {
-        n8aoPass.configuration.halfRes = false;
-        n8aoPass.configuration.aoSamples = 20;
-        n8aoPass.configuration.denoiseSamples = 10;
-        n8aoPass.configuration.denoiseIterations = 3;
-        n8aoPass.firstFrame();
-      }
-
-      arch.updateSmartCutaway(true);
-      syncClosetDoorAutoHide();
-      refreshRoomIBL(null);
-      shadowDirty = true;
-
-      for (let pass = 0; pass < 12; pass++) {
-        renderFrameNow();
-        if (pass === 3 || pass === 7) {
-          await new Promise((r) => setTimeout(r, 0));
-        }
-      }
-
-      bufW = renderer.domElement.width;
-      bufH = renderer.domElement.height;
-      dataUrl = renderer.domElement.toDataURL('image/png');
-      lastHdRenderDataUrl = dataUrl;
-    } finally {
-      // Restore texture anisotropy
-      savedAniso.forEach((aniso, tex) => {
-        tex.anisotropy = aniso;
-        tex.needsUpdate = true;
-      });
-
-      // Restore ceiling spot shadow map sizes
-      ceilingLightsRig.forEach((r, idx) => {
-        const sz = prevShadowSizes[idx];
-        if (r.spot.shadow.map) {
-          r.spot.shadow.map.dispose();
-          r.spot.shadow.map = null;
-        }
-        r.spot.shadow.mapSize.set(sz.w, sz.h);
-      });
-
-      // Restore N8AO interactive config
-      if (n8aoPass && prevAoCfg) {
-        n8aoPass.configuration.halfRes = prevAoCfg.halfRes;
-        n8aoPass.configuration.aoSamples = prevAoCfg.aoSamples;
-        n8aoPass.configuration.denoiseSamples = prevAoCfg.denoiseSamples;
-        n8aoPass.configuration.denoiseIterations = prevAoCfg.denoiseIterations;
-        n8aoPass.firstFrame();
-      }
-
-      // Restore renderer & composer resolution
-      const rw = Math.max(1, container.clientWidth || window.innerWidth || 800);
-      const rh = Math.max(1, container.clientHeight || window.innerHeight || 600);
-      lastVpW = 0;
-      lastCompW = 0;
-      renderer.setPixelRatio(prevDpr);
-      renderer.setSize(rw, rh, false);
-      if (composer) {
-        composer.setPixelRatio(prevDpr);
-        composer.setSize(rw, rh);
-      }
-
-      if (prevQuality !== renderQuality) {
-        applyRenderMode(prevQuality);
-      } else {
-        syncViewport();
-      }
-
-      // Restore overlays & selection
-      if (prevCotas) {
+      if (spatialOverlays.isXRayEnabled()) spatialOverlays.setXRayEnabled(false);
+      if (spatialOverlays.isAcousticsEnabled()) spatialOverlays.setAcousticsEnabled(false);
+      if (notesManager.isVisible()) notesManager.setVisible(false);
+    } else if (savedStudioOverlays) {
+      const sv = savedStudioOverlays;
+      savedStudioOverlays = null;
+      if (sv.cotas) {
         cotasGroup.visible = true;
         cotasTags.forEach((t) => t.el.classList.remove('hidden'));
       }
-      dotA.visible = prevDotAVis;
-      dotB.visible = prevDotBVis;
-      laserLine.visible = prevLaserVis;
+      dotA.visible = sv.dotAVis;
+      dotB.visible = sv.dotBVis;
+      laserLine.visible = sv.laserVis;
       if (laserPts.length === 2) tagLaser.classList.remove('hidden');
-      if (prevXRay) spatialOverlays.setXRayEnabled(true);
-      if (prevAc) spatialOverlays.setAcousticsEnabled(true);
-      if (prevNotes) notesManager.setVisible(true);
-      if (prevSel) {
-        selBoxHelper.setFromObject(prevSel.group);
+      if (sv.xray) spatialOverlays.setXRayEnabled(true);
+      if (sv.acoustics) spatialOverlays.setAcousticsEnabled(true);
+      if (sv.notes) notesManager.setVisible(true);
+      if (sv.sel && selectedItem === sv.sel) {
+        selBoxHelper.setFromObject(sv.sel.group);
         selBoxHelper.visible = true;
       }
+    }
+  }
 
+  const studioRenderer = createStudioRenderer({
+    renderer,
+    scene,
+    camera,
+    composer,
+    n8aoPass,
+    bloomPass,
+    outputPass,
+    arch,
+    mirrorPortal,
+    ceilingLightsRig,
+    movableItems,
+    pmremGen,
+    getRenderQuality: () => renderQuality,
+    getCurrentMood: () => currentMood,
+    applyRenderMode,
+    syncViewport: () => {
+      lastVpW = 0;
+      lastCompW = 0;
+      syncViewport();
+    },
+    getCameraTarget: () => camCtrl.target,
+    setOverlayVisibility: setStudioOverlayVisibility
+  });
+
+  let selectedStudioQuality = 'studio';
+  let selectedStudioDof = 'sharp';
+  let currentStudioGrade = { ...STUDIO_GRADE_DEFAULTS };
+  let lastRawRenderCanvas = null;
+  let baselinePreviewDataUrl = null;
+  let comparePreviewMode = false;
+
+  const rhdModal = document.getElementById('modal-render-hd');
+  const rhdMetaEl = document.getElementById('render-hd-meta');
+  const rhdRunBtn = document.getElementById('btn-render-hd-run');
+  const rhdProgFill = document.getElementById('render-hd-prog-fill');
+  const rhdStatusEl = document.getElementById('render-hd-status');
+  const rhdCanvas = document.getElementById('render-hd-canvas');
+  const rhdPreviewImg = document.getElementById('render-hd-preview-img');
+  const rhdStageBadge = document.getElementById('render-hd-stage-badge');
+  const rhdGradePanel = document.getElementById('render-hd-grade-panel');
+  const rhdCompareBtn = document.getElementById('btn-render-hd-compare');
+  const rhdDlBtn = document.getElementById('btn-render-hd-dl');
+
+  function syncStudioChoicePills() {
+    document.querySelectorAll('.rhd-qual-btn').forEach((b) => {
+      b.classList.toggle('btn-on', b.dataset.rhdQual === selectedStudioQuality);
+    });
+    document.querySelectorAll('.rhd-dof-btn').forEach((b) => {
+      b.classList.toggle('btn-on', b.dataset.rhdDof === selectedStudioDof);
+    });
+  }
+
+  function syncStudioGradeUI() {
+    document.querySelectorAll('.rhd-look-btn').forEach((b) => {
+      b.classList.toggle('btn-on', b.dataset.look === currentStudioGrade.look);
+    });
+    document.getElementById('rng-rhd-exp').value = String(currentStudioGrade.exposure);
+    document.getElementById('rng-rhd-warm').value = String(currentStudioGrade.warmth);
+    document.getElementById('rng-rhd-con').value = String(currentStudioGrade.contrast);
+    document.getElementById('rng-rhd-vig').value = String(currentStudioGrade.vignette);
+    document.getElementById('rng-rhd-sharp').value = String(currentStudioGrade.sharpness);
+
+    const expSign = currentStudioGrade.exposure >= 0 ? '+' : '';
+    document.getElementById('val-rhd-exp').textContent = `${expSign}${currentStudioGrade.exposure.toFixed(2)}`;
+    const warmPct = Math.round(currentStudioGrade.warmth * 100);
+    document.getElementById('val-rhd-warm').textContent = `${warmPct >= 0 ? '+' : ''}${warmPct}%`;
+    document.getElementById('val-rhd-con').textContent = `${Math.round(currentStudioGrade.contrast * 100)}%`;
+    document.getElementById('val-rhd-vig').textContent = `${Math.round(currentStudioGrade.vignette * 100)}%`;
+    document.getElementById('val-rhd-sharp').textContent = `${Math.round(currentStudioGrade.sharpness * 100)}%`;
+  }
+
+  function setComparePreviewMode(on) {
+    comparePreviewMode = !!(on && baselinePreviewDataUrl && lastRawRenderCanvas);
+    rhdCompareBtn.classList.toggle('btn-on', comparePreviewMode);
+    if (comparePreviewMode) {
+      rhdCanvas.classList.add('hidden');
+      rhdPreviewImg.src = baselinePreviewDataUrl;
+      rhdPreviewImg.classList.remove('hidden');
+      rhdStageBadge.textContent = 'VISTA PREVIA 3D';
+      rhdStageBadge.classList.add('is-preview');
+      rhdCompareBtn.textContent = 'Ver Render ArchViz';
+    } else {
+      rhdPreviewImg.classList.add('hidden');
+      if (lastRawRenderCanvas) {
+        rhdCanvas.classList.remove('hidden');
+      }
+      rhdStageBadge.textContent = 'RENDER ARCHVIZ';
+      rhdStageBadge.classList.remove('is-preview');
+      rhdCompareBtn.textContent = 'Comparar con Vista Previa';
+    }
+  }
+
+  function regradeStudioOutput() {
+    if (!lastRawRenderCanvas) return;
+    applyStudioGrade(lastRawRenderCanvas, rhdCanvas, currentStudioGrade);
+    if (comparePreviewMode) {
+      setComparePreviewMode(false);
+    }
+  }
+
+  async function runHdRender(opts = {}) {
+    if (studioRenderer.isRendering()) return null;
+
+    if (opts.quality) selectedStudioQuality = opts.quality;
+    if (opts.dof) selectedStudioDof = opts.dof;
+    syncStudioChoicePills();
+
+    document.getElementById('pop-light').classList.add('hidden');
+    document.getElementById('pop-xray').classList.add('hidden');
+    rhdModal.classList.remove('hidden');
+
+    comparePreviewMode = false;
+    rhdCompareBtn.classList.remove('btn-on');
+    rhdCompareBtn.textContent = 'Comparar con Vista Previa';
+    rhdCompareBtn.disabled = true;
+    rhdDlBtn.disabled = true;
+    rhdGradePanel.classList.add('hidden');
+
+    rhdRunBtn.textContent = 'Cancelar';
+    rhdRunBtn.classList.add('danger');
+    rhdProgFill.style.width = '3%';
+    rhdStatusEl.textContent = 'Capturando vista previa base y preparando estudio ArchViz...';
+    rhdMetaEl.textContent = 'Renderizando...';
+    rhdCanvas.classList.add('hidden');
+    rhdStageBadge.textContent = 'RENDERIZANDO...';
+    rhdStageBadge.classList.remove('is-preview');
+
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 24)));
+
+    let result = null;
+    try {
+      // Capture clean interactive baseline frame with overlays hidden for instant A/B compare
+      setStudioOverlayVisibility(false);
+      arch.updateSmartCutaway(true);
+      syncClosetDoorAutoHide();
+      shadowDirty = true;
+      renderFrameNow();
+      baselinePreviewDataUrl = renderer.domElement.toDataURL('image/png');
+      rhdPreviewImg.src = baselinePreviewDataUrl;
+      rhdPreviewImg.classList.remove('hidden');
+
+      result = await studioRenderer.renderStill({
+        quality: selectedStudioQuality,
+        dof: selectedStudioDof,
+        onProgress: ({ progress, message }) => {
+          const pct = Math.max(3, Math.min(100, Math.round((progress || 0) * 100)));
+          rhdProgFill.style.width = `${pct}%`;
+          if (message) rhdStatusEl.textContent = message;
+        },
+        onPreviewFrame: ({ previewDataUrl, sample, totalSamples }) => {
+          if (previewDataUrl) {
+            rhdPreviewImg.src = previewDataUrl;
+            rhdPreviewImg.classList.remove('hidden');
+          }
+          rhdStageBadge.textContent = `CONVERGIENDO ${sample}/${totalSamples}`;
+        }
+      });
+    } finally {
+      setStudioOverlayVisibility(true);
+      rhdRunBtn.textContent = 'Renderizar';
+      rhdRunBtn.classList.remove('danger');
+      lastVpW = 0;
+      lastCompW = 0;
+      syncViewport();
       shadowDirty = true;
       requestRender(4, true, false);
-      hdRenderBusy = false;
     }
 
-    imgEl.src = dataUrl;
-    imgEl.classList.remove('hidden');
-    statusEl.textContent = 'Render Ultra HD listo ✓';
-    metaEl.textContent = `${bufW}×${bufH} px · Lente ${Math.round(camera.fov)}° · Sombras 2K · N8AO 12 pasadas`;
-    dlBtn.disabled = false;
+    if (result && !result.cancelled && result.rawCanvas) {
+      lastRawRenderCanvas = result.rawCanvas;
+      applyStudioGrade(lastRawRenderCanvas, rhdCanvas, currentStudioGrade);
+      syncStudioGradeUI();
 
-    return { width: bufW, height: bufH, dataUrlLength: dataUrl.length };
+      rhdPreviewImg.classList.add('hidden');
+      rhdCanvas.classList.remove('hidden');
+      rhdStageBadge.textContent = 'RENDER ARCHVIZ';
+      rhdStageBadge.classList.remove('is-preview');
+      rhdGradePanel.classList.remove('hidden');
+      rhdCompareBtn.disabled = !baselinePreviewDataUrl;
+      rhdDlBtn.disabled = false;
+      rhdProgFill.style.width = '100%';
+      rhdMetaEl.textContent = `${result.width}×${result.height} px · ${result.samples}x · ${(result.elapsedMs / 1000).toFixed(1)}s · ${Math.round(camera.fov)}°`;
+      rhdStatusEl.textContent = `Render ArchViz listo (${result.width}×${result.height} px · ${result.samples} muestras · ${(result.elapsedMs / 1000).toFixed(1)}s)`;
+
+      const dataUrl = rhdCanvas.toDataURL('image/png');
+      return {
+        width: result.width,
+        height: result.height,
+        samples: result.samples,
+        elapsedMs: result.elapsedMs,
+        dataUrlLength: dataUrl.length
+      };
+    }
+
+    rhdStatusEl.textContent = 'Render cancelado';
+    rhdMetaEl.textContent = lastRawRenderCanvas ? rhdMetaEl.textContent : 'Cancelado';
+    if (lastRawRenderCanvas) {
+      rhdPreviewImg.classList.add('hidden');
+      rhdCanvas.classList.remove('hidden');
+      rhdStageBadge.textContent = 'RENDER ARCHVIZ';
+      rhdGradePanel.classList.remove('hidden');
+      rhdCompareBtn.disabled = !baselinePreviewDataUrl;
+      rhdDlBtn.disabled = false;
+    } else {
+      rhdStageBadge.textContent = 'VISTA PREVIA 3D';
+      rhdStageBadge.classList.add('is-preview');
+    }
+
+    return {
+      cancelled: true,
+      width: 0,
+      height: 0,
+      samples: result?.samples || 0,
+      elapsedMs: result?.elapsedMs || 0,
+      dataUrlLength: 0
+    };
   }
 
   document.getElementById('btn-render-hd').addEventListener('click', () => {
-    runHdRender();
+    runHdRender({ quality: selectedStudioQuality, dof: selectedStudioDof });
   });
-  document.getElementById('btn-render-hd-close').addEventListener('click', () => {
-    document.getElementById('modal-render-hd').classList.add('hidden');
+  document.querySelectorAll('.rhd-qual-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (studioRenderer.isRendering()) return;
+      selectedStudioQuality = btn.dataset.rhdQual || 'studio';
+      syncStudioChoicePills();
+    });
   });
-  document.getElementById('modal-render-hd').addEventListener('click', (e) => {
-    if (e.target === e.currentTarget && !hdRenderBusy) {
-      e.currentTarget.classList.add('hidden');
+  document.querySelectorAll('.rhd-dof-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (studioRenderer.isRendering()) return;
+      selectedStudioDof = btn.dataset.rhdDof || 'sharp';
+      syncStudioChoicePills();
+    });
+  });
+  rhdRunBtn.addEventListener('click', () => {
+    if (studioRenderer.isRendering()) {
+      studioRenderer.cancel();
+      rhdStatusEl.textContent = 'Cancelando render...';
+    } else {
+      runHdRender({ quality: selectedStudioQuality, dof: selectedStudioDof });
     }
   });
-  document.getElementById('btn-render-hd-dl').addEventListener('click', () => {
-    if (!lastHdRenderDataUrl) return;
-    const a = document.createElement('a');
-    a.download = `mi_cuarto_render_hd_${Date.now()}.png`;
-    a.href = lastHdRenderDataUrl;
-    a.click();
-    showToast('Render Ultra HD descargado');
+  document.querySelectorAll('.rhd-look-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      currentStudioGrade.look = btn.dataset.look || 'natural';
+      syncStudioGradeUI();
+      regradeStudioOutput();
+    });
   });
+  document.getElementById('btn-render-hd-grade-reset').addEventListener('click', () => {
+    currentStudioGrade = { ...STUDIO_GRADE_DEFAULTS };
+    syncStudioGradeUI();
+    regradeStudioOutput();
+  });
+  const bindGradeSlider = (id, key) => {
+    document.getElementById(id).addEventListener('input', (e) => {
+      currentStudioGrade[key] = parseFloat(e.target.value);
+      syncStudioGradeUI();
+      regradeStudioOutput();
+    });
+  };
+  bindGradeSlider('rng-rhd-exp', 'exposure');
+  bindGradeSlider('rng-rhd-warm', 'warmth');
+  bindGradeSlider('rng-rhd-con', 'contrast');
+  bindGradeSlider('rng-rhd-vig', 'vignette');
+  bindGradeSlider('rng-rhd-sharp', 'sharpness');
+
+  rhdCompareBtn.addEventListener('click', () => {
+    setComparePreviewMode(!comparePreviewMode);
+  });
+  document.getElementById('btn-render-hd-close').addEventListener('click', () => {
+    studioRenderer.cancel();
+    rhdModal.classList.add('hidden');
+  });
+  rhdModal.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) {
+      studioRenderer.cancel();
+      rhdModal.classList.add('hidden');
+    }
+  });
+  rhdDlBtn.addEventListener('click', () => {
+    if (!lastRawRenderCanvas || rhdCanvas.width <= 0) return;
+    const a = document.createElement('a');
+    a.download = `mi_cuarto_archviz_${currentStudioGrade.look}_${Date.now()}.png`;
+    a.href = rhdCanvas.toDataURL('image/png');
+    a.click();
+    showToast('Render ArchViz Ultra HD descargado');
+  });
+  syncStudioGradeUI();
 
   // Selection Inspector Controls (Fase 5: Lock, Auto-Center, Auto-Stack, Fixed Custom Duplicate)
   function toggleLockSelected() {
@@ -3863,7 +3986,7 @@ import { CATALOG, createCatalogSpawner, getItemTopSurfaceY } from './furniture/c
     applyMood: (m) => applyMood(m),
     setCutawayMode: (m) => setCutawayMode(m),
     setFov: (deg) => setFov(deg),
-    runHdRender: () => runHdRender(),
+    runHdRender: (opts = {}) => runHdRender(opts),
     getDeskSetup: () => ({ ...deskItem.deskSetup }),
     setDeskSetup: (patch) => {
       if (deskItem.setDeskSetup) deskItem.setDeskSetup(patch);
@@ -3962,6 +4085,7 @@ import { CATALOG, createCatalogSpawner, getItemTopSurfaceY } from './furniture/c
 
   function animate() {
     requestAnimationFrame(animate);
+    if (studioRenderer.isRendering()) return;
 
     const now = performance.now();
     const dt = Math.min(0.35, Math.max(0.008, (now - lastMs) / 1000));

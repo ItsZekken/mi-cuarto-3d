@@ -911,7 +911,7 @@
       .dock-btn .hide-xs { display: none; }
     }
 
-    /* Render HD Full-Preview Modal */
+    /* Render HD — Estudio de Render ArchViz Modal */
     .render-hd-backdrop {
       position: fixed;
       inset: 0;
@@ -919,29 +919,183 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 16px;
-      background: rgba(8, 10, 16, 0.78);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      padding: 12px;
+      background: rgba(8, 10, 16, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
     }
     .render-hd-card {
       width: 100%;
-      max-width: 820px;
+      max-width: 920px;
+      max-height: calc(100dvh - 24px);
+      overflow-y: auto;
       padding: 14px 16px;
       display: flex;
       flex-direction: column;
       gap: 10px;
     }
+    .render-hd-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .render-hd-meta-badge {
+      font-size: 10.5px;
+      color: #7dd3fc;
+      background: rgba(56, 189, 248, 0.10);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .render-hd-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-soft);
+    }
+    .render-hd-ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .render-hd-ctrl-label {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-right: 2px;
+    }
+    .rhd-pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+      white-space: nowrap;
+    }
+    .rhd-pill:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: #f8fafc;
+    }
+    .rhd-pill.btn-on {
+      background: rgba(56, 189, 248, 0.20);
+      border-color: rgba(56, 189, 248, 0.58);
+      color: #e0f2fe;
+    }
+    .render-hd-prog-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .render-hd-prog-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .render-hd-prog-fill {
+      width: 0%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38bdf8, #818cf8, #fbbf24);
+      transition: width 0.18s ease;
+    }
+    .render-hd-status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: #94a3b8;
+    }
     .render-hd-stage {
-      min-height: 200px;
+      position: relative;
+      min-height: 210px;
       display: flex;
       align-items: center;
       justify-content: center;
       border-radius: 12px;
-      background: rgba(0, 0, 0, 0.36);
+      background: rgba(0, 0, 0, 0.45);
       border: 1px solid var(--border-soft);
       padding: 8px;
       overflow: hidden;
+    }
+    #render-hd-canvas,
+    #render-hd-preview-img {
+      max-width: 100%;
+      max-height: 54dvh;
+      border-radius: 10px;
+      display: block;
+      margin: 0 auto;
+      object-fit: contain;
+    }
+    .render-hd-stage-badge {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: #e0f2fe;
+      background: rgba(10, 14, 22, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+    }
+    .render-hd-stage-badge.is-preview {
+      color: #fde68a;
+      border-color: rgba(251, 191, 36, 0.48);
+    }
+    .render-hd-grade-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 9px 11px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-soft);
+    }
+    .render-hd-grade-sliders {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .rhd-slider-item {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .rhd-slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      color: #cbd5e1;
+    }
+    .rhd-slider-head span:last-child {
+      color: #7dd3fc;
+      font-variant-numeric: tabular-nums;
+    }
+    .rhd-slider-item input[type="range"] {
+      width: 100%;
+      margin: 0;
     }
     .render-hd-foot {
       display: flex;
@@ -949,6 +1103,15 @@
       justify-content: space-between;
       gap: 8px;
       flex-wrap: wrap;
+    }
+    @media (max-width: 720px) {
+      .render-hd-grade-sliders {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      #render-hd-canvas,
+      #render-hd-preview-img {
+        max-height: 44dvh;
+      }
     }
   </style>
 </head>
@@ -1511,25 +1674,93 @@
     </div>
   </div>
 
-  <!-- Render HD Full-Preview Modal -->
+  <!-- Estudio de Render ArchViz Modal -->
   <div id="modal-render-hd" class="hidden render-hd-backdrop">
     <div class="hud-modal render-hd-card">
-      <div class="modal-head">
+      <div class="render-hd-head">
         <div class="modal-title">
           <span class="pulse-dot"></span>
-          <span>Modo Render Ultra HD</span>
+          <span>Estudio de Render ArchViz</span>
         </div>
-        <span id="render-hd-status" style="font-size:10.5px;color:#7dd3fc">Preparando...</span>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span id="render-hd-meta" class="render-hd-meta-badge">Listo</span>
+          <button id="btn-render-hd-close" class="mini-btn" style="height:28px;padding:0 10px" title="Cerrar estudio">✕</button>
+        </div>
       </div>
-      <div class="render-hd-stage">
-        <img id="render-hd-img" class="hidden" style="max-width:100%;max-height:68dvh;border-radius:12px;display:block;margin:0 auto" alt="Render Ultra HD" />
+
+      <!-- Quality, DoF & Run Control Strip -->
+      <div class="render-hd-controls">
+        <div class="render-hd-ctrl-group">
+          <span class="render-hd-ctrl-label">Calidad</span>
+          <button data-rhd-qual="fast" class="rhd-qual-btn rhd-pill">Rápido 16x</button>
+          <button data-rhd-qual="studio" class="rhd-qual-btn rhd-pill btn-on">Estudio 32x</button>
+          <button data-rhd-qual="ultra" class="rhd-qual-btn rhd-pill">Ultra 4K 48x</button>
+        </div>
+        <div class="render-hd-ctrl-group">
+          <span class="render-hd-ctrl-label">Enfoque</span>
+          <button data-rhd-dof="sharp" class="rhd-dof-btn rhd-pill btn-on">Nítido f/8</button>
+          <button data-rhd-dof="bokeh" class="rhd-dof-btn rhd-pill">Bokeh f/2.2</button>
+        </div>
+        <button id="btn-render-hd-run" class="primary-btn" style="height:30px;padding:0 14px">Renderizar</button>
       </div>
+
+      <!-- Progress Bar -->
+      <div id="render-hd-prog-wrap" class="render-hd-prog-wrap">
+        <div class="render-hd-prog-track">
+          <div id="render-hd-prog-fill" class="render-hd-prog-fill"></div>
+        </div>
+        <div class="render-hd-status-row">
+          <span id="render-hd-status">Preparando estudio ArchViz...</span>
+        </div>
+      </div>
+
+      <!-- Preview Stage -->
+      <div id="render-hd-stage" class="render-hd-stage">
+        <canvas id="render-hd-canvas" class="hidden"></canvas>
+        <img id="render-hd-preview-img" class="hidden" alt="Vista previa de render ArchViz" />
+        <span id="render-hd-stage-badge" class="render-hd-stage-badge">RENDER ARCHVIZ</span>
+      </div>
+
+      <!-- Instant Photographic Grading Bar (0 ms re-grade) -->
+      <div id="render-hd-grade-panel" class="hidden render-hd-grade-panel">
+        <div class="render-hd-ctrl-group" style="justify-content:space-between">
+          <div class="render-hd-ctrl-group">
+            <span class="render-hd-ctrl-label">Revelado</span>
+            <button data-look="natural" class="rhd-look-btn rhd-pill btn-on">Natural</button>
+            <button data-look="editorial" class="rhd-look-btn rhd-pill">Revista AD</button>
+            <button data-look="cinema" class="rhd-look-btn rhd-pill">Cine</button>
+            <button data-look="bw" class="rhd-look-btn rhd-pill">B&amp;N</button>
+          </div>
+          <button id="btn-render-hd-grade-reset" class="mini-btn" style="height:24px;padding:0 8px;font-size:10px" title="Restaurar revelado por defecto">Reset</button>
+        </div>
+        <div class="render-hd-grade-sliders">
+          <div class="rhd-slider-item">
+            <div class="rhd-slider-head"><span>Exposición</span><span id="val-rhd-exp">+0.04</span></div>
+            <input id="rng-rhd-exp" type="range" min="-0.50" max="0.50" step="0.02" value="0.04">
+          </div>
+          <div class="rhd-slider-item">
+            <div class="rhd-slider-head"><span>Calidez</span><span id="val-rhd-warm">+4%</span></div>
+            <input id="rng-rhd-warm" type="range" min="-0.50" max="0.50" step="0.02" value="0.04">
+          </div>
+          <div class="rhd-slider-item">
+            <div class="rhd-slider-head"><span>Contraste</span><span id="val-rhd-con">106%</span></div>
+            <input id="rng-rhd-con" type="range" min="0.80" max="1.35" step="0.02" value="1.06">
+          </div>
+          <div class="rhd-slider-item">
+            <div class="rhd-slider-head"><span>Viñeta</span><span id="val-rhd-vig">16%</span></div>
+            <input id="rng-rhd-vig" type="range" min="0" max="0.60" step="0.02" value="0.16">
+          </div>
+          <div class="rhd-slider-item">
+            <div class="rhd-slider-head"><span>Nitidez</span><span id="val-rhd-sharp">35%</span></div>
+            <input id="rng-rhd-sharp" type="range" min="0" max="1.00" step="0.05" value="0.35">
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer Actions -->
       <div class="render-hd-foot">
-        <span id="render-hd-meta" style="font-size:10.5px;color:var(--muted)">--</span>
-        <div style="display:flex;gap:6px">
-          <button id="btn-render-hd-dl" class="primary-btn" disabled>Descargar PNG (Ultra HD)</button>
-          <button id="btn-render-hd-close" class="mini-btn" style="height:30px;padding:0 12px">Cerrar</button>
-        </div>
+        <button id="btn-render-hd-compare" class="mini-btn" style="height:30px;padding:0 12px" disabled>Comparar con Vista Previa</button>
+        <button id="btn-render-hd-dl" class="primary-btn" style="height:30px;padding:0 14px" disabled>Descargar PNG Ultra HD</button>
       </div>
     </div>
   </div>
