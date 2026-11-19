@@ -84,19 +84,19 @@ export const DOOR_GEOM = {
 export const AC_FORBIDDEN_BOX = {
   minX: 205.0,
   maxX: 230.0,
-  minY: 184.0,
-  maxY: 220.0,
-  minZ: 204.0,
-  maxZ: 292.0
+  minY: 192.0,
+  maxY: 228.0,
+  minZ: 179.0,
+  maxZ: 267.0
 };
 
 export const AC_AIRFLOW_BOX = {
   minX: 148.0,
   maxX: 230.0,
-  minY: 168.0,
-  maxY: 218.0,
-  minZ: 206.0,
-  maxZ: 290.0
+  minY: 176.0,
+  maxY: 226.0,
+  minZ: 181.0,
+  maxZ: 265.0
 };
 
 export function computePolygonAreaM2(poly) {

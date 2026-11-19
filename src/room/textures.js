@@ -431,6 +431,43 @@ export function getFabricWeaveNormalMap() {
   });
 }
 
+export function makeQuiltedDuvetNormalMap() {
+  return getCached('quilted_duvet_normal', () => {
+    const size = 256;
+    const rng = createRng(6421);
+    const gray = new Float32Array(size * size);
+    const cells = 4; // 4x4 diamond-quilted puffs per tile
+    const invSize = 1 / size;
+
+    for (let y = 0; y < size; y++) {
+      const row = y * size;
+      const v = y * invSize * cells;
+      for (let x = 0; x < size; x++) {
+        const u = x * invSize * cells;
+        // Rotated diamond grid coordinates
+        const du = (u + v) * 0.5;
+        const dv = (u - v) * 0.5;
+        const fu = du - Math.floor(du);
+        const fv = dv - Math.floor(dv);
+
+        // Soft pillowed dome inside each diamond cell
+        const puff = Math.sin(fu * Math.PI) * Math.sin(fv * Math.PI);
+        const dome = Math.pow(Math.max(0, puff), 0.52) * 0.52;
+
+        // Delicate recessed stitch seam along cell borders
+        const edgeDist = Math.min(fu, 1 - fu, fv, 1 - fv);
+        const stitchGroove = edgeDist < 0.045 ? -0.14 * (1 - edgeDist / 0.045) : 0;
+
+        // Subtle fine linen weave micro-grain
+        const weave = (((x ^ y) & 1) === 0 ? 0.018 : -0.018) + (rng() - 0.5) * 0.02;
+
+        gray[row + x] = Math.max(0, Math.min(1, 0.36 + dome + stitchGroove + weave));
+      }
+    }
+    return grayBufferToNormalTexture(gray, size, size, 1.35, 2.4, 3.2);
+  });
+}
+
 export function makeBedsheetMap(styleKey = 'floral', customHex = '#e8e4dc') {
   const key = styleKey === 'solid' ? `sheet_solid_${customHex}` : `sheet_${styleKey}`;
   return getCached(key, () => {
@@ -440,126 +477,235 @@ export function makeBedsheetMap(styleKey = 'floral', customHex = '#e8e4dc') {
     const ctx = canvas.getContext('2d');
     const rng = createRng(621);
 
+    const drawLinenWeaveOverlay = (strength = 1.0) => {
+      // Soft organic cotton clouding so fabric never looks flat
+      for (let i = 0; i < 24; i++) {
+        const x = rng() * size;
+        const y = rng() * size;
+        const rad = 36 + rng() * 88;
+        const g = ctx.createRadialGradient(x, y, 2, x, y, rad);
+        g.addColorStop(0, i % 2 === 0
+          ? `rgba(255,252,245,${0.045 * strength})`
+          : `rgba(45,40,34,${0.032 * strength})`);
+        g.addColorStop(1, 'rgba(128,128,128,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      }
+
+      // Fine horizontal & vertical woven cotton/linen slub threads
+      for (let i = 0; i < 320; i++) {
+        const x = rng() * size;
+        const y = rng() * size;
+        const len = 8 + rng() * 24;
+        ctx.fillStyle = i % 2 === 0
+          ? `rgba(255,255,255,${0.055 * strength})`
+          : `rgba(28,24,20,${0.038 * strength})`;
+        if (i % 3 === 0) {
+          ctx.fillRect(x, y, 1, len);
+        } else {
+          ctx.fillRect(x, y, len, 1);
+        }
+      }
+    };
+
     if (styleKey === 'floral') {
-      ctx.fillStyle = '#f5f8ee';
+      // Tasteful vintage botanical cotton print on warm ivory ground
+      ctx.fillStyle = '#f6f2ea';
       ctx.fillRect(0, 0, size, size);
 
-      const palette = [
-        { fill: '#b8dc24', accent: '#cbe64b', stroke: '#f7fae8' },
-        { fill: '#b248a8', accent: '#c968bf', stroke: '#fdf2fc' },
-        { fill: '#2259c4', accent: '#487ce0', stroke: '#edf4ff' },
-        { fill: '#c2e135', accent: '#d8ef66', stroke: '#ffffff' }
+      const blossoms = [
+        { petal: '#cca19a', inner: '#b8837b', center: '#e6d3a7' }, // Dusty rose
+        { petal: '#93a4b5', inner: '#76899e', center: '#e9dfc5' }, // Muted slate blue
+        { petal: '#dfc9a3', inner: '#c7aa78', center: '#a88454' }, // Warm chamomile
+        { petal: '#b99da8', inner: '#9b7b88', center: '#e5d6b5' }  // Soft mauve
       ];
-      const grid = 5;
+
+      const grid = 4;
       const step = size / grid;
       for (let r = -1; r <= grid + 1; r++) {
         for (let c = -1; c <= grid + 1; c++) {
-          const cx = c * step + ((r % 2) * step * 0.45);
-          const cy = r * step + ((c % 2) * 12);
-          const item = palette[Math.abs(r * 3 + c * 5) % palette.length];
-          const radius = 42 + (Math.abs(r + c) % 3) * 7;
+          const cx = c * step + ((r % 2) * step * 0.5) + (rng() - 0.5) * 18;
+          const cy = r * step + (rng() - 0.5) * 18;
+          const b = blossoms[Math.abs(r * 3 + c * 5) % blossoms.length];
+          const sc = 0.85 + (Math.abs(r + c) % 3) * 0.14;
 
           ctx.save();
           ctx.translate(cx, cy);
-          ctx.rotate(r * 0.7 + c * 0.9);
+          ctx.rotate((r * 1.1 + c * 0.85) % (Math.PI * 2));
+          ctx.scale(sc, sc);
 
-          ctx.fillStyle = '#c5e23f';
-          for (let l = 0; l < 5; l++) {
+          // Delicate sage stem & botanical leaves
+          ctx.strokeStyle = 'rgba(114, 134, 108, 0.72)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(-22, 16);
+          ctx.quadraticCurveTo(-4, 4, 18, -14);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(136, 156, 128, 0.76)';
+          const leafCoords = [
+            { x: -12, y: 11, a: -0.65, rx: 11, ry: 4.2 },
+            { x: -3, y: 14, a: 0.45, rx: 10, ry: 3.8 },
+            { x: 10, y: -4, a: -0.9, rx: 9.5, ry: 3.6 },
+            { x: 13, y: 4, a: 0.3, rx: 8.5, ry: 3.4 }
+          ];
+          for (const lf of leafCoords) {
             ctx.save();
-            ctx.rotate((l / 5) * Math.PI * 2 + 0.35);
+            ctx.translate(lf.x, lf.y);
+            ctx.rotate(lf.a);
             ctx.beginPath();
-            ctx.ellipse(radius * 0.96, 0, radius * 0.42, radius * 0.22, 0.25, 0, Math.PI * 2);
+            ctx.ellipse(0, 0, lf.rx, lf.ry, 0, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
           }
 
-          ctx.fillStyle = item.fill;
-          for (let p = 0; p < 7; p++) {
-            const ang = (p / 7) * Math.PI * 2;
+          // Soft 5-petal vintage watercolor flower
+          ctx.fillStyle = b.petal;
+          for (let p = 0; p < 5; p++) {
+            const ang = (p / 5) * Math.PI * 2;
+            ctx.save();
+            ctx.rotate(ang);
             ctx.beginPath();
-            ctx.arc(Math.cos(ang) * radius * 0.36, Math.sin(ang) * radius * 0.36, radius * 0.46, 0, Math.PI * 2);
+            ctx.ellipse(10.5, 0, 9.2, 6.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+          // Subtle inner petal shading
+          ctx.fillStyle = b.inner;
+          for (let p = 0; p < 5; p++) {
+            const ang = (p / 5) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.arc(Math.cos(ang) * 5.2, Math.sin(ang) * 5.2, 3.6, 0, Math.PI * 2);
             ctx.fill();
           }
-          ctx.fillStyle = item.accent;
+          // Warm stamen center
+          ctx.fillStyle = b.center;
           ctx.beginPath();
-          ctx.arc(0, 0, radius * 0.40, 0, Math.PI * 2);
+          ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.strokeStyle = item.stroke;
-          ctx.lineWidth = 1.4;
+          // Tiny companion bud
+          ctx.fillStyle = b.petal;
           ctx.beginPath();
-          ctx.arc(0, 0, radius * 0.30, 0, Math.PI * 2);
-          ctx.stroke();
-          for (let p = 0; p < 7; p++) {
-            const ang = (p / 7) * Math.PI * 2;
-            ctx.beginPath();
-            ctx.moveTo(Math.cos(ang) * radius * 0.14, Math.sin(ang) * radius * 0.14);
-            ctx.lineTo(Math.cos(ang) * radius * 0.62, Math.sin(ang) * radius * 0.62);
-            ctx.stroke();
-          }
-          ctx.fillStyle = item.stroke;
-          ctx.beginPath();
-          ctx.arc(0, 0, radius * 0.10, 0, Math.PI * 2);
+          ctx.arc(19, -15, 4.2, 0, Math.PI * 2);
           ctx.fill();
+
           ctx.restore();
         }
       }
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      for (let i = 0; i < 240; i++) {
-        const x = rng() * size;
-        const y = rng() * size;
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + 11, y + 3);
+
+      // Delicate scattered botanical dots
+      ctx.fillStyle = 'rgba(148, 162, 138, 0.36)';
+      for (let i = 0; i < 65; i++) {
+        ctx.beginPath();
+        ctx.arc(rng() * size, rng() * size, 1.4 + rng() * 1.6, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.stroke();
+
+      drawLinenWeaveOverlay(0.95);
+      return makeColorTexture(canvas, 2.0, 2.8);
+    }
+
+    if (styleKey === 'botanical_cream') {
+      // Minimalist Scandinavian eucalyptus sprigs on warm cream linen
+      ctx.fillStyle = '#f5f0e6';
+      ctx.fillRect(0, 0, size, size);
+
+      const grid = 4;
+      const step = size / grid;
+      for (let r = -1; r <= grid + 1; r++) {
+        for (let c = -1; c <= grid + 1; c++) {
+          const cx = c * step + ((r % 2) * step * 0.48);
+          const cy = r * step + 16;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(((r * 3 + c * 2) % 5 - 2) * 0.28);
+
+          ctx.strokeStyle = 'rgba(116, 134, 112, 0.55)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(0, 26);
+          ctx.quadraticCurveTo(4, 0, -2, -26);
+          ctx.stroke();
+
+          for (let i = 0; i < 6; i++) {
+            const ly = 18 - i * 8.5;
+            const side = i % 2 === 0 ? 1 : -1;
+            ctx.save();
+            ctx.translate(side * 6.5, ly);
+            ctx.rotate(side * 0.55);
+            ctx.fillStyle = i % 3 === 0 ? 'rgba(143, 160, 136, 0.58)' : 'rgba(118, 136, 114, 0.48)';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 7.2, 3.8, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+      }
+      drawLinenWeaveOverlay(1.0);
       return makeColorTexture(canvas, 2.0, 2.8);
     }
 
     const solidColors = {
-      linen_white: '#f2f1ec',
-      sage: '#8ca189',
-      olive: '#5c6b57',
-      charcoal: '#2d323c',
-      sand: '#dfd4c3',
-      terracotta: '#b96d54',
-      ochre: '#c79a52',
-      navy: '#253549',
+      linen_white: '#f4f1ea',
+      sage: '#95a690',
+      olive: '#68755e',
+      charcoal: '#343942',
+      sand: '#dfd3c2',
+      terracotta: '#b87158',
+      ochre: '#c49a5c',
+      navy: '#2c3d52',
+      nordic_slate: '#58697c',
+      warm_oat: '#dcd1bf',
       solid: customHex
     };
 
     if (styleKey === 'stripes') {
-      ctx.fillStyle = '#f4f2ec';
+      // Refined hotel ticking stripes on warm ivory cotton
+      ctx.fillStyle = '#f5f2ea';
       ctx.fillRect(0, 0, size, size);
-      ctx.fillStyle = 'rgba(51, 65, 85, 0.22)';
-      for (let x = 0; x < size; x += 16) {
-        ctx.fillRect(x, 0, 2.5, size);
-        ctx.fillRect(x + 4.5, 0, 1, size);
+      for (let x = 0; x < size; x += 24) {
+        ctx.fillStyle = 'rgba(84, 96, 110, 0.20)';
+        ctx.fillRect(x, 0, 3.2, size);
+        ctx.fillStyle = 'rgba(84, 96, 110, 0.11)';
+        ctx.fillRect(x + 5.2, 0, 1.2, size);
+        ctx.fillRect(x - 2.4, 0, 1.0, size);
       }
     } else if (styleKey === 'gingham') {
-      ctx.fillStyle = '#f4f2ed';
+      // Soft woven sage-oat gingham check
+      ctx.fillStyle = '#f5f2eb';
       ctx.fillRect(0, 0, size, size);
-      ctx.fillStyle = 'rgba(101, 118, 99, 0.18)';
+      ctx.fillStyle = 'rgba(118, 136, 114, 0.16)';
       for (let x = 0; x < size; x += 32) ctx.fillRect(x, 0, 16, size);
+      ctx.fillStyle = 'rgba(118, 136, 114, 0.15)';
       for (let y = 0; y < size; y += 32) ctx.fillRect(0, y, size, 16);
     } else if (styleKey === 'minimal_check') {
-      ctx.fillStyle = '#ede8de';
+      // Warm stone windowpane linen check
+      ctx.fillStyle = '#f0ebe1';
       ctx.fillRect(0, 0, size, size);
-      ctx.fillStyle = 'rgba(120, 102, 82, 0.18)';
-      for (let x = 0; x < size; x += 48) ctx.fillRect(x, 0, 3, size);
-      for (let y = 0; y < size; y += 48) ctx.fillRect(0, y, size, 3);
+      ctx.fillStyle = 'rgba(128, 112, 94, 0.17)';
+      for (let x = 0; x < size; x += 48) {
+        ctx.fillRect(x, 0, 2.2, size);
+        ctx.fillRect(x + 4, 0, 0.9, size);
+      }
+      for (let y = 0; y < size; y += 48) {
+        ctx.fillRect(0, y, size, 2.2);
+        ctx.fillRect(0, y + 4, size, 0.9);
+      }
     } else {
-      ctx.fillStyle = solidColors[styleKey] || '#f2f1ec';
+      ctx.fillStyle = solidColors[styleKey] || '#f4f1ea';
       ctx.fillRect(0, 0, size, size);
+      // Subtle heathered linen flecks for warm_oat and nordic_slate
+      if (styleKey === 'warm_oat' || styleKey === 'nordic_slate') {
+        for (let i = 0; i < 420; i++) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,250,242,0.08)' : 'rgba(35,30,24,0.06)';
+          ctx.fillRect(rng() * size, rng() * size, 3 + rng() * 9, 1.2);
+        }
+      }
     }
 
-    for (let i = 0; i < 220; i++) {
-      const x = rng() * size;
-      const y = rng() * size;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)';
-      ctx.fillRect(x, y, 5 + rng() * 14, 1);
-    }
+    drawLinenWeaveOverlay(1.0);
     return makeColorTexture(canvas, 2.0, 2.8);
   });
 }
@@ -855,14 +1001,79 @@ export function makeWallArtTexture(styleKey = 'bauhaus', wide = false) {
   });
 }
 
-// 9. Realistic Monitor Screen Wallpaper
-export function makeMonitorScreenTexture() {
-  return getCached('monitor_screen', () => {
-    const w = 384, h = 216;
+// 9. Realistic Monitor Screen Wallpaper (primary | secondary DAW/Mixer | ultrawide 21:9)
+export function makeMonitorScreenTexture(variant = 'primary') {
+  const key = variant === 'primary' ? 'monitor_screen' : `monitor_screen_${variant}`;
+  return getCached(key, () => {
+    const isUltra = variant === 'ultrawide';
+    const w = isUltra ? 560 : 384;
+    const h = 216;
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
     const ctx = c.getContext('2d');
+
+    if (variant === 'secondary') {
+      // Dark DAW / Audio Session + Terminal split screen
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, '#0b1120');
+      g.addColorStop(1, '#171c2e');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      // Top DAW toolbar
+      ctx.fillStyle = '#1e2436';
+      ctx.fillRect(10, 10, w - 20, 18);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(18, 15, 22, 8);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(46, 15, 10, 8);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(62, 15, 36, 8);
+
+      // 5 colorful audio/MIDI tracks with waveform bars
+      const trackCols = ['#38bdf8', '#a78bfa', '#34d399', '#fb7185', '#fbbf24'];
+      for (let t = 0; t < 5; t++) {
+        const ty = 34 + t * 24;
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+        ctx.fillRect(10, ty, 58, 20);
+        ctx.fillStyle = trackCols[t];
+        ctx.fillRect(10, ty, 4, 20);
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(72, ty, w - 82, 20);
+
+        // Audio clip blocks
+        ctx.fillStyle = trackCols[t];
+        ctx.globalAlpha = 0.28;
+        ctx.fillRect(80 + (t % 3) * 28, ty + 2, 118 + (t % 2) * 44, 16);
+        ctx.fillRect(245 + (t % 2) * 18, ty + 2, 92, 16);
+        ctx.globalAlpha = 0.85;
+        for (let x = 84 + (t % 3) * 28; x < 194 + (t % 2) * 44; x += 4) {
+          const amp = 2 + Math.abs(Math.sin(x * 0.17 + t * 1.3)) * 10;
+          ctx.fillRect(x, ty + 10 - amp * 0.5, 2, amp);
+        }
+        ctx.globalAlpha = 1.0;
+      }
+
+      // Bottom mixer faders
+      ctx.fillStyle = '#131826';
+      ctx.fillRect(10, 158, w - 20, 40);
+      for (let ch = 0; ch < 10; ch++) {
+        const cx = 24 + ch * 34;
+        ctx.fillStyle = '#293247';
+        ctx.fillRect(cx, 164, 5, 28);
+        const lv = 8 + ((ch * 7) % 16);
+        ctx.fillStyle = ch % 3 === 0 ? '#34d399' : '#38bdf8';
+        ctx.fillRect(cx, 192 - lv, 5, lv);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(cx - 3, 188 - lv, 11, 3.5);
+      }
+
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
+      ctx.fillRect(0, h - 14, w, 14);
+      return makeColorTexture(c, 1, 1);
+    }
 
     const g = ctx.createLinearGradient(0, 0, w, h);
     g.addColorStop(0, '#0f172a');
@@ -873,15 +1084,42 @@ export function makeMonitorScreenTexture() {
 
     ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
     ctx.beginPath();
-    ctx.ellipse(w * 0.68, h * 0.42, 120, 66, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(w * 0.68, h * 0.42, isUltra ? 185 : 120, 66, -0.25, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(27, 21, w - 98, h - 58);
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
-    for (let r = 0; r < 8; r++) {
-      ctx.fillRect(43, 39 + r * 13.5, 68 + ((r * 35) % 120), 4.5);
+    if (isUltra) {
+      // 21:9 split workspace: Left code IDE + Right live audio/3D preview
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fillRect(20, 18, 250, h - 48);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.fillRect(284, 18, 256, h - 48);
+
+      const codeCols = ['rgba(56,189,248,0.55)', 'rgba(167,139,250,0.5)', 'rgba(148,163,184,0.4)', 'rgba(52,211,153,0.48)'];
+      for (let r = 0; r < 10; r++) {
+        ctx.fillStyle = codeCols[r % codeCols.length];
+        ctx.fillRect(36 + (r % 3) * 12, 34 + r * 14, 72 + ((r * 41) % 126), 4.5);
+      }
+
+      // Right pane: spectrum & timeline
+      const barCols = ['#38bdf8', '#818cf8', '#34d399', '#f472b6'];
+      for (let b = 0; b < 22; b++) {
+        const bh = 18 + Math.abs(Math.sin(b * 0.55)) * 78;
+        ctx.fillStyle = barCols[b % barCols.length];
+        ctx.globalAlpha = 0.72;
+        ctx.fillRect(302 + b * 10, 138 - bh, 6, bh);
+      }
+      ctx.globalAlpha = 1.0;
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.fillRect(302, 152, 220, 18);
+    } else {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(27, 21, w - 98, h - 58);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+      for (let r = 0; r < 8; r++) {
+        ctx.fillRect(43, 39 + r * 13.5, 68 + ((r * 35) % 120), 4.5);
+      }
     }
+
     ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
     ctx.fillRect(0, h - 16, w, 16);
 

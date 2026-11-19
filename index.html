@@ -909,11 +909,46 @@
       .spawn-grid { grid-template-columns: repeat(3, 1fr); max-height: 29dvh; }
       .dock-btn { padding: 7px 9px; font-size: 10px; gap: 4px; }
       .dock-btn .hide-xs { display: none; }
-      .cutaway-desktop { display: none; }
-      .cutaway-mobile { display: inline-flex; }
     }
-    @media (min-width: 681px) {
-      .cutaway-mobile { display: none; }
+
+    /* Render HD Full-Preview Modal */
+    .render-hd-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(8, 10, 16, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    .render-hd-card {
+      width: 100%;
+      max-width: 820px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .render-hd-stage {
+      min-height: 200px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.36);
+      border: 1px solid var(--border-soft);
+      padding: 8px;
+      overflow: hidden;
+    }
+    .render-hd-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
     }
   </style>
 </head>
@@ -955,16 +990,9 @@
         <button data-quality="photo" class="qual-btn seg-btn btn-on"><span class="quality-dot"></span>Realista</button>
       </div>
 
-      <!-- Wall Cutout -->
-      <div class="hud-pill seg-bar cutaway-desktop">
-        <button data-cut="auto" class="cut-btn seg-btn btn-on">Auto</button>
-        <button data-cut="abierto" class="cut-btn seg-btn">Abierto</button>
-        <button data-cut="cerrado" class="cut-btn seg-btn">Cerrado</button>
-      </div>
-      <button id="btn-cut-cycle" class="hud-pill seg-btn cutaway-mobile" title="Modo muros">Auto</button>
-
       <button id="btn-cotas" title="Cotas en cm" class="hud-pill seg-btn">cm</button>
       <button id="btn-split-ab" title="Comparador Antes vs Después" class="hud-pill seg-btn">A/B</button>
+      <button id="btn-render-hd" title="Generar Render Estático Ultra HD (2K + N8AO)" class="hud-pill seg-btn" style="color:#7dd3fc">Render HD</button>
 
       <!-- Spatial X-Ray & Acoustics Popover -->
       <div class="rel">
@@ -1038,13 +1066,23 @@
             <button id="btn-vibe-mic" class="led-pill">Mic</button>
           </div>
 
-          <div class="pop-label">Clóset LED y Puerta</div>
-          <div class="led-toggles">
+          <div class="pop-label">Clóset LED y Puertas</div>
+          <div class="led-toggles-3">
             <button id="btn-closet-led" class="led-pill">LED Clóset</button>
-            <button id="btn-door-quick" class="led-pill">Abrir Puerta</button>
+            <button id="btn-closet-door-quick" class="led-pill">Puerta Clóset</button>
+            <button id="btn-door-quick" class="led-pill">Puerta Cuarto</button>
           </div>
-          <div class="slider-row"><span>Apertura puerta</span><span id="val-door-open" style="color:#7dd3fc">0%</span></div>
+          <div class="slider-row"><span>Apertura puerta cuarto</span><span id="val-door-open" style="color:#7dd3fc">0%</span></div>
           <input id="rng-door-open" class="full-range" type="range" min="0" max="100" value="0">
+
+          <div class="pop-label">Cámara · Lente (FOV)</div>
+          <div class="slider-row"><span>Ángulo de visión</span><span id="val-fov" style="color:#7dd3fc">56°</span></div>
+          <input id="rng-fov" class="full-range" type="range" min="38" max="85" step="1" value="56">
+          <div class="led-toggles-3">
+            <button data-fov="45" class="fov-preset-btn led-pill">45°</button>
+            <button data-fov="56" class="fov-preset-btn led-pill btn-on">56°</button>
+            <button data-fov="72" class="fov-preset-btn led-pill">72°</button>
+          </div>
 
           <div class="slider-row"><span>Exposición</span><span id="val-exposure" style="color:#7dd3fc">104%</span></div>
           <input id="rng-exposure" class="full-range" type="range" min="60" max="145" value="104">
@@ -1269,6 +1307,10 @@
           <button data-cled="#38bdf8" class="swatch cled-sw" style="background:#38bdf8"></button>
           <button data-cled="#c084fc" class="swatch cled-sw" style="background:#c084fc"></button>
         </div>
+        <div class="swatch-strip">
+          <span class="strip-tag">Puerta</span>
+          <button id="btn-paint-closet-door" class="mini-btn">Puerta Clóset (Abrir / Cerrar)</button>
+        </div>
       </div>
 
       <!-- Door Tab -->
@@ -1466,6 +1508,29 @@
       <button id="dock-redo" class="dock-btn" title="Rehacer (Ctrl+Shift+Z)" style="padding:8px 8px">
         <svg fill="none" stroke="#94a3b8" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 15l6-6m0 0l-6-6m6 6H9a6 6 0 000 12h3"/></svg>
       </button>
+    </div>
+  </div>
+
+  <!-- Render HD Full-Preview Modal -->
+  <div id="modal-render-hd" class="hidden render-hd-backdrop">
+    <div class="hud-modal render-hd-card">
+      <div class="modal-head">
+        <div class="modal-title">
+          <span class="pulse-dot"></span>
+          <span>Modo Render Ultra HD</span>
+        </div>
+        <span id="render-hd-status" style="font-size:10.5px;color:#7dd3fc">Preparando...</span>
+      </div>
+      <div class="render-hd-stage">
+        <img id="render-hd-img" class="hidden" style="max-width:100%;max-height:68dvh;border-radius:12px;display:block;margin:0 auto" alt="Render Ultra HD" />
+      </div>
+      <div class="render-hd-foot">
+        <span id="render-hd-meta" style="font-size:10.5px;color:var(--muted)">--</span>
+        <div style="display:flex;gap:6px">
+          <button id="btn-render-hd-dl" class="primary-btn" disabled>Descargar PNG (Ultra HD)</button>
+          <button id="btn-render-hd-close" class="mini-btn" style="height:30px;padding:0 12px">Cerrar</button>
+        </div>
+      </div>
     </div>
   </div>
 

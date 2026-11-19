@@ -274,7 +274,7 @@ export function buildRoomArchitecture(scene, camera) {
     }));
     cutawaySegments.forEach((seg) => {
       seg.meshes.forEach((m, idx) => {
-        if (ledFixtures.some((lf) => lf.halo === m)) return;
+        if (ledFixtures.some((lf) => lf.halo === m) || m === closetLedMesh) return;
         m.visible = true;
         if (seg.mats[idx]) {
           seg.mats[idx].opacity = 1.0;
@@ -518,7 +518,7 @@ export function buildRoomArchitecture(scene, camera) {
       };
       cutawaySegments.push(createdSeg);
     }
-    return { mesh, mat, angle, inNx, inNz, segment: createdSeg };
+    return { mesh, mat, angle, inNx, inNz, segment: createdSeg, meshes: groupMeshes, mats: groupMats };
   }
 
   // Back-Left Structural Column (83 x 30 cm)
@@ -563,8 +563,8 @@ export function buildRoomArchitecture(scene, camera) {
   // Back wall (x = 83..230, z = 0)
   buildWallSegment({ x: 83, z: 0 }, { x: 230, z: 0 }, { surfaceId: 'wall_back', patched: true, baseboard: true, extendLen: WALL_T * 2 });
 
-  // Left wall (x = 0, z = 30..197.5)
-  buildWallSegment({ x: 0, z: 197.5 }, { x: 0, z: 30 }, { surfaceId: 'wall_left', patched: false, baseboard: true });
+  // Left wall (x = 0, z = 30..196.4; stops 1.1 cm before Z=197.5 for 1.0 cm travertine tile divider edge without z-fighting)
+  buildWallSegment({ x: 0, z: 196.4 }, { x: 0, z: 30 }, { surfaceId: 'wall_left', patched: false, baseboard: true });
 
   // Right wall (x = 230, z = 0..330.4)
   buildWallSegment({ x: 230, z: 0 }, { x: 230, z: 330.4 }, { surfaceId: 'wall_right', patched: true, baseboard: true, extendLen: WALL_T * 2 });
@@ -573,7 +573,7 @@ export function buildRoomArchitecture(scene, camera) {
   // 4. MABE MINI-SPLIT AC + DUCTS + POWER OUTLETS (Right Wall)
   // ---------------------------------------------------------------------------
   const acAssembly = new THREE.Group();
-  acAssembly.position.set(230.0, 202.0, 248.0);
+  acAssembly.position.set(230.0, 210.0, 223.0);
 
   const acWidth = 80;
   const acProfile = new THREE.Shape();
@@ -652,8 +652,8 @@ export function buildRoomArchitecture(scene, camera) {
 
   const pipeCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-5.0, 9.0, 40.0),
-    new THREE.Vector3(-3.5, 16.0, 60.0),
-    new THREE.Vector3(-3.0, 24.5, 80.0)
+    new THREE.Vector3(-3.5, 14.0, 60.0),
+    new THREE.Vector3(-3.0, 19.0, 80.0)
   ]);
   const pipeMesh = new THREE.Mesh(new THREE.TubeGeometry(pipeCurve, 12, 2.5, 10, false), acBodyMat);
 
@@ -931,15 +931,22 @@ export function buildRoomArchitecture(scene, camera) {
   const closetDividerMat = matCeramic.clone();
   closetDividerMat.userData.dynamicMaterial = true;
 
-  buildWallSegment(
+  const closetBackRes = buildWallSegment(
     { x: -53.0, z: 355.2 },
     { x: -53.0, z: 197.5 },
-    { surfaceId: 'closet_interior', mat: closetBackMat, baseboard: false, extendLen: WALL_T }
+    { surfaceId: 'closet_interior', mat: closetBackMat, baseboard: false, extendLen: WALL_T, cutaway: false }
   );
-  buildWallSegment(
+  // 1.0 cm travertine cladding face at Z=196.5..197.5 protruding 0.2 cm proud of wall_left (X=0) -> realistic 1 cm tile edge, zero z-fighting
+  const closetDividerFaceRes = buildWallSegment(
     { x: -53.0, z: 197.5 },
-    { x: 0.0,   z: 197.5 },
-    { surfaceId: 'closet_interior', mat: closetDividerMat, thick: 8, baseboard: false, cutaway: false }
+    { x: 0.2,   z: 197.5 },
+    { surfaceId: 'closet_interior', mat: closetDividerMat, thick: 1.0, baseboard: false, topCap: false, cutaway: false }
+  );
+  // Structural exterior backing behind travertine (X=-53..-11.2, Z=189.5..196.4), cleanly clear of wall_left (X=-11..0)
+  const closetDividerBackRes = buildWallSegment(
+    { x: -53.0, z: 196.4 },
+    { x: -11.2, z: 196.4 },
+    { surfaceId: 'closet_interior', mat: closetDividerMat, thick: 6.9, baseboard: false, cutaway: false }
   );
 
   function makeClosetSlabMesh(depthX, thicknessY, yBottom) {
@@ -964,10 +971,12 @@ export function buildRoomArchitecture(scene, camera) {
     return m;
   }
 
-  makeClosetSlabMesh(53, 12, 0);
-  makeClosetSlabMesh(47, 7, 51);
-  makeClosetSlabMesh(47, 7, 96);
-  makeClosetSlabMesh(47, 7.5, 201);
+  const closetSlabs = [
+    makeClosetSlabMesh(53, 12, 0),
+    makeClosetSlabMesh(47, 7, 51),
+    makeClosetSlabMesh(47, 7, 96),
+    makeClosetSlabMesh(47, 7.5, 201)
+  ];
 
   const bullnosesMesh = new THREE.Mesh(
     mergeStaticGeometries([12, 54.5, 99.5, 204.75].map((ry, idx) => ({
@@ -1223,6 +1232,59 @@ export function buildRoomArchitecture(scene, camera) {
   topCase.castShadow = true;
   closetProps.add(topCase);
 
+  // Unified cutaway segment for the entire built-in closet (walls, shelves, LEDs & contents)
+  const closetSegMeshes = [
+    ...closetBackRes.meshes,
+    ...closetDividerFaceRes.meshes,
+    ...closetDividerBackRes.meshes,
+    ...closetSlabs,
+    bullnosesMesh,
+    closetLedMesh,
+    rod,
+    wireInst,
+    shirtInst,
+    hookInst,
+    tealBasket,
+    limeBasket,
+    foldInst,
+    soleInst,
+    vampInst,
+    collarInst,
+    topCase
+  ];
+  const closetSegMats = [
+    ...closetBackRes.mats,
+    ...closetDividerFaceRes.mats,
+    ...closetDividerBackRes.mats,
+    ...closetSlabs.map(() => matCeramic),
+    closetDividerMat,
+    closetLedMat,
+    rodMat,
+    wireMat,
+    shirtInstMat,
+    hangerHookMat,
+    tealBasket.material,
+    limeBasket.material,
+    foldInstMat,
+    soleInst.material,
+    vampInst.material,
+    collarInst.material,
+    topCase.material
+  ];
+  closetSegMats.forEach((m) => {
+    if (m && m.userData) m.userData.dynamicMaterial = true;
+  });
+
+  const closetSeg = {
+    meshes: closetSegMeshes,
+    mats: closetSegMats,
+    mid: new THREE.Vector3(-26.5, H / 2, 275),
+    normal: new THREE.Vector3(1, 0, 0),
+    isCeiling: false,
+    isCloset: true
+  };
+  cutawaySegments.push(closetSeg);
+
   // Tag major structural surfaces onto Layer 1 for fast floorReflector silhouette pass
   tagReflectorLayerRecursive(shellGroup, (node) => !!node.userData?.skipReflectorLayer);
 
@@ -1231,6 +1293,7 @@ export function buildRoomArchitecture(scene, camera) {
   // ---------------------------------------------------------------------------
   let cutawayMode = 'auto';
   let photoMode = true;
+  let isClosetHidden = false;
   const toCam = new THREE.Vector3();
   const camDir = new THREE.Vector3();
   const seenMats = new Set();
@@ -1251,6 +1314,8 @@ export function buildRoomArchitecture(scene, camera) {
       if (cutawayMode === 'abierto') {
         if (seg.isCeiling) {
           targetOpacity = 0.0;
+        } else if (seg.isCloset) {
+          if (camera.position.x < 40) targetOpacity = 0.0;
         } else {
           toCam.subVectors(camera.position, seg.mid);
           if (toCam.dot(seg.normal) < 40) targetOpacity = 0.0;
@@ -1259,18 +1324,29 @@ export function buildRoomArchitecture(scene, camera) {
         if (seg.isCeiling) {
           targetOpacity = (camera.position.y > H + 8 || isPlanOverhead) ? 0.0 : 1.0;
         } else if (!isPlanOverhead) {
-          toCam.subVectors(camera.position, seg.mid);
-          if (toCam.dot(seg.normal) < -6) targetOpacity = 0.0;
+          if (seg.isCloset) {
+            if (camera.position.x < 12 && (camera.position.x < 0 || camDir.x > 0.15)) {
+              targetOpacity = 0.0;
+            }
+          } else {
+            toCam.subVectors(camera.position, seg.mid);
+            if (toCam.dot(seg.normal) < -6) targetOpacity = 0.0;
+          }
         }
+      }
+
+      if (seg.isCloset) {
+        isClosetHidden = targetOpacity < 0.5;
       }
 
       for (let m = 0; m < seg.mats.length; m++) {
         const mat = seg.mats[m];
         const mesh = seg.meshes[m];
         const haloOwner = mesh ? ledFixtures.find((lf) => lf.halo === mesh) : null;
+        const isClosetLed = mesh === closetLedMesh;
         const goalOp = haloOwner
           ? (haloOwner.enabled && photoMode ? targetOpacity * 0.24 : 0.0)
-          : targetOpacity;
+          : (isClosetLed ? (surfaceState.closetLed.enabled ? targetOpacity : 0.0) : targetOpacity);
 
         if (!seenMats.has(mat)) {
           seenMats.add(mat);
@@ -1295,6 +1371,8 @@ export function buildRoomArchitecture(scene, camera) {
         if (mesh) {
           if (haloOwner) {
             mesh.visible = photoMode && haloOwner.enabled && mat.opacity > 0.02;
+          } else if (isClosetLed) {
+            mesh.visible = surfaceState.closetLed.enabled && (snap ? goalOp > 0.5 : mat.opacity > 0.03);
           } else {
             mesh.visible = snap ? goalOp > 0.5 : mat.opacity > 0.03;
           }
@@ -1495,7 +1573,7 @@ export function buildRoomArchitecture(scene, camera) {
     const isOn = surfaceState.closetLed.enabled;
     const hex = surfaceState.closetLed.color;
 
-    closetLedMesh.visible = isOn;
+    closetLedMesh.visible = isOn && !isClosetHidden;
     closetLedMat.emissive.set(hex);
     closetLedMat.emissiveIntensity = isOn ? 2.8 : 0.0;
     closetLedMat.color.set(isOn ? '#fffaf0' : '#3a3f4a');
@@ -1616,6 +1694,7 @@ export function buildRoomArchitecture(scene, camera) {
     paintableMeshes,
     get cutawayMode() { return cutawayMode; },
     set cutawayMode(v) { cutawayMode = v; },
+    get isClosetHidden() { return isClosetHidden; },
     updateSmartCutaway,
     setWallTint,
     setSurfaceFinish,

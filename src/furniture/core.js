@@ -4,6 +4,7 @@ import { getSharedUnitPlane, mergeStaticGeometries } from '../room/optimizer.js'
 import {
   makeBedsheetMap,
   getFabricWeaveNormalMap,
+  makeQuiltedDuvetNormalMap,
   makeWoodGrainPBR,
   makeMonitorScreenTexture,
   makeChairMeshTexture,
@@ -112,10 +113,13 @@ export function applyDataUrlTexture(dataUrl, material, onLoaded) {
 export function createCoreFurniture(registerMovable) {
   const contactShadowTex = makeSoftContactShadowTexture();
   const keysTex = makePianoKeysTexture();
-  const monitorTex = makeMonitorScreenTexture();
+  const monitorTex = makeMonitorScreenTexture('primary');
+  const monitorSecondaryTex = makeMonitorScreenTexture('secondary');
+  const monitorUltrawideTex = makeMonitorScreenTexture('ultrawide');
   const chairMeshTex = makeChairMeshTexture();
   const deskWoodPBR = makeWoodGrainPBR('#f3efe4', 0.045, 2, 2);
   const fabricNormal = getFabricWeaveNormalMap();
+  const duvetNormal = makeQuiltedDuvetNormalMap();
 
   function makeContactShadow(w, d, opacity = 0.40) {
     const m = new THREE.Mesh(
@@ -309,7 +313,30 @@ export function createCoreFurniture(registerMovable) {
     pcGroup.add(pcRecess, psuShroud, pcGlowMesh, gpuBar, pcGlass, whiteRouter);
     g.add(pcGroup);
 
-    // 24" Monitor on Connected VESA Arm + Realistic Wallpaper Display
+    // Shared Primary Display Material (synced across Single / Dual-Left / Ultrawide + Custom Image!)
+    const monDisplayMat = new THREE.MeshStandardMaterial({
+      map: monitorTex,
+      emissiveMap: monitorTex,
+      emissive: '#ffffff',
+      emissiveIntensity: 0.62,
+      roughness: 0.56,
+      metalness: 0.02
+    });
+    monDisplayMat.userData.dynamicMaterial = true;
+    monDisplayMat.userData.useEmissiveMap = true;
+    monDisplayMat.userData.targetAspect = 52.0 / 29.2;
+
+    const monSecondaryDisplayMat = new THREE.MeshStandardMaterial({
+      map: monitorSecondaryTex,
+      emissiveMap: monitorSecondaryTex,
+      emissive: '#ffffff',
+      emissiveIntensity: 0.58,
+      roughness: 0.56,
+      metalness: 0.02
+    });
+
+    // --- A) SINGLE 24" MONITOR (Default) ---
+    const singleMonitorGroup = new THREE.Group();
     const vesaArmParts = [
       // Desk C-clamp base
       { geo: new THREE.BoxGeometry(6.5, 1.4, 7.5), pos: [-37.5, topY + 0.7, 5] },
@@ -329,18 +356,6 @@ export function createCoreFurniture(registerMovable) {
     monScreen.rotation.y = 0.04;
     monScreen.castShadow = true;
 
-    const monDisplayMat = new THREE.MeshStandardMaterial({
-      map: monitorTex,
-      emissiveMap: monitorTex,
-      emissive: '#ffffff',
-      emissiveIntensity: 0.62,
-      roughness: 0.56,
-      metalness: 0.02
-    });
-    monDisplayMat.userData.dynamicMaterial = true;
-    monDisplayMat.userData.useEmissiveMap = true;
-    monDisplayMat.userData.targetAspect = 52.0 / 29.2;
-
     const monDisplay = new THREE.Mesh(
       new THREE.PlaneGeometry(52.0, 29.2),
       monDisplayMat
@@ -348,13 +363,263 @@ export function createCoreFurniture(registerMovable) {
     monDisplay.rotation.y = Math.PI / 2;
     monDisplay.position.set(0.95, 0.35, 0);
     monScreen.add(monDisplay);
+    singleMonitorGroup.add(monArmMesh, monScreen);
+
+    // --- B) DUAL 24" MONITORS ON CONNECTED DUAL VESA ARM ---
+    const dualMonitorGroup = new THREE.Group();
+    dualMonitorGroup.visible = false;
+    const dualArmY = topY + 30.2;
+    const dualVesaParts = [
+      { geo: new THREE.BoxGeometry(6.8, 1.4, 8.2), pos: [-37.5, topY + 0.7, 6] },
+      { geo: new THREE.CylinderGeometry(1.6, 1.8, 34, 16), pos: [-37.5, topY + 17.5, 6] },
+      { geo: new THREE.CylinderGeometry(2.4, 2.4, 5.2, 14), pos: [-37.5, dualArmY, 6] },
+      // Left articulated branch
+      makeRodPart([-37.5, dualArmY, 6], [-34.5, dualArmY, -9], 1.15, 1.15, 10),
+      { geo: new THREE.SphereGeometry(1.5, 10, 8), pos: [-34.5, dualArmY, -9] },
+      makeRodPart([-34.5, dualArmY, -9], [-29.5, dualArmY, -20], 1.05, 1.05, 10),
+      { geo: new THREE.BoxGeometry(1.4, 9.2, 9.2), pos: [-29.6, dualArmY, -20], rot: [0, -0.16, 0] },
+      // Right articulated branch
+      makeRodPart([-37.5, dualArmY, 6], [-34.5, dualArmY, 21], 1.15, 1.15, 10),
+      { geo: new THREE.SphereGeometry(1.5, 10, 8), pos: [-34.5, dualArmY, 21] },
+      makeRodPart([-34.5, dualArmY, 21], [-29.5, dualArmY, 32.5], 1.05, 1.05, 10),
+      { geo: new THREE.BoxGeometry(1.4, 9.2, 9.2), pos: [-29.6, dualArmY, 32.5], rot: [0, 0.16, 0] }
+    ];
+    const dualArmMesh = new THREE.Mesh(mergeStaticGeometries(dualVesaParts), darkMat);
+    dualArmMesh.castShadow = true;
+
+    const dualLeftMon = new THREE.Mesh(new THREE.BoxGeometry(1.8, 31.5, 52.0), darkMat);
+    dualLeftMon.position.set(-28.2, topY + 30.5, -20);
+    dualLeftMon.rotation.y = -0.16;
+    dualLeftMon.castShadow = true;
+    const dualLeftDisplay = new THREE.Mesh(new THREE.PlaneGeometry(50.0, 29.2), monDisplayMat);
+    dualLeftDisplay.rotation.y = Math.PI / 2;
+    dualLeftDisplay.position.set(0.95, 0.35, 0);
+    dualLeftMon.add(dualLeftDisplay);
+
+    const dualRightMon = new THREE.Mesh(new THREE.BoxGeometry(1.8, 31.5, 52.0), darkMat);
+    dualRightMon.position.set(-28.2, topY + 30.5, 32.5);
+    dualRightMon.rotation.y = 0.16;
+    dualRightMon.castShadow = true;
+    const dualRightDisplay = new THREE.Mesh(new THREE.PlaneGeometry(50.0, 29.2), monSecondaryDisplayMat);
+    dualRightDisplay.rotation.y = Math.PI / 2;
+    dualRightDisplay.position.set(0.95, 0.35, 0);
+    dualRightMon.add(dualRightDisplay);
+    dualMonitorGroup.add(dualArmMesh, dualLeftMon, dualRightMon);
+
+    // --- C) SLEEK 34" ULTRAWIDE MONITOR ON HEAVY VESA ARM ---
+    const ultrawideMonitorGroup = new THREE.Group();
+    ultrawideMonitorGroup.visible = false;
+    const ultraArmY = topY + 30.6;
+    const ultraVesaParts = [
+      { geo: new THREE.BoxGeometry(7.0, 1.5, 8.5), pos: [-37.5, topY + 0.75, 5] },
+      { geo: new THREE.CylinderGeometry(1.7, 1.9, 34, 16), pos: [-37.5, topY + 17.5, 5] },
+      { geo: new THREE.CylinderGeometry(2.5, 2.5, 5.2, 14), pos: [-37.5, ultraArmY, 5] },
+      makeRodPart([-37.5, ultraArmY, 5], [-30.0, ultraArmY, 5], 1.35, 1.35, 12),
+      { geo: new THREE.BoxGeometry(1.6, 10.5, 11.5), pos: [-30.2, ultraArmY, 5] }
+    ];
+    const ultraArmMesh = new THREE.Mesh(mergeStaticGeometries(ultraVesaParts), darkMat);
+    ultraArmMesh.castShadow = true;
+
+    const ultraMon = new THREE.Mesh(new THREE.BoxGeometry(1.9, 34.0, 80.0), darkMat);
+    ultraMon.position.set(-28.8, topY + 31.0, 5);
+    ultraMon.rotation.y = 0.03;
+    ultraMon.castShadow = true;
+
+    const ultraDisplay = new THREE.Mesh(new THREE.PlaneGeometry(77.6, 31.6), monDisplayMat);
+    ultraDisplay.rotation.y = Math.PI / 2;
+    ultraDisplay.position.set(1.0, 0.35, 0);
+    ultraMon.add(ultraDisplay);
+    ultrawideMonitorGroup.add(ultraArmMesh, ultraMon);
+
+    // --- D) MONITOR LIGHT BAR (Clipped onto top bezel of active primary monitor) ---
+    const lightBarGroup = new THREE.Group();
+    lightBarGroup.visible = false;
+    const lightBarBody = new THREE.Mesh(
+      mergeStaticGeometries([
+        // Main matte-black anodized aluminum bar (along Z)
+        { geo: new THREE.CylinderGeometry(1.05, 1.05, 44, 16), pos: [1.4, 1.25, 0], rot: [Math.PI / 2, 0, 0] },
+        // End caps
+        { geo: new THREE.CylinderGeometry(1.08, 1.08, 0.8, 16), pos: [1.4, 1.25, -22.2], rot: [Math.PI / 2, 0, 0] },
+        { geo: new THREE.CylinderGeometry(1.08, 1.08, 0.8, 16), pos: [1.4, 1.25, 22.2], rot: [Math.PI / 2, 0, 0] },
+        // Center clip & rear counterweight resting behind monitor top bezel
+        { geo: new THREE.BoxGeometry(4.2, 1.8, 6.2), pos: [-0.2, 0.8, 0] },
+        { geo: new THREE.CylinderGeometry(1.3, 1.3, 6.2, 14), pos: [-2.4, -0.8, 0], rot: [Math.PI / 2, 0, 0] }
+      ]),
+      darkMat
+    );
+    lightBarBody.castShadow = true;
+    const lightBarStrip = new THREE.Mesh(
+      new THREE.PlaneGeometry(40.5, 1.15),
+      new THREE.MeshStandardMaterial({
+        color: '#fff9eb',
+        emissive: '#ffebc2',
+        emissiveIntensity: 1.55,
+        roughness: 0.2
+      })
+    );
+    lightBarStrip.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+    lightBarStrip.position.set(1.55, 0.16, 0);
+    lightBarStrip.userData.skipReflectorLayer = true;
+    lightBarGroup.add(lightBarBody, lightBarStrip);
+
+    // --- E) 2-OCTAVE (25-KEY) MIDI CONTROLLER (Akai MPK / Arturia MiniLab style on L-wing) ---
+    const midi25Group = new THREE.Group();
+    midi25Group.position.set(22, topY, -58);
+    midi25Group.rotation.y = -0.18;
+    midi25Group.visible = false;
+
+    const midiChassis = new THREE.Mesh(
+      mergeStaticGeometries([
+        // Main compact body (34 x 3.2 x 18 cm)
+        { geo: new THREE.BoxGeometry(34, 3.0, 18), pos: [0, 1.7, 0] },
+        // 4 subtle rubber feet
+        { geo: new THREE.CylinderGeometry(0.9, 1.0, 0.35, 10), pos: [-14.5, 0.18, -7] },
+        { geo: new THREE.CylinderGeometry(0.9, 1.0, 0.35, 10), pos: [14.5, 0.18, -7] },
+        { geo: new THREE.CylinderGeometry(0.9, 1.0, 0.35, 10), pos: [-14.5, 0.18, 7] },
+        { geo: new THREE.CylinderGeometry(0.9, 1.0, 0.35, 10), pos: [14.5, 0.18, 7] },
+        // Pitch/Mod mini joystick base & stick
+        { geo: new THREE.CylinderGeometry(1.1, 1.3, 0.6, 12), pos: [-13.8, 3.4, -3.5] },
+        { geo: new THREE.CylinderGeometry(0.35, 0.45, 1.8, 10), pos: [-13.8, 4.3, -3.5] },
+        // Recessed keybed lip
+        { geo: new THREE.BoxGeometry(32.4, 0.5, 9.8), pos: [0, 3.2, 3.4] }
+      ]),
+      darkMat
+    );
+    midiChassis.castShadow = true;
+    midiChassis.receiveShadow = true;
+
+    // Sleek crimson side cheek accents
+    const midiAccentMat = new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.36, metalness: 0.25 });
+    const midiAccents = new THREE.Mesh(
+      mergeStaticGeometries([
+        { geo: new THREE.BoxGeometry(0.65, 3.1, 18.2), pos: [-17.1, 1.7, 0] },
+        { geo: new THREE.BoxGeometry(0.65, 3.1, 18.2), pos: [17.1, 1.7, 0] },
+        // Joystick cap
+        { geo: new THREE.SphereGeometry(0.65, 10, 8), pos: [-13.8, 5.2, -3.5] }
+      ]),
+      midiAccentMat
+    );
+    midiAccents.userData.skipReflectorLayer = true;
+
+    // 25-key miniature keybed (using shared keysTex with cloned UV repeat for ~2 octaves)
+    const midiKeysTex = keysTex.clone();
+    midiKeysTex.repeat.set(0.42, 1);
+    midiKeysTex.needsUpdate = true;
+    const midiKeybed = new THREE.Mesh(
+      new THREE.PlaneGeometry(31.2, 8.8),
+      new THREE.MeshStandardMaterial({ map: midiKeysTex, roughness: 0.22 })
+    );
+    midiKeybed.rotation.x = -Math.PI / 2;
+    midiKeybed.position.set(0, 3.48, 3.4);
+
+    // 8 backlit MPC drum pads (2 rows x 4 cols)
+    const padParts = [];
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 4; c++) {
+        padParts.push({
+          geo: new THREE.BoxGeometry(2.8, 0.5, 2.6),
+          pos: [-8.8 + c * 3.5, 3.45, -6.2 + r * 3.3]
+        });
+      }
+    }
+    const midiPads = new THREE.Mesh(
+      mergeStaticGeometries(padParts),
+      new THREE.MeshStandardMaterial({
+        color: '#2a2d36',
+        emissive: '#f97316',
+        emissiveIntensity: 0.42,
+        roughness: 0.55
+      })
+    );
+    midiPads.userData.skipReflectorLayer = true;
+
+    // 4 rotary encoder knobs + tiny OLED screen
+    const knobParts = [];
+    for (let k = 0; k < 4; k++) {
+      knobParts.push({
+        geo: new THREE.CylinderGeometry(0.85, 0.95, 1.4, 14),
+        pos: [5.2 + k * 3.1, 3.9, -5.8]
+      });
+    }
+    const midiKnobs = new THREE.Mesh(mergeStaticGeometries(knobParts), brushedMetalMat);
+    midiKnobs.userData.skipReflectorLayer = true;
+
+    const midiOled = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 1.8),
+      new THREE.MeshStandardMaterial({ color: '#0ea5e9', emissive: '#38bdf8', emissiveIntensity: 0.85 })
+    );
+    midiOled.rotation.x = -Math.PI / 2;
+    midiOled.position.set(10.0, 3.26, -2.8);
+    midiOled.userData.skipReflectorLayer = true;
+
+    midi25Group.add(midiChassis, midiAccents, midiKeybed, midiPads, midiKnobs, midiOled);
+
+    // --- F) COMPACT STUDIO AUDIO INTERFACE (Scarlett-style anodized red/black box under monitor) ---
+    const audioInterfaceGroup = new THREE.Group();
+    audioInterfaceGroup.position.set(-27.0, topY + 0.35, -10.0);
+    audioInterfaceGroup.visible = false;
+
+    const interfaceRedMat = new THREE.MeshPhysicalMaterial({
+      color: '#b91c1c',
+      roughness: 0.28,
+      metalness: 0.72,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.22
+    });
+    const interfaceBody = new THREE.Mesh(new THREE.BoxGeometry(10.0, 4.4, 14.4), interfaceRedMat);
+    interfaceBody.position.y = 2.35;
+    interfaceBody.castShadow = true;
+    interfaceBody.receiveShadow = true;
+
+    const interfaceFace = new THREE.Mesh(
+      new THREE.BoxGeometry(0.35, 3.9, 13.8),
+      new THREE.MeshPhysicalMaterial({ color: '#111318', roughness: 0.14, metalness: 0.2, clearcoat: 0.8 })
+    );
+    interfaceFace.position.set(4.95, 2.35, 0);
+    interfaceFace.userData.skipReflectorLayer = true;
+
+    // 2 XLR/TRS combo inputs + metallic gain knobs + large monitor knob
+    const interfaceHardware = new THREE.Mesh(
+      mergeStaticGeometries([
+        // 2 XLR/TRS combo jacks on front (+X) face
+        { geo: new THREE.CylinderGeometry(1.1, 1.1, 0.5, 16), pos: [5.15, 2.35, -4.6], rot: [0, 0, Math.PI / 2] },
+        { geo: new THREE.CylinderGeometry(1.1, 1.1, 0.5, 16), pos: [5.15, 2.35, -1.6], rot: [0, 0, Math.PI / 2] },
+        // 2 metallic gain knobs
+        { geo: new THREE.CylinderGeometry(0.75, 0.82, 1.1, 16), pos: [5.5, 2.75, 1.2], rot: [0, 0, Math.PI / 2] },
+        { geo: new THREE.CylinderGeometry(0.75, 0.82, 1.1, 16), pos: [5.5, 2.75, 3.3], rot: [0, 0, Math.PI / 2] },
+        // Large main monitor volume knob
+        { geo: new THREE.CylinderGeometry(1.15, 1.25, 1.35, 18), pos: [5.6, 2.45, 5.6], rot: [0, 0, Math.PI / 2] }
+      ]),
+      brushedMetalMat
+    );
+    interfaceHardware.userData.skipReflectorLayer = true;
+
+    // Signature glowing green gain-halo LED rings
+    const interfaceLedMesh = new THREE.Mesh(
+      mergeStaticGeometries([
+        { geo: new THREE.TorusGeometry(0.92, 0.12, 8, 20), pos: [5.18, 2.75, 1.2], rot: [0, Math.PI / 2, 0] },
+        { geo: new THREE.TorusGeometry(0.92, 0.12, 8, 20), pos: [5.18, 2.75, 3.3], rot: [0, Math.PI / 2, 0] }
+      ]),
+      new THREE.MeshStandardMaterial({ color: '#22c55e', emissive: '#22c55e', emissiveIntensity: 1.45 })
+    );
+    interfaceLedMesh.userData.skipReflectorLayer = true;
+
+    audioInterfaceGroup.add(interfaceBody, interfaceFace, interfaceHardware, interfaceLedMesh);
 
     // Unified single constant PointLight covering PC + Monitor glow (0 shader recompiles)
     const deskGlowLight = new THREE.PointLight('#4fc3f7', 44, 130, 1.15);
     deskGlowLight.position.set(-14, deskY + 27, -20);
     deskGlowLight.visible = true;
     deskGlowLight.userData.nominalIntensity = 44;
-    g.add(monArmMesh, monScreen, deskGlowLight);
+    g.add(
+      singleMonitorGroup,
+      dualMonitorGroup,
+      ultrawideMonitorGroup,
+      lightBarGroup,
+      midi25Group,
+      audioInterfaceGroup,
+      deskGlowLight
+    );
 
     // Compact Studio Speakers (cabinets + acoustic cones + subtle driver rings)
     const speakerBoxParts = [];
@@ -676,6 +941,46 @@ export function createCoreFurniture(registerMovable) {
       { lx: -41, lz:  80 }
     ];
 
+    const deskSetup = {
+      monitors: 'single', // 'single' | 'dual' | 'ultrawide'
+      midi25: false,
+      audioInterface: false,
+      lightBar: false
+    };
+
+    function syncLightBarPosition() {
+      if (deskSetup.monitors === 'dual') {
+        lightBarGroup.position.set(-28.2, topY + 46.25, -20);
+        lightBarGroup.rotation.y = -0.16;
+      } else if (deskSetup.monitors === 'ultrawide') {
+        lightBarGroup.position.set(-28.8, topY + 48.0, 5);
+        lightBarGroup.rotation.y = 0.03;
+      } else {
+        lightBarGroup.position.set(-28.8, topY + 42.55, 5);
+        lightBarGroup.rotation.y = 0.04;
+      }
+    }
+    syncLightBarPosition();
+
+    function syncDefaultMonitorTexture(customImageData) {
+      const isUltra = deskSetup.monitors === 'ultrawide';
+      monDisplayMat.userData.targetAspect = isUltra ? (77.6 / 31.6) : (52.0 / 29.2);
+      if (!customImageData) {
+        const defaultTex = isUltra ? monitorUltrawideTex : monitorTex;
+        monDisplayMat.map = defaultTex;
+        monDisplayMat.emissiveMap = defaultTex;
+        monDisplayMat.needsUpdate = true;
+        const link = monDisplayMat.userData._vaultLink;
+        if (link) {
+          [link.lofi, link.mirror].forEach((proxy) => {
+            if (!proxy) return;
+            proxy.emissiveMap = defaultTex;
+            proxy.needsUpdate = true;
+          });
+        }
+      }
+    }
+
     const item = registerMovable({
       id: 'desk',
       name: 'Escritorio en L (80 cm)',
@@ -689,8 +994,27 @@ export function createCoreFurniture(registerMovable) {
       samplePts: lShapePts,
       customizableFinish: true,
       customImageData: null,
+      deskSetup,
       setFinish(hex) {
         melamineMat.color.set(hex);
+      },
+      setDeskSetup(patch = {}) {
+        if (patch && typeof patch === 'object') {
+          if (patch.monitors === 'single' || patch.monitors === 'dual' || patch.monitors === 'ultrawide') {
+            deskSetup.monitors = patch.monitors;
+          }
+          if (typeof patch.midi25 === 'boolean') deskSetup.midi25 = patch.midi25;
+          if (typeof patch.audioInterface === 'boolean') deskSetup.audioInterface = patch.audioInterface;
+          if (typeof patch.lightBar === 'boolean') deskSetup.lightBar = patch.lightBar;
+        }
+        singleMonitorGroup.visible = deskSetup.monitors === 'single';
+        dualMonitorGroup.visible = deskSetup.monitors === 'dual';
+        ultrawideMonitorGroup.visible = deskSetup.monitors === 'ultrawide';
+        midi25Group.visible = deskSetup.midi25;
+        audioInterfaceGroup.visible = deskSetup.audioInterface;
+        lightBarGroup.visible = deskSetup.lightBar;
+        syncLightBarPosition();
+        syncDefaultMonitorTexture(this.customImageData);
       },
       setCustomImage(dataUrl, onLoaded) {
         if (dataUrl) {
@@ -701,17 +1025,7 @@ export function createCoreFurniture(registerMovable) {
           monDisplayMat.userData._customTexReqId = (monDisplayMat.userData._customTexReqId || 0) + 1;
           const prevTex = monDisplayMat.userData._customUserTex;
           monDisplayMat.userData._customUserTex = null;
-          monDisplayMat.map = monitorTex;
-          monDisplayMat.emissiveMap = monitorTex;
-          monDisplayMat.needsUpdate = true;
-          const link = monDisplayMat.userData._vaultLink;
-          if (link) {
-            [link.lofi, link.mirror].forEach((proxy) => {
-              if (!proxy) return;
-              proxy.emissiveMap = monitorTex;
-              proxy.needsUpdate = true;
-            });
-          }
+          syncDefaultMonitorTexture(null);
           if (prevTex && !prevTex.userData?.shared) prevTex.dispose();
           onLoaded?.();
         }
@@ -834,57 +1148,225 @@ export function createCoreFurniture(registerMovable) {
     mattress.receiveShadow = true;
     g.add(mattress);
 
-    function makePlumpPillow() {
-      const pGeo = new THREE.BoxGeometry(50, 4, 34, 24, 6, 18);
+    // 1. Plump, softly contoured sleeping pillows (2) + decorative accent throw cushions (2)
+    const pillowMat = new THREE.MeshPhysicalMaterial({
+      color: '#f5f2ec',
+      normalMap: fabricNormal,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughness: 0.88,
+      sheen: 0.85,
+      sheenRoughness: 0.72,
+      sheenColor: new THREE.Color('#ffffff'),
+      envMapIntensity: 0.48
+    });
+    pillowMat.userData.dynamicMaterial = true;
+
+    const cushionMat = new THREE.MeshPhysicalMaterial({
+      color: '#3b4d63',
+      normalMap: fabricNormal,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.90,
+      sheen: 0.88,
+      sheenRoughness: 0.76,
+      sheenColor: new THREE.Color('#ffffff'),
+      envMapIntensity: 0.45
+    });
+    cushionMat.userData.dynamicMaterial = true;
+
+    function makePlumpSleepingPillow() {
+      const pw = 53, pd = 36;
+      const pGeo = new THREE.BoxGeometry(pw, 4.4, pd, 26, 6, 20);
       const pAttr = pGeo.attributes.position;
       const pUv = pGeo.attributes.uv;
       for (let i = 0; i < pAttr.count; i++) {
         let px = pAttr.getX(i);
         let py = pAttr.getY(i);
         let pz = pAttr.getZ(i);
-        const u = (px + 25) / 50;
-        const v = (pz + 17) / 34;
-        const puff = Math.pow(Math.sin(u * Math.PI) * Math.sin(v * Math.PI), 0.72);
-        pz *= (0.86 + 0.14 * Math.sin(u * Math.PI));
-        px *= (0.90 + 0.10 * Math.sin(v * Math.PI));
-        const newY = py * 0.25 + (py >= 0 ? 1 : -0.65) * puff * 7.6;
+        const nx = px / (pw / 2); // -1..1
+        const nz = pz / (pd / 2); // -1..1
+        const u = (nx + 1) * 0.5;
+        const v = (nz + 1) * 0.5;
+        const puff = Math.pow(Math.max(0, Math.sin(u * Math.PI) * Math.sin(v * Math.PI)), 0.64);
+        // Gentle pinched/gathered corners + organic side waist
+        const cornerPinch = Math.abs(nx * nz);
+        px *= (0.91 + 0.09 * Math.sin(v * Math.PI) - cornerPinch * 0.04);
+        pz *= (0.88 + 0.12 * Math.sin(u * Math.PI) - cornerPinch * 0.04);
+        // Subtle natural center crease
+        const softDimple = Math.sin(nx * Math.PI * 1.5) * Math.cos(nz * Math.PI) * 0.25;
+        const newY = py * 0.22 + (py >= 0 ? 1.0 : -0.62) * puff * 10.2 + (py > 0 ? softDimple : 0);
         pAttr.setXYZ(i, px, newY, pz);
-        pUv.setXY(i, u * 0.45, v * 0.35);
+        pUv.setXY(i, u * 0.6, v * 0.45);
       }
       pGeo.computeVertexNormals();
-      const mesh = new THREE.Mesh(pGeo, sheetMat);
+      const mesh = new THREE.Mesh(pGeo, pillowMat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       return mesh;
     }
 
-    const pillowL = makePlumpPillow();
-    pillowL.position.set(-28, 58.2, -D / 2 + 25);
-    pillowL.rotation.x = 0.14;
-    pillowL.rotation.y = 0.05;
+    function makeAccentThrowCushion(cw = 35, ch = 32) {
+      // Upright sculpted square-ish accent cushion (width X, height Y, thickness Z)
+      const cGeo = new THREE.BoxGeometry(cw, ch, 4.0, 20, 20, 6);
+      const cAttr = cGeo.attributes.position;
+      const cUv = cGeo.attributes.uv;
+      for (let i = 0; i < cAttr.count; i++) {
+        let cx = cAttr.getX(i);
+        let cy = cAttr.getY(i);
+        let cz = cAttr.getZ(i);
+        const nx = cx / (cw / 2);
+        const ny = cy / (ch / 2);
+        const u = (nx + 1) * 0.5;
+        const v = (ny + 1) * 0.5;
+        const puff = Math.pow(Math.max(0, Math.sin(u * Math.PI) * Math.sin(v * Math.PI)), 0.62);
+        // Softly pinched corners like a real tailored throw cushion
+        const cornerPinch = Math.abs(nx * ny);
+        cx *= (0.92 + 0.08 * Math.sin(v * Math.PI) - cornerPinch * 0.05);
+        cy *= (0.92 + 0.08 * Math.sin(u * Math.PI) - cornerPinch * 0.05);
+        const newZ = cz * 0.25 + (cz >= 0 ? 1.0 : -0.82) * puff * 6.8;
+        cAttr.setXYZ(i, cx, cy, newZ);
+        cUv.setXY(i, u * 0.5, v * 0.5);
+      }
+      cGeo.computeVertexNormals();
+      const mesh = new THREE.Mesh(cGeo, cushionMat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
 
-    const pillowR = makePlumpPillow();
-    pillowR.position.set(28, 58.6, -D / 2 + 26);
-    pillowR.rotation.x = 0.18;
-    pillowR.rotation.y = -0.08;
-    g.add(pillowL, pillowR);
+    const pillowL = makePlumpSleepingPillow();
+    pillowL.position.set(-28.5, 59.8, -D / 2 + 23);
+    pillowL.rotation.x = 0.26;
+    pillowL.rotation.y = 0.06;
 
-    // Casually draped throw blanket with soft cloth folds & rounded drape
-    const blanketGeo = new THREE.BoxGeometry(122, 6.2, 54, 30, 5, 18);
+    const pillowR = makePlumpSleepingPillow();
+    pillowR.position.set(28.5, 60.0, -D / 2 + 24);
+    pillowR.rotation.x = 0.28;
+    pillowR.rotation.y = -0.07;
+
+    const cushionL = makeAccentThrowCushion(35, 31);
+    cushionL.position.set(-22.5, 66.8, -D / 2 + 40.5);
+    cushionL.rotation.x = -0.34;
+    cushionL.rotation.y = 0.14;
+    cushionL.rotation.z = 0.04;
+
+    const cushionR = makeAccentThrowCushion(34, 30);
+    cushionR.position.set(23.5, 66.2, -D / 2 + 41.5);
+    cushionR.rotation.x = -0.36;
+    cushionR.rotation.y = -0.16;
+    cushionR.rotation.z = -0.04;
+
+    g.add(pillowL, pillowR, cushionL, cushionR);
+
+    // 2. Plush Folded-Down Cubrelecho / Duvet (lower ~76% of mattress + soft side overhang + folded top cuff)
+    const duvetMat = new THREE.MeshPhysicalMaterial({
+      color: '#e8e2d8',
+      normalMap: duvetNormal,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.88,
+      sheen: 0.78,
+      sheenRoughness: 0.75,
+      sheenColor: new THREE.Color('#ffffff'),
+      envMapIntensity: 0.48
+    });
+    duvetMat.userData.dynamicMaterial = true;
+
+    const duvetGroup = new THREE.Group();
+
+    // Main duvet body: covers z = -49 to +97 (146 cm = 76.8% of 190 cm mattress)
+    const duvetLen = 146;
+    const duvetW = 124;
+    const duvetGeo = new THREE.BoxGeometry(duvetW, 5.4, duvetLen, 36, 5, 36);
+    const dPos = duvetGeo.attributes.position;
+    const dUv = duvetGeo.attributes.uv;
+    for (let i = 0; i < dPos.count; i++) {
+      let dx = dPos.getX(i);
+      let dy = dPos.getY(i);
+      let dz = dPos.getZ(i);
+
+      const ax = Math.abs(dx) / (duvetW / 2); // 0..1
+      const nz = dz / (duvetLen / 2);         // -1 (top fold) .. +1 (foot)
+
+      // Smooth side overhang draping down over mattress edges (|x| > 53)
+      const sideT = Math.max(0, (ax - 0.84) / 0.16);
+      const sideDrop = Math.pow(sideT, 1.85) * 14.5;
+      // Smooth foot overhang draping down over foot of mattress (nz > 0.86)
+      const footT = Math.max(0, (nz - 0.86) / 0.14);
+      const footDrop = Math.pow(footT, 1.9) * 12.5;
+      // Soft rounded tuck at top edge
+      const topT = Math.max(0, (-nz - 0.90) / 0.10);
+      const topBevel = Math.pow(topT, 2.0) * 1.6;
+
+      // Gentle plush loft in center + subtle organic cloth undulations
+      const loft = Math.cos(Math.min(1, ax) * Math.PI * 0.5) * 1.45;
+      const ripple = Math.sin(dx * 0.08 + dz * 0.045) * 0.48 + Math.cos(dz * 0.07 - dx * 0.05) * 0.35;
+
+      dy = dy + (dy > 0 ? loft + ripple : ripple * 0.35) - sideDrop - footDrop - topBevel;
+
+      // Keep draped corners softly rounded
+      if (ax > 0.90 && nz > 0.88) {
+        dx *= 0.975;
+        dz *= 0.975;
+      }
+
+      dPos.setXYZ(i, dx, dy, dz);
+      dUv.setXY(i, (dx + duvetW / 2) / duvetW, (dz + duvetLen / 2) / duvetLen);
+    }
+    duvetGeo.computeVertexNormals();
+    const duvetBody = new THREE.Mesh(duvetGeo, duvetMat);
+    duvetBody.position.set(0, 56.2, 24); // z spans -49 .. +97
+    duvetBody.castShadow = true;
+    duvetBody.receiveShadow = true;
+
+    // Neat folded-back top cuff exposing the fitted bedsheet near the pillows
+    const cuffLen = 22;
+    const cuffW = 125.5;
+    const cuffGeo = new THREE.BoxGeometry(cuffW, 3.6, cuffLen, 32, 4, 12);
+    const cfPos = cuffGeo.attributes.position;
+    const cfUv = cuffGeo.attributes.uv;
+    for (let i = 0; i < cfPos.count; i++) {
+      let cx = cfPos.getX(i);
+      let cy = cfPos.getY(i);
+      let cz = cfPos.getZ(i);
+
+      const ax = Math.abs(cx) / (cuffW / 2);
+      const az = Math.abs(cz) / (cuffLen / 2);
+
+      const sideT = Math.max(0, (ax - 0.84) / 0.16);
+      const sideDrop = Math.pow(sideT, 1.85) * 13.5;
+      const rollBevel = Math.pow(Math.max(0, (az - 0.72) / 0.28), 2.0) * 1.65;
+      const loft = Math.cos(Math.min(1, ax) * Math.PI * 0.5) * 1.1;
+      const wave = Math.sin(cx * 0.09 + cz * 0.14) * 0.35;
+
+      cy = cy + (cy > 0 ? loft + wave : wave * 0.3) - sideDrop - rollBevel;
+      cfPos.setXYZ(i, cx, cy, cz);
+      cfUv.setXY(i, (cx + cuffW / 2) / cuffW, (cz + cuffLen / 2) / (duvetLen * 0.5));
+    }
+    cuffGeo.computeVertexNormals();
+    const duvetCuff = new THREE.Mesh(cuffGeo, duvetMat);
+    duvetCuff.position.set(0, 59.0, -37.5); // sits neatly along top fold of duvet (-48.5 .. -26.5)
+    duvetCuff.castShadow = true;
+    duvetCuff.receiveShadow = true;
+
+    duvetGroup.add(duvetBody, duvetCuff);
+    g.add(duvetGroup);
+
+    // 3. Casually draped pie de cama / throw blanket across the foot of the bed over the duvet
+    const blanketGeo = new THREE.BoxGeometry(127.5, 4.6, 50, 32, 5, 18);
     const bPos = blanketGeo.attributes.position;
     for (let i = 0; i < bPos.count; i++) {
       let bx = bPos.getX(i);
       let by = bPos.getY(i);
       let bz = bPos.getZ(i);
-      const ax = Math.abs(bx) / 61;
-      const az = Math.abs(bz) / 27;
-      const edgeDropX = Math.pow(Math.max(0, ax - 0.84) / 0.16, 1.8) * 6.2;
-      const edgeDropZ = Math.pow(Math.max(0, az - 0.82) / 0.18, 2.0) * 2.4;
-      const fold = Math.sin(bx * 0.14 + bz * 0.09) * 0.85 + Math.cos(bz * 0.22) * 0.55;
-      by = by - edgeDropX - edgeDropZ + (by > 0 ? fold : fold * 0.3);
+      const ax = Math.abs(bx) / (127.5 / 2);
+      const az = Math.abs(bz) / 25;
+      const edgeDropX = Math.pow(Math.max(0, (ax - 0.83) / 0.17), 1.82) * 15.8;
+      const edgeDropZ = Math.pow(Math.max(0, (az - 0.82) / 0.18), 2.0) * 1.9;
+      const loft = Math.cos(Math.min(1, ax) * Math.PI * 0.5) * 1.05;
+      const fold = Math.sin(bx * 0.13 + bz * 0.09) * 0.72 + Math.cos(bz * 0.21) * 0.45;
+      by = by + (by > 0 ? loft + fold : fold * 0.3) - edgeDropX - edgeDropZ;
       if (ax > 0.92 && az > 0.88) {
-        bx *= 0.96;
-        bz *= 0.96;
+        bx *= 0.97;
+        bz *= 0.97;
       }
       bPos.setXYZ(i, bx, by, bz);
     }
@@ -899,14 +1381,18 @@ export function createCoreFurniture(registerMovable) {
     });
     blanketMat.userData.dynamicMaterial = true;
     const blanket = new THREE.Mesh(blanketGeo, blanketMat);
-    blanket.position.set(0, 55.2, D / 2 - 35);
+    const BLANKET_Y_WITH_DUVET = 59.4;
+    const BLANKET_Y_NO_DUVET = 56.2;
+    blanket.position.set(0, BLANKET_Y_WITH_DUVET, D / 2 - 34);
     blanket.castShadow = true;
     blanket.receiveShadow = true;
     g.add(blanket);
 
     const bedState = {
       sheetStyle: 'floral',
-      sheetHex: '#f2f1ec',
+      sheetHex: '#f4f1ea',
+      duvetColor: '#e8e2d8',
+      pillowColor: '#f5f2ec',
       blanketColor: '#3b4d63'
     };
 
@@ -914,15 +1400,36 @@ export function createCoreFurniture(registerMovable) {
       bedState.sheetStyle = styleKey;
       if (customHex) bedState.sheetHex = customHex;
       sheetMat.map = makeBedsheetMap(styleKey, bedState.sheetHex);
+      sheetMat.needsUpdate = true;
+    }
+
+    function setDuvetStyle(colorOrNone) {
+      bedState.duvetColor = colorOrNone;
+      if (colorOrNone === 'none') {
+        duvetGroup.visible = false;
+        blanket.position.y = BLANKET_Y_NO_DUVET;
+      } else {
+        duvetGroup.visible = true;
+        duvetMat.color.set(colorOrNone);
+        blanket.position.y = BLANKET_Y_WITH_DUVET;
+      }
+    }
+
+    function setPillowStyle(color) {
+      if (!color) return;
+      bedState.pillowColor = color;
+      pillowMat.color.set(color);
     }
 
     function setBlanketStyle(colorOrNone) {
       bedState.blanketColor = colorOrNone;
       if (colorOrNone === 'none') {
         blanket.visible = false;
+        cushionMat.color.set('#c9b9a6');
       } else {
         blanket.visible = true;
         blanketMat.color.set(colorOrNone);
+        cushionMat.color.set(colorOrNone);
       }
     }
 
@@ -939,6 +1446,8 @@ export function createCoreFurniture(registerMovable) {
       surfaceTopY: 55,
       bedState,
       setBedsheetStyle,
+      setDuvetStyle,
+      setPillowStyle,
       setBlanketStyle
     });
   }

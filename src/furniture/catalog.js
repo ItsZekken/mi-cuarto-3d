@@ -32,9 +32,9 @@ export const CATALOG = {
   zapatero:    { cat: 'muebles', name: 'Zapatero 3 niv',   w: 75,  d: 28,  h: 60,  y: 0,   color: '#1e2024', elevatable: false, wallMount: false, customizableFinish: true, isSurfaceSupport: true, surfaceTopOffset: 60 },
   puff:        { cat: 'muebles', name: 'Puff bouclé',      w: 72,  d: 72,  h: 40,  y: 0,   color: '#ede8de', elevatable: false, wallMount: false, customizableFinish: true },
   cortina:                { cat: 'muebles', name: 'Cortina Clóset',     w: 153,   d: 8,   h: 230, y: 0,   color: '#eae5da', elevatable: false, wallMount: true,  customizableFinish: true, closetOnlySnap: true, defaultPos: { x: 3.5, z: 274.0, rotY: Math.PI / 2 } },
-  closet_listones:        { cat: 'muebles', name: 'Clóset Listones',    w: 152.4, d: 6.4, h: 233, y: 0,   color: '#b8895a', elevatable: false, wallMount: true,  customizableFinish: true, isClosetDoor: true, closetOnlySnap: true, defaultPos: { x: 3.1, z: 273.7, rotY: Math.PI / 2 } },
-  closet_vidrio:          { cat: 'muebles', name: 'Clóset Vidrio/Alum', w: 152.4, d: 6.4, h: 233, y: 0,   color: '#1e2024', elevatable: false, wallMount: true,  customizableFinish: true, isClosetDoor: true, closetOnlySnap: true, defaultPos: { x: 3.1, z: 273.7, rotY: Math.PI / 2 } },
-  closet_liso:            { cat: 'muebles', name: 'Clóset Minimal',     w: 152.4, d: 6.4, h: 233, y: 0,   color: '#ebe6dc', elevatable: false, wallMount: true,  customizableFinish: true, isClosetDoor: true, closetOnlySnap: true, defaultPos: { x: 3.1, z: 273.7, rotY: Math.PI / 2 } },
+  closet_listones:        { cat: 'muebles', name: 'Clóset Listones',    w: 150, d: 4.4, h: 233, y: 0, color: '#b8895a', elevatable: false, wallMount: true, customizableFinish: true, isClosetDoor: true, closetOnlySnap: true, defaultPos: { x: 2.0, z: 274.0, rotY: Math.PI / 2 } },
+  closet_vidrio:          { cat: 'muebles', name: 'Clóset Vidrio/Alum', w: 150, d: 4.4, h: 233, y: 0, color: '#1e2024', elevatable: false, wallMount: true, customizableFinish: true, isClosetDoor: true, closetOnlySnap: true, defaultPos: { x: 2.0, z: 274.0, rotY: Math.PI / 2 } },
+  closet_liso:            { cat: 'muebles', name: 'Clóset Minimal',     w: 150, d: 4.4, h: 233, y: 0, color: '#ebe6dc', elevatable: false, wallMount: true, customizableFinish: true, isClosetDoor: true, closetOnlySnap: true, defaultPos: { x: 2.0, z: 274.0, rotY: Math.PI / 2 } },
   escritorio:             { cat: 'muebles', name: 'Mesa recta 80cm',    w: 120,   d: 60,  h: DESK_HEIGHT, y: 0, color: '#f4f0e6', elevatable: false, wallMount: false, customizableFinish: true, isSurfaceSupport: true, surfaceTopOffset: DESK_HEIGHT },
 
   alfombra:               { cat: 'deco',    name: 'Alfombra tejida',    w: 160,   d: 110, h: 1.5, y: 0,   color: '#ebe6dc', elevatable: false, wallMount: false, isRug: true, customizableFinish: true },
@@ -663,28 +663,69 @@ export function createCatalogSpawner(registerMovable) {
     } else if (type === 'closet_listones' || type === 'closet_vidrio' || type === 'closet_liso') {
       isClosetDoor = true;
       closetOnlySnap = true;
-      const darkAlumMat = new THREE.MeshStandardMaterial({ color: '#1b1d23', roughness: 0.36, metalness: 0.72 });
+
+      const trackD = Math.max(4.2, d);
+      const darkAlumMat = new THREE.MeshStandardMaterial({ color: '#20232a', roughness: 0.32, metalness: 0.78 });
+      const silverAlumMat = new THREE.MeshStandardMaterial({ color: '#c0c5ce', roughness: 0.28, metalness: 0.80 });
+      const recessPocketMat = new THREE.MeshStandardMaterial({ color: '#0d0e12', roughness: 0.88, metalness: 0.15 });
+
+      // Slim dual-channel top & bottom aluminum sliding rail track + side end-stops
+      const jambW = 1.2;
+      const topTrackH = 2.6;
+      const botTrackH = 0.9;
       const railParts = [
-        { geo: new THREE.BoxGeometry(w, 2.8, d), pos: [0, h - 1.4, 0] },
-        { geo: new THREE.BoxGeometry(w, 1.0, d), pos: [0, 0.5, 0] },
-        { geo: new THREE.BoxGeometry(1.8, h - 3.8, d), pos: [-w / 2 + 0.9, h / 2, 0] },
-        { geo: new THREE.BoxGeometry(1.8, h - 3.8, d), pos: [w / 2 - 0.9, h / 2, 0] }
+        // Top sliding rail housing + central dual-track divider
+        { geo: new THREE.BoxGeometry(w, topTrackH, trackD), pos: [0, h - topTrackH / 2 - 0.1, 0] },
+        { geo: new THREE.BoxGeometry(w - jambW * 2, 0.7, 0.4), pos: [0, h - topTrackH - 0.4, 0] },
+        // Bottom aluminum floor track + front (z=+1.0) & rear (z=-1.0) guide rails
+        { geo: new THREE.BoxGeometry(w, botTrackH, trackD), pos: [0, botTrackH / 2 + 0.05, 0] },
+        { geo: new THREE.BoxGeometry(w - jambW * 2, 0.4, 0.36), pos: [0, botTrackH + 0.22, 1.0] },
+        { geo: new THREE.BoxGeometry(w - jambW * 2, 0.4, 0.36), pos: [0, botTrackH + 0.22, -1.0] },
+        // Slim vertical side channels
+        { geo: new THREE.BoxGeometry(jambW, h - topTrackH - botTrackH - 0.2, trackD), pos: [-w / 2 + jambW / 2, botTrackH + (h - topTrackH - botTrackH) / 2, 0] },
+        { geo: new THREE.BoxGeometry(jambW, h - topTrackH - botTrackH - 0.2, trackD), pos: [w / 2 - jambW / 2, botTrackH + (h - topTrackH - botTrackH) / 2, 0] }
       ];
 
-      const leafW = (w - 3.6) * 0.515;
-      const leafH = h - 3.8;
-      const leafY = 1.0 + leafH / 2;
-      const xL = -(w - 3.6) * 0.2425;
-      const xR = (w - 3.6) * 0.2425;
-      const zL = -1.35;
-      const zR = 1.25;
+      // Two overlapping sliding leaves (~2 cm center overlap when closed)
+      const innerW = w - jambW * 2;
+      const centerOverlap = 2.0;
+      const leafW = innerW * 0.5 + centerOverlap * 0.5;
+      const leafH = h - topTrackH - botTrackH - 0.6;
+      const leafY = botTrackH + 0.3 + leafH / 2;
+      const xL = -innerW * 0.5 + leafW * 0.5;
+      const xR = innerW * 0.5 - leafW * 0.5;
+      const zFront = 1.0;
+      const zRear = -1.0;
       doorXL = xL;
       doorXR = xR;
 
+      // Front track leaf (left) slides smoothly over rear track leaf (right)
       leftLeafGroup = new THREE.Group();
-      leftLeafGroup.position.set(xL, 0, 0);
+      leftLeafGroup.position.set(xL, 0, zFront);
       rightLeafGroup = new THREE.Group();
-      rightLeafGroup.position.set(xR, 0, 0);
+      rightLeafGroup.position.set(xR, 0, zRear);
+
+      // Helper: sleek vertical recessed handle/pull on the outer edge of each sliding leaf
+      const addRecessedHandle = (targetGroup, hx, frontZ, bezelMat) => {
+        const handleH = 36;
+        const handleY = 108;
+        const bezelMesh = new THREE.Mesh(
+          mergeStaticGeometries([
+            { geo: new THREE.BoxGeometry(2.2, 0.7, 0.14), pos: [hx, handleY + handleH / 2 - 0.35, frontZ + 0.05] },
+            { geo: new THREE.BoxGeometry(2.2, 0.7, 0.14), pos: [hx, handleY - handleH / 2 + 0.35, frontZ + 0.05] },
+            { geo: new THREE.BoxGeometry(0.45, handleH, 0.14), pos: [hx - 0.88, handleY, frontZ + 0.05] },
+            { geo: new THREE.BoxGeometry(0.45, handleH, 0.14), pos: [hx + 0.88, handleY, frontZ + 0.05] }
+          ]),
+          bezelMat
+        );
+        bezelMesh.userData.skipReflectorLayer = true;
+
+        const pocket = new THREE.Mesh(new THREE.BoxGeometry(1.32, handleH - 1.4, 0.08), recessPocketMat);
+        pocket.position.set(hx, handleY, frontZ + 0.03);
+        pocket.userData.skipReflectorLayer = true;
+
+        targetGroup.add(bezelMesh, pocket);
+      };
 
       if (type === 'closet_listones') {
         const frameMesh = new THREE.Mesh(mergeStaticGeometries(railParts), darkAlumMat);
@@ -702,20 +743,26 @@ export function createCatalogSpawner(registerMovable) {
         });
 
         const slatsPerLeaf = 12;
-        const pitch = (leafW - 4.0) / slatsPerLeaf;
-        const buildListonesLeaf = (targetGroup, cz, handleOffsetX) => {
-          const panel = new THREE.Mesh(new THREE.BoxGeometry(leafW, leafH, 1.4), primaryMat);
-          panel.position.set(0, leafY, cz);
+        const buildListonesLeaf = (targetGroup, isLeft) => {
+          const panelDepth = 1.1;
+          const panel = new THREE.Mesh(new THREE.BoxGeometry(leafW, leafH, panelDepth), primaryMat);
+          panel.position.set(0, leafY, 0);
           panel.castShadow = true;
           panel.receiveShadow = true;
           targetGroup.add(panel);
 
-          const slatGeo = new THREE.BoxGeometry((leafW / slatsPerLeaf) * 0.62, leafH - 1.6, 0.85);
+          // Leave a clean outer vertical stile for the recessed pull
+          const outerPad = 4.8;
+          const innerPad = 1.2;
+          const slatSpan = leafW - outerPad - innerPad;
+          const slatStartX = isLeft ? (-leafW / 2 + outerPad) : (-leafW / 2 + innerPad);
+          const pitch = slatSpan / slatsPerLeaf;
+          const slatGeo = new THREE.BoxGeometry(pitch * 0.64, leafH - 1.4, 0.50);
           const slatInst = new THREE.InstancedMesh(slatGeo, primaryMat, slatsPerLeaf);
           slatInst.castShadow = true;
           slatInst.receiveShadow = true;
           for (let i = 0; i < slatsPerLeaf; i++) {
-            instDummy.position.set(-(leafW - 4.0) / 2 + pitch * (i + 0.5), leafY, cz + 1.12);
+            instDummy.position.set(slatStartX + pitch * (i + 0.5), leafY, panelDepth / 2 + 0.25);
             instDummy.rotation.set(0, 0, 0);
             instDummy.scale.set(1, 1, 1);
             instDummy.updateMatrix();
@@ -724,17 +771,15 @@ export function createCatalogSpawner(registerMovable) {
           slatInst.instanceMatrix.needsUpdate = true;
           targetGroup.add(slatInst);
 
-          const handle = new THREE.Mesh(new THREE.BoxGeometry(1.4, 38, 0.9), darkAlumMat);
-          handle.position.set(handleOffsetX, 108, cz + 1.15);
-          handle.userData.skipReflectorLayer = true;
-          targetGroup.add(handle);
+          const handleX = isLeft ? (-leafW / 2 + 2.4) : (leafW / 2 - 2.4);
+          addRecessedHandle(targetGroup, handleX, panelDepth / 2 + 0.16, darkAlumMat);
         };
 
-        buildListonesLeaf(leftLeafGroup, zL, -leafW / 2 + 2.8);
-        buildListonesLeaf(rightLeafGroup, zR, leafW / 2 - 2.8);
+        buildListonesLeaf(leftLeafGroup, true);
+        buildListonesLeaf(rightLeafGroup, false);
         g.add(leftLeafGroup, rightLeafGroup);
       } else if (type === 'closet_vidrio') {
-        primaryMat = new THREE.MeshStandardMaterial({ color, roughness: 0.34, metalness: 0.72 });
+        primaryMat = new THREE.MeshStandardMaterial({ color, roughness: 0.30, metalness: 0.76 });
         const outerFrameMesh = new THREE.Mesh(mergeStaticGeometries(railParts), primaryMat);
         outerFrameMesh.castShadow = true;
         outerFrameMesh.receiveShadow = true;
@@ -745,42 +790,48 @@ export function createCatalogSpawner(registerMovable) {
           roughness: 0.16,
           metalness: 0.24,
           transparent: true,
-          opacity: 0.80
+          opacity: 0.78
         });
 
-        const buildVidrioLeaf = (targetGroup, cz, handleOffsetX) => {
+        const buildVidrioLeaf = (targetGroup, isLeft) => {
+          const frameDepth = 1.5;
+          const outerStileW = 3.6;
+          const innerStileW = 2.4;
+          const leftStileW = isLeft ? outerStileW : innerStileW;
+          const rightStileW = isLeft ? innerStileW : outerStileW;
+
           const leafFrameParts = [
-            { geo: new THREE.BoxGeometry(2.4, leafH, 1.8), pos: [-leafW / 2 + 1.2, leafY, cz] },
-            { geo: new THREE.BoxGeometry(2.4, leafH, 1.8), pos: [leafW / 2 - 1.2, leafY, cz] },
-            { geo: new THREE.BoxGeometry(leafW, 2.6, 1.8), pos: [0, leafY + leafH / 2 - 1.3, cz] },
-            { geo: new THREE.BoxGeometry(leafW, 2.6, 1.8), pos: [0, leafY - leafH / 2 + 1.3, cz] }
+            { geo: new THREE.BoxGeometry(leftStileW, leafH, frameDepth), pos: [-leafW / 2 + leftStileW / 2, leafY, 0] },
+            { geo: new THREE.BoxGeometry(rightStileW, leafH, frameDepth), pos: [leafW / 2 - rightStileW / 2, leafY, 0] },
+            { geo: new THREE.BoxGeometry(leafW, 2.4, frameDepth), pos: [0, leafY + leafH / 2 - 1.2, 0] },
+            { geo: new THREE.BoxGeometry(leafW, 2.4, frameDepth), pos: [0, leafY - leafH / 2 + 1.2, 0] }
           ];
           [0.25, 0.5, 0.75].forEach((frac) => {
             leafFrameParts.push({
-              geo: new THREE.BoxGeometry(leafW - 3.0, 1.4, 1.7),
-              pos: [0, 1.0 + leafH * frac, cz]
+              geo: new THREE.BoxGeometry(leafW - leftStileW - rightStileW + 0.4, 1.3, frameDepth - 0.15),
+              pos: [(leftStileW - rightStileW) / 2, botTrackH + 0.3 + leafH * frac, 0]
             });
-          });
-          leafFrameParts.push({
-            geo: new THREE.BoxGeometry(1.2, 34, 0.9),
-            pos: [handleOffsetX, 108, cz + 1.15]
           });
 
           const leafAlumMesh = new THREE.Mesh(mergeStaticGeometries(leafFrameParts), primaryMat);
           leafAlumMesh.castShadow = true;
           leafAlumMesh.receiveShadow = true;
 
-          const leafGlassMesh = new THREE.Mesh(new THREE.BoxGeometry(leafW - 4.4, leafH - 5.0, 0.7), glassMat);
-          leafGlassMesh.position.set(0, leafY, cz);
+          const glassW = leafW - leftStileW - rightStileW + 0.4;
+          const leafGlassMesh = new THREE.Mesh(new THREE.BoxGeometry(glassW, leafH - 4.4, 0.6), glassMat);
+          leafGlassMesh.position.set((leftStileW - rightStileW) / 2, leafY, 0);
 
           targetGroup.add(leafAlumMesh, leafGlassMesh);
+
+          const handleX = isLeft ? (-leafW / 2 + outerStileW / 2) : (leafW / 2 - outerStileW / 2);
+          addRecessedHandle(targetGroup, handleX, frameDepth / 2, silverAlumMat);
         };
 
-        buildVidrioLeaf(leftLeafGroup, zL, -leafW / 2 + 3.2);
-        buildVidrioLeaf(rightLeafGroup, zR, leafW / 2 - 3.2);
+        buildVidrioLeaf(leftLeafGroup, true);
+        buildVidrioLeaf(rightLeafGroup, false);
         g.add(leftLeafGroup, rightLeafGroup);
       } else {
-        const frameMesh = new THREE.Mesh(mergeStaticGeometries(railParts), darkAlumMat);
+        const frameMesh = new THREE.Mesh(mergeStaticGeometries(railParts), silverAlumMat);
         frameMesh.castShadow = true;
         frameMesh.receiveShadow = true;
         g.add(frameMesh);
@@ -794,27 +845,26 @@ export function createCatalogSpawner(registerMovable) {
         });
 
         const trimMat = new THREE.MeshStandardMaterial({ color: '#c4a47c', roughness: 0.28, metalness: 0.75 });
-        const buildLisoLeaf = (targetGroup, cz, isLeft) => {
-          const panel = new THREE.Mesh(new THREE.BoxGeometry(leafW, leafH, 1.8), primaryMat);
-          panel.position.set(0, leafY, cz);
+        const buildLisoLeaf = (targetGroup, isLeft) => {
+          const panelDepth = 1.5;
+          const panel = new THREE.Mesh(new THREE.BoxGeometry(leafW, leafH, panelDepth), primaryMat);
+          panel.position.set(0, leafY, 0);
           panel.castShadow = true;
           panel.receiveShadow = true;
 
-          const edgeX = isLeft ? (-leafW / 2 + 0.6) : (leafW / 2 - 0.6);
-          const handleX = isLeft ? (-leafW / 2 + 2.4) : (leafW / 2 - 2.4);
-          const trimMesh = new THREE.Mesh(
-            mergeStaticGeometries([
-              { geo: new THREE.BoxGeometry(1.1, leafH - 4, 2.0), pos: [edgeX, leafY, cz + 0.1] },
-              { geo: new THREE.BoxGeometry(0.8, 36, 0.8), pos: [handleX, 108, cz + 1.2] }
-            ]),
-            trimMat
-          );
-          trimMesh.userData.skipReflectorLayer = true;
-          targetGroup.add(panel, trimMesh);
+          const edgeX = isLeft ? (-leafW / 2 + 0.45) : (leafW / 2 - 0.45);
+          const edgeTrim = new THREE.Mesh(new THREE.BoxGeometry(0.9, leafH - 1.2, panelDepth + 0.12), trimMat);
+          edgeTrim.position.set(edgeX, leafY, 0);
+          edgeTrim.userData.skipReflectorLayer = true;
+
+          targetGroup.add(panel, edgeTrim);
+
+          const handleX = isLeft ? (-leafW / 2 + 2.6) : (leafW / 2 - 2.6);
+          addRecessedHandle(targetGroup, handleX, panelDepth / 2, trimMat);
         };
 
-        buildLisoLeaf(leftLeafGroup, zL, true);
-        buildLisoLeaf(rightLeafGroup, zR, false);
+        buildLisoLeaf(leftLeafGroup, true);
+        buildLisoLeaf(rightLeafGroup, false);
         g.add(leftLeafGroup, rightLeafGroup);
       }
     } else if (type === 'escritorio') {
@@ -1532,10 +1582,10 @@ export function createCatalogSpawner(registerMovable) {
     if (isClosetDoor) {
       itemSpec.doorOpen = 0;
       itemSpec.setDoorOpen = function setDoorOpen(t) {
-        if (!rightLeafGroup) return;
+        if (!leftLeafGroup) return;
         const clamped = Math.max(0, Math.min(1, Number(t) || 0));
         this.doorOpen = clamped;
-        rightLeafGroup.position.x = doorXR - clamped * (doorXR - doorXL);
+        leftLeafGroup.position.x = doorXL + clamped * (w * 0.46);
       };
     }
 
