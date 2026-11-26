@@ -16,6 +16,7 @@ export function createInteractablesSystem({
   onDoorChanged,
   onClosetChanged,
   onLightsPoolChanged,
+  onMirrorTap,
   onVisualChange
 }) {
   const raycaster = new THREE.Raycaster();
@@ -33,9 +34,30 @@ export function createInteractablesSystem({
 
   let shirtSwayAmp = 0;
   let shirtSwayPhase = 0;
+  let shirtFocusIdx = 6;
 
-  const basketCur = { teal: 0, lime: 0 };
-  const basketGoal = { teal: 0, lime: 0 };
+  const basketCur = { teal: 0, lime: 0, kraft: 0 };
+  const basketGoal = { teal: 0, lime: 0, kraft: 0 };
+
+  let foldedPatT = 0;
+  const shoeNudges = new Map(); // pairIdx -> t (0..1)
+
+  let lanyardAmp = 0;
+  let lanyardPhase = 0;
+
+  let hwArtTilted = false;
+  let hwArtCur = 0;
+
+  // Desk micro-prop animations
+  let hpSwingAmp = 0;
+  let hpSwingPhase = 0;
+  let micNudgeAmp = 0;
+  let micNudgePhase = 0;
+  let gamepadPulseT = 0;
+  let smartGlowT = 0;
+  let mouseNudgeT = 0;
+  let mugClinkT = 0;
+  let cushionFluffT = 0;
 
   const closetGoals = new Map();  // item -> { left, right }
   const curtainGoals = new Map(); // item -> targetOpen
@@ -83,6 +105,9 @@ export function createInteractablesSystem({
     let closetLeaf = null;
     let interactable = null;
     let interactablePart = null;
+    let garmentIdx = undefined;
+    let shoePairIdx = undefined;
+    let pianoMidi = undefined;
     while (cur) {
       const ud = cur.userData;
       if (ud) {
@@ -90,15 +115,26 @@ export function createInteractablesSystem({
         if (!interactablePart && ud.interactablePart) interactablePart = ud.interactablePart;
         if (!closetLeaf && ud.closetLeaf) closetLeaf = ud.closetLeaf;
         if (!itemRef && ud.itemRef) itemRef = ud.itemRef;
+        if (garmentIdx === undefined && ud.garmentIdx !== undefined) garmentIdx = ud.garmentIdx;
+        if (shoePairIdx === undefined && ud.shoePairIdx !== undefined) shoePairIdx = ud.shoePairIdx;
+        if (pianoMidi === undefined && ud.pianoMidi !== undefined) pianoMidi = ud.pianoMidi;
       }
       cur = cur.parent;
     }
-    return { itemRef, closetLeaf, interactable, interactablePart };
+    return { itemRef, closetLeaf, interactable, interactablePart, garmentIdx, shoePairIdx, pianoMidi };
   }
 
   function classifyHit(hit, fpState) {
     const dist = hit.distance;
-    const { itemRef, closetLeaf, interactable, interactablePart } = findAncestryMeta(hit.object);
+    const {
+      itemRef,
+      closetLeaf,
+      interactable,
+      interactablePart,
+      garmentIdx,
+      shoePairIdx,
+      pianoMidi
+    } = findAncestryMeta(hit.object);
     const posture = fpState?.posture || 'STANDING';
     const isInBed = posture === 'LYING_BED' || posture === 'SITTING_BED_EDGE';
     const isSeated = posture === 'SEATED_CHAIR' || posture === 'USING_PC' || posture === 'PLAYING_PIANO';
@@ -106,57 +142,63 @@ export function createInteractablesSystem({
 
     // 1. Architectural interactables
     if (interactable === 'light_switch' && dist <= maxReach) {
-      return {
-        kind: 'light_switch',
-        label: 'luz',
-        distance: dist,
-        hit
-      };
+      return { kind: 'light_switch', label: 'luz', distance: dist, hit };
     }
 
     if (interactable === 'room_door' && dist <= maxReach) {
       const isOpen = doorGoal > 0.5;
-      return {
-        kind: 'room_door',
-        label: isOpen ? 'cerrar puerta' : 'abrir puerta',
-        distance: dist,
-        hit
-      };
+      return { kind: 'room_door', label: isOpen ? 'cerrar puerta' : 'abrir puerta', distance: dist, hit };
+    }
+
+    if (interactable === 'ac_temp' && acOn && dist <= (isInBed ? 420 : 275)) {
+      return { kind: 'ac_temp', label: `${acTemp}°`, distance: dist, hit };
     }
 
     if (interactable === 'ac_mabe' && dist <= (isInBed ? 420 : 275)) {
-      return {
-        kind: 'ac_mabe',
-        label: acOn ? 'apagar aire' : 'aire',
-        distance: dist,
-        hit
-      };
+      return { kind: 'ac_mabe', label: acOn ? 'apagar aire' : 'aire', distance: dist, hit };
+    }
+
+    if (interactable === 'mirror_self' && dist <= maxReach) {
+      return { kind: 'mirror_self', label: 'espejo', distance: dist, hit };
+    }
+
+    if (interactable === 'mirror_lanyard' && dist <= maxReach) {
+      return { kind: 'mirror_lanyard', label: 'carnet', distance: dist, hit };
+    }
+
+    if (interactable === 'hallway_art' && dist <= maxReach) {
+      return { kind: 'hallway_art', label: 'cuadro', distance: dist, hit };
     }
 
     if (interactable === 'closet_led' && dist <= maxReach) {
-      return {
-        kind: 'closet_led',
-        label: 'led clóset',
-        distance: dist,
-        hit
-      };
+      return { kind: 'closet_led', label: 'led clóset', distance: dist, hit };
     }
 
     if (interactable === 'closet_shirts' && dist <= maxReach) {
-      return {
-        kind: 'closet_shirts',
-        label: 'ropa',
-        distance: dist,
-        hit
-      };
+      return { kind: 'closet_shirts', garmentIdx: garmentIdx ?? 6, label: 'ropa', distance: dist, hit };
     }
 
-    if ((interactable === 'closet_basket_teal' || interactable === 'closet_basket_lime') && dist <= maxReach) {
-      const which = interactable === 'closet_basket_teal' ? 'teal' : 'lime';
+    if (interactable === 'closet_folded' && dist <= maxReach) {
+      return { kind: 'closet_folded', label: 'ropa doblada', distance: dist, hit };
+    }
+
+    if (interactable === 'closet_shoes' && dist <= maxReach) {
+      return { kind: 'closet_shoes', shoePairIdx: shoePairIdx ?? 0, label: 'zapatos', distance: dist, hit };
+    }
+
+    if (
+      (interactable === 'closet_basket_teal' ||
+       interactable === 'closet_basket_lime' ||
+       interactable === 'closet_basket_kraft') &&
+      dist <= maxReach
+    ) {
+      const which = interactable === 'closet_basket_teal'
+        ? 'teal'
+        : (interactable === 'closet_basket_lime' ? 'lime' : 'kraft');
       return {
         kind: 'closet_basket',
         which,
-        label: basketGoal[which] > 0.5 ? 'guardar' : 'canasta',
+        label: basketGoal[which] > 0.5 ? 'guardar' : 'caja',
         distance: dist,
         hit
       };
@@ -168,7 +210,6 @@ export function createInteractablesSystem({
     if (itemRef.isClosetDoor && dist <= maxReach) {
       let side = closetLeaf;
       if (!side) {
-        // Fallback: determine left/right in item local X
         const localPt = itemRef.group.worldToLocal(hit.point.clone());
         side = localPt.x <= 0 ? 'left' : 'right';
       }
@@ -203,13 +244,7 @@ export function createInteractablesSystem({
     // 3. Standalone Rolling Ergonomic Chair
     if (itemRef.isChair && dist <= maxReach) {
       if (posture === 'DRAGGING_CHAIR') {
-        return {
-          kind: 'chair_drop',
-          item: itemRef,
-          label: 'soltar silla',
-          distance: dist,
-          hit
-        };
+        return { kind: 'chair_drop', item: itemRef, label: 'soltar silla', distance: dist, hit };
       }
       if (!isSeated && !isInBed) {
         return {
@@ -229,7 +264,7 @@ export function createInteractablesSystem({
     if (itemRef.isPiano && dist <= maxReach) {
       if (posture === 'PLAYING_PIANO') {
         if (interactablePart === 'piano_keybed') {
-          const midi = itemRef.getMidiFromWorldHit(hit.point);
+          const midi = typeof pianoMidi === 'number' ? pianoMidi : itemRef.getMidiFromWorldHit(hit.point);
           return {
             kind: 'piano_key_direct',
             item: itemRef,
@@ -241,65 +276,59 @@ export function createInteractablesSystem({
         }
         return null;
       }
-      return {
-        kind: 'piano',
-        item: itemRef,
-        label: 'tocar piano',
-        distance: dist,
-        hit
-      };
+      return { kind: 'piano', item: itemRef, label: 'tocar piano', distance: dist, hit };
     }
 
-    // 5. L-Desk PC Setup (Tower / Monitor / Light Bar / MIDI 25)
+    // 5. L-Desk PC Setup (Tower / Smart Speaker / Monitor / Speakers / Keyboard / Mouse / Power Strip / Mic / Headphones / Gamepad / Mug / Light Bar / MIDI 25)
     if (itemRef.id === 'desk' && dist <= maxReach) {
+      if (interactablePart === 'pc_smart_speaker') {
+        return { kind: 'pc_smart_speaker', item: itemRef, label: 'asistente', distance: dist, hit };
+      }
       if (interactablePart === 'pc_tower') {
-        return {
-          kind: 'pc_tower',
-          item: itemRef,
-          label: itemRef.pcPowered ? 'apagar pc' : 'encender pc',
-          distance: dist,
-          hit
-        };
+        return { kind: 'pc_tower', item: itemRef, label: itemRef.pcPowered ? 'apagar pc' : 'encender pc', distance: dist, hit };
       }
       if (interactablePart === 'pc_lightbar' && itemRef.deskSetup?.lightBar) {
-        return {
-          kind: 'pc_lightbar',
-          item: itemRef,
-          label: 'luz monitor',
-          distance: dist,
-          hit
-        };
+        return { kind: 'pc_lightbar', item: itemRef, label: 'luz monitor', distance: dist, hit };
       }
       if (interactablePart === 'pc_midi' && itemRef.deskSetup?.midi25) {
-        return {
-          kind: 'pc_midi',
-          item: itemRef,
-          label: 'tocar midi',
-          distance: dist,
-          hit
-        };
+        return { kind: 'pc_midi', item: itemRef, label: 'tocar midi', distance: dist, hit };
+      }
+      if (interactablePart === 'pc_speakers') {
+        return { kind: 'pc_speakers', item: itemRef, label: 'parlantes', distance: dist, hit };
+      }
+      if (interactablePart === 'pc_keyboard') {
+        return { kind: 'pc_keyboard', item: itemRef, label: 'teclado', distance: dist, hit };
+      }
+      if (interactablePart === 'pc_mouse') {
+        return { kind: 'pc_mouse', item: itemRef, label: 'mouse', distance: dist, hit };
+      }
+      if (interactablePart === 'pc_powerstrip') {
+        return { kind: 'pc_powerstrip', item: itemRef, label: 'regleta', distance: dist, hit };
+      }
+      if (interactablePart === 'pc_mic') {
+        return { kind: 'pc_mic', item: itemRef, label: 'micrófono', distance: dist, hit };
+      }
+      if (interactablePart === 'pc_headphones') {
+        return { kind: 'pc_headphones', item: itemRef, label: 'audífonos', distance: dist, hit };
+      }
+      if (interactablePart === 'pc_gamepad') {
+        return { kind: 'pc_gamepad', item: itemRef, label: 'control', distance: dist, hit };
+      }
+      if (interactablePart === 'pc_mug') {
+        return { kind: 'pc_mug', item: itemRef, label: 'taza', distance: dist, hit };
       }
       if (interactablePart === 'pc_monitor') {
-        return {
-          kind: 'pc_monitor',
-          item: itemRef,
-          label: itemRef.pcPowered ? 'pantalla pc' : 'encender pc',
-          distance: dist,
-          hit
-        };
+        return { kind: 'pc_monitor', item: itemRef, label: itemRef.pcPowered ? 'pantalla pc' : 'encender pc', distance: dist, hit };
       }
       return null;
     }
 
-    // 6. Double Bed (full POV lie-down!)
+    // 6. Double Bed (throw cushion fluff OR full POV lie-down!)
     if (itemRef.isBed && dist <= maxReach && !isInBed && posture !== 'DRAGGING_CHAIR') {
-      return {
-        kind: 'bed',
-        item: itemRef,
-        label: 'acostarse',
-        distance: dist,
-        hit
-      };
+      if (interactablePart === 'bed_cushion') {
+        return { kind: 'bed_cushion', item: itemRef, label: 'cojín', distance: dist, hit };
+      }
+      return { kind: 'bed', item: itemRef, label: 'acostarse', distance: dist, hit };
     }
 
     // 7. 32" Wall TV (also reachable from bed like a remote!)
@@ -315,24 +344,12 @@ export function createInteractablesSystem({
 
     // 8. Acoustic / Electric Guitars
     if (itemRef.isGuitar && dist <= maxReach) {
-      return {
-        kind: 'guitar',
-        item: itemRef,
-        label: 'rasguear',
-        distance: dist,
-        hit
-      };
+      return { kind: 'guitar', item: itemRef, label: 'rasguear', distance: dist, hit };
     }
 
     // 9. Any lamp / sconce / LED bar from catalog
     if (itemRef.hasLight && itemRef.toggleLight && dist <= (isInBed ? 380 : maxReach)) {
-      return {
-        kind: 'lamp',
-        item: itemRef,
-        label: itemRef.lightEnabled ? 'apagar luz' : 'lámpara',
-        distance: dist,
-        hit
-      };
+      return { kind: 'lamp', item: itemRef, label: itemRef.lightEnabled ? 'apagar luz' : 'lámpara', distance: dist, hit };
     }
 
     return null;
@@ -341,6 +358,9 @@ export function createInteractablesSystem({
   function raycastAt(ndcVec, fpState) {
     camera.updateMatrixWorld(true);
     arch.shellGroup.updateMatrixWorld(true);
+    if (arch.hallwayGroup && arch.hallwayGroup.visible) {
+      arch.hallwayGroup.updateMatrixWorld(true);
+    }
     raycaster.setFromCamera(ndcVec, camera);
     const targets = collectRaycastTargets();
     for (let i = 0; i < targets.length; i++) targets[i].updateMatrixWorld(true);
@@ -397,6 +417,27 @@ export function createInteractablesSystem({
         return { handled: true };
       }
 
+      case 'mirror_self': {
+        audio.playGlassTap();
+        onMirrorTap?.();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'mirror_lanyard': {
+        lanyardAmp = 0.34;
+        audio.playKeyClick();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'hallway_art': {
+        hwArtTilted = !hwArtTilted;
+        audio.playRubberTap();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
       case 'closet_door': {
         const item = target.item;
         const entry = closetGoals.get(item) || {
@@ -435,7 +476,22 @@ export function createInteractablesSystem({
 
       case 'closet_shirts': {
         shirtSwayAmp = 0.24;
+        shirtFocusIdx = target.garmentIdx ?? 6;
+        audio.playHangerClink();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'closet_folded': {
+        foldedPatT = 0.01;
         audio.playBedRustle();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'closet_shoes': {
+        shoeNudges.set(target.shoePairIdx ?? 0, 0.01);
+        audio.playRubberTap();
         onVisualChange?.(false);
         return { handled: true };
       }
@@ -443,7 +499,7 @@ export function createInteractablesSystem({
       case 'closet_basket': {
         const w = target.which;
         basketGoal[w] = basketGoal[w] > 0.5 ? 0 : 1;
-        audio.playClosetSlide();
+        audio.playCardboardRustle();
         onVisualChange?.(false);
         return { handled: true };
       }
@@ -487,6 +543,75 @@ export function createInteractablesSystem({
         return { handled: true };
       }
 
+      case 'pc_powerstrip': {
+        const nextStrip = target.item.togglePowerStrip();
+        if (!nextStrip) audio.setSpeakerMusic(false);
+        audio.playLightSwitch(nextStrip);
+        onLightsPoolChanged?.();
+        onVisualChange?.(true);
+        return { handled: true };
+      }
+
+      case 'pc_smart_speaker': {
+        smartGlowT = 0.01;
+        audio.playSmartChime();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'pc_speakers': {
+        if (target.item.stripPowered === false) {
+          audio.playKeyClick();
+          return { handled: true };
+        }
+        const playing = audio.toggleSpeakerMusic();
+        if (!playing) target.item.setSpeakerPulse?.(0);
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'pc_keyboard': {
+        audio.playTypingBurst();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'pc_mouse': {
+        mouseNudgeT = 0.01;
+        audio.playMouseClick();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'pc_mic': {
+        const muted = target.item.toggleMicMute();
+        micNudgeAmp = 0.14;
+        audio.playLightSwitch(!muted);
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'pc_headphones': {
+        hpSwingAmp = 0.26;
+        audio.playRubberTap();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'pc_gamepad': {
+        gamepadPulseT = 0.01;
+        audio.playGamepadBuzz();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'pc_mug': {
+        mugClinkT = 0.01;
+        audio.playCeramicClink();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
       case 'pc_monitor': {
         target.item.cyclePcApp();
         audio.playKeyClick();
@@ -502,11 +627,17 @@ export function createInteractablesSystem({
       }
 
       case 'pc_midi': {
-        // Play a warm random chord note on the desk 25-key MIDI controller!
         const scale = [60, 62, 64, 67, 69, 71, 72, 74, 76];
         const midi = scale[Math.floor(Math.random() * scale.length)];
         audio.noteOn(midi, 0.8);
         setTimeout(() => audio.noteOff(midi), 420);
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'bed_cushion': {
+        cushionFluffT = 0.01;
+        audio.playBedRustle();
         onVisualChange?.(false);
         return { handled: true };
       }
@@ -523,6 +654,14 @@ export function createInteractablesSystem({
         const ch = target.item.cycleTvChannel();
         audio.playUiBeep(ch !== 'off');
         onLightsPoolChanged?.();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'ac_temp': {
+        acTemp = acTemp >= 25 ? 18 : acTemp + 1;
+        audio.playUiBeep(true);
+        arch.setAcVisual({ on: true, temp: acTemp, flapAngle: 0.55 + Math.sin(acFlapPhase) * 0.28 });
         onVisualChange?.(false);
         return { handled: true };
       }
@@ -626,6 +765,15 @@ export function createInteractablesSystem({
     elapsedSec += cdt;
     let dirty = false;
 
+    const desk = getItemById('desk');
+    const bed = getItemById('bed');
+    const piano = getItemById('piano');
+
+    // 0. Physical 3D piano key spring return/depression
+    if (piano && piano.updatePianoKeys && piano.updatePianoKeys(cdt)) {
+      dirty = true;
+    }
+
     // 1. Entrance door smooth spring swing + doorknob twist
     if (Math.abs(doorGoal - doorCur) > 0.002) {
       const alpha = 1 - Math.exp(-7.5 * cdt);
@@ -686,22 +834,125 @@ export function createInteractablesSystem({
       }
     });
 
-    // 4. Closet hanging shirts sway & pull-out baskets
+    // 4. Closet hanging garments pendulum wave, pull-out lidded boxes, folded pat & sneaker nudges
     if (shirtSwayAmp > 0.002) {
-      shirtSwayPhase += cdt * 9.5;
-      shirtSwayAmp *= Math.exp(-2.8 * cdt);
-      arch.setShirtSway(shirtSwayAmp, shirtSwayPhase);
+      shirtSwayPhase += cdt * 9.0;
+      shirtSwayAmp *= Math.exp(-2.4 * cdt);
+      arch.setShirtSway(shirtSwayAmp, shirtSwayPhase, shirtFocusIdx);
       dirty = true;
     }
-    ['teal', 'lime'].forEach((w) => {
+    ['teal', 'lime', 'kraft'].forEach((w) => {
       if (Math.abs(basketGoal[w] - basketCur[w]) > 0.003) {
-        const alpha = 1 - Math.exp(-8.5 * cdt);
+        const alpha = 1 - Math.exp(-8.2 * cdt);
         basketCur[w] += (basketGoal[w] - basketCur[w]) * alpha;
         if (Math.abs(basketGoal[w] - basketCur[w]) < 0.006) basketCur[w] = basketGoal[w];
         arch.setBasketPull(w, basketCur[w]);
         dirty = true;
       }
     });
+    if (foldedPatT > 0) {
+      foldedPatT += cdt * 3.8;
+      if (foldedPatT >= 1) {
+        foldedPatT = 0;
+        arch.setFoldedPat?.(0);
+      } else {
+        arch.setFoldedPat?.(foldedPatT);
+      }
+      dirty = true;
+    }
+    shoeNudges.forEach((val, idx) => {
+      const next = val + cdt * 2.8;
+      if (next >= 1) {
+        shoeNudges.delete(idx);
+        arch.setShoeNudge?.(idx, 0);
+      } else {
+        shoeNudges.set(idx, next);
+        arch.setShoeNudge?.(idx, next);
+      }
+      dirty = true;
+    });
+
+    // 4B. Mirror lanyard pendulum & hallway framed art tilt
+    if (lanyardAmp > 0.002) {
+      lanyardPhase += cdt * 8.5;
+      lanyardAmp *= Math.exp(-2.2 * cdt);
+      arch.setLanyardSwing?.(Math.sin(lanyardPhase) * lanyardAmp);
+      dirty = true;
+    }
+    const hwArtGoal = hwArtTilted ? 0.075 : 0.0;
+    if (Math.abs(hwArtGoal - hwArtCur) > 0.001) {
+      hwArtCur += (hwArtGoal - hwArtCur) * (1 - Math.exp(-10 * cdt));
+      arch.setHallwayArtTilt?.(hwArtCur);
+      dirty = true;
+    }
+
+    // 4C. Desk & bed micro-prop animations
+    if (hpSwingAmp > 0.002 && desk) {
+      hpSwingPhase += cdt * 10.5;
+      hpSwingAmp *= Math.exp(-2.8 * cdt);
+      desk.setHeadphonesSwing?.(Math.sin(hpSwingPhase) * hpSwingAmp);
+      dirty = true;
+    }
+    if (micNudgeAmp > 0.002 && desk) {
+      micNudgePhase += cdt * 12.0;
+      micNudgeAmp *= Math.exp(-4.0 * cdt);
+      desk.setMicNudge?.(Math.sin(micNudgePhase) * micNudgeAmp);
+      dirty = true;
+    }
+    if (gamepadPulseT > 0 && desk) {
+      gamepadPulseT += cdt * 3.2;
+      if (gamepadPulseT >= 1) {
+        gamepadPulseT = 0;
+        desk.setGamepadPulse?.(0);
+      } else {
+        desk.setGamepadPulse?.(gamepadPulseT);
+      }
+      dirty = true;
+    }
+    if (smartGlowT > 0 && desk) {
+      smartGlowT += cdt * 1.15;
+      if (smartGlowT >= 1) {
+        smartGlowT = 0;
+        desk.setSmartSpeakerGlow?.(0);
+      } else {
+        desk.setSmartSpeakerGlow?.(smartGlowT);
+      }
+      dirty = true;
+    }
+    if (mouseNudgeT > 0 && desk) {
+      mouseNudgeT += cdt * 4.5;
+      if (mouseNudgeT >= 1) {
+        mouseNudgeT = 0;
+        desk.setMouseNudge?.(0);
+      } else {
+        desk.setMouseNudge?.(mouseNudgeT);
+      }
+      dirty = true;
+    }
+    if (mugClinkT > 0 && desk) {
+      mugClinkT += cdt * 3.4;
+      if (mugClinkT >= 1) {
+        mugClinkT = 0;
+        desk.setMugClink?.(0);
+      } else {
+        desk.setMugClink?.(mugClinkT);
+      }
+      dirty = true;
+    }
+    if (cushionFluffT > 0 && bed) {
+      cushionFluffT += cdt * 3.5;
+      if (cushionFluffT >= 1) {
+        cushionFluffT = 0;
+        bed.setCushionFluff?.(0);
+      } else {
+        bed.setCushionFluff?.(cushionFluffT);
+      }
+      dirty = true;
+    }
+    if (audio.isSpeakerMusicPlaying?.() && desk) {
+      desk.setSpeakerPulse?.(audio.getSpeakerPulse());
+      dirty = true;
+    }
 
     // 5. Mabe AC oscillating louver flap
     if (acOn) {
@@ -732,12 +983,12 @@ export function createInteractablesSystem({
     liveScreenAccum += cdt;
     if (liveScreenAccum >= 0.066) {
       liveScreenAccum = 0;
-      const desk = getItemById('desk');
-      if (desk && desk.updatePcScreen && desk.updatePcScreen(elapsedSec, audioEnergy)) {
+      const effAudio = Math.max(audioEnergy, audio.getSpeakerPulse?.() || 0);
+      if (desk && desk.updatePcScreen && desk.updatePcScreen(elapsedSec, effAudio)) {
         dirty = true;
       }
       const tv = getItemById('tv');
-      if (tv && tv.updateTvScreen && tv.updateTvScreen(elapsedSec, audioEnergy)) {
+      if (tv && tv.updateTvScreen && tv.updateTvScreen(elapsedSec, effAudio)) {
         dirty = true;
       }
     }

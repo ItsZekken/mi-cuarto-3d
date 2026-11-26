@@ -15,24 +15,24 @@ import {
 // Pure physical proximity gameplay with zero UI bloat.
 // =============================================================================
 
-const PLAYER_RADIUS_CM = 17.0;
-const CHAIR_RADIUS_CM = 25.5;
-const EYE_STAND_CM = 166.0;
-const EYE_CROUCH_CM = 104.0;
-const EYE_SEAT_CM = 119.0;
+const PLAYER_RADIUS_CM = 16.5;
+const CHAIR_RADIUS_CM = 25.0;
+const EYE_STAND_CM = 154.0;
+const EYE_CROUCH_CM = 92.0;
+const EYE_SEAT_CM = 114.0;
 
 const PITCH_MIN = -1.28;
 const PITCH_MAX = 1.32;
 
-const WALK_SPEED_CM_S = 118.0;
-const BRISK_SPEED_CM_S = 168.0;
-const CROUCH_SPEED_CM_S = 64.0;
-const CHAIR_SCOOT_SPEED_CM_S = 96.0;
+const WALK_SPEED_CM_S = 78.0;
+const CROUCH_SPEED_CM_S = 44.0;
+const DRAG_CHAIR_SPEED_CM_S = 62.0;
+const CHAIR_SCOOT_SPEED_CM_S = 68.0;
 
-const MOUSE_SENS_LOCK = 0.0022;
-const DRAG_SENS_X = 0.0044;
-const DRAG_SENS_Y = 0.0040;
-const TOUCH_LOOK_SENS = 0.0052;
+const MOUSE_SENS_LOCK = 0.00195;
+const DRAG_SENS_X = 0.0040;
+const DRAG_SENS_Y = 0.0036;
+const TOUCH_LOOK_SENS = 0.0048;
 
 // Computer keyboard -> semitone offset from base C octave (1.5+ octaves)
 const PIANO_KEY_MAP = {
@@ -215,8 +215,9 @@ export function createFirstPersonController({
   let lastFootstepCycle = 0;
   let elapsedTime = 0;
 
-  // Bed anchor & look limits
+  // Bed anchor & piano glance limits
   let bedAnchor = null;
+  let pianoBaseYaw = 0;
 
   // Rolling chair physics state
   let activeChair = null;
@@ -232,6 +233,7 @@ export function createFirstPersonController({
   const keys = new Set();
   const pianoHeldCodes = new Map(); // KeyboardEvent.code -> midi
   let shiftHeld = false;
+  let crouchToggled = false;
   let stickX = 0;
   let stickZ = 0;
 
@@ -256,7 +258,7 @@ export function createFirstPersonController({
   }
 
   function isPointInHallwaySide(x, z) {
-    const outDist = (x - 140.5) * DOOR_GEOM.outNx + (z - 338.2) * DOOR_GEOM.outNz;
+    const outDist = (x - HALLWAY_GEOM.origin.x) * DOOR_GEOM.outNx + (z - HALLWAY_GEOM.origin.z) * DOOR_GEOM.outNz;
     return outDist > 4.5;
   }
 
@@ -572,7 +574,7 @@ export function createFirstPersonController({
 
     let camX = anchor.standPos.x;
     let camZ = anchor.standPos.z;
-    let camY = 148;
+    let camY = 136;
 
     if (useChair && chair) {
       activeChair = chair;
@@ -584,7 +586,7 @@ export function createFirstPersonController({
       onChairMoved?.(chair);
       camX = safeChair.x;
       camZ = safeChair.z;
-      camY = EYE_SEAT_CM + 4;
+      camY = EYE_SEAT_CM + 2;
       audio?.playChairSit(true);
     } else {
       const safeStand = resolveCollisions(anchor.standPos.x, anchor.standPos.z, PLAYER_RADIUS_CM);
@@ -593,21 +595,18 @@ export function createFirstPersonController({
     }
 
     const lookAngles = computeYawPitch([camX, camY, camZ], [anchor.keysCenter.x, anchor.keysCenter.y, anchor.keysCenter.z]);
-
-    // Release pointer lock gently so mouse clicks on 3D keys & keyboard chords work effortlessly
-    if (document.pointerLockElement === domElement) {
-      try { document.exitPointerLock(); } catch (_) {}
-    }
+    pianoBaseYaw = lookAngles.yaw;
+    crouchToggled = false;
 
     setPosture('PLAYING_PIANO');
     startSequence([
       {
-        dur: 0.42,
+        dur: 0.38,
         x: camX,
         z: camZ,
         eyeY: camY,
         yaw: lookAngles.yaw,
-        pitch: Math.max(-0.85, Math.min(-0.28, lookAngles.pitch)),
+        pitch: Math.max(-0.88, Math.min(-0.34, lookAngles.pitch)),
         roll: 0
       }
     ]);
@@ -803,7 +802,7 @@ export function createFirstPersonController({
   }
 
   function requestPointerLockSafe() {
-    if (!domElement || !active || posture === 'PLAYING_PIANO') return;
+    if (!domElement || !active) return;
     if (document.pointerLockElement === domElement) return;
     try {
       const p = domElement.requestPointerLock?.();
@@ -816,6 +815,7 @@ export function createFirstPersonController({
     if (!pointerLocked) {
       keys.clear();
       shiftHeld = false;
+      if (posture === 'CROUCHING' && !crouchToggled) setPosture('STANDING');
     }
     onPointerLockChange?.(pointerLocked, active, posture);
   }
@@ -839,6 +839,10 @@ export function createFirstPersonController({
       const clampedRel = Math.max(-2.1, Math.min(2.1, rel));
       yaw = bedAnchor.baseYaw + clampedRel;
       pitch = Math.max(-0.42, Math.min(1.38, pitch));
+    } else if (posture === 'PLAYING_PIANO') {
+      const rel = wrapAngleDelta(yaw - pianoBaseYaw);
+      yaw = pianoBaseYaw + Math.max(-0.55, Math.min(0.55, rel));
+      pitch = Math.max(-1.02, Math.min(-0.18, pitch));
     }
     dirtyCamera = true;
   }
@@ -861,7 +865,7 @@ export function createFirstPersonController({
       return;
     }
 
-    if (code === 'Escape') {
+    if (code === 'Escape' || code === 'Backspace') {
       if (posture === 'PLAYING_PIANO') {
         e.preventDefault();
         exitPianoMode();
@@ -871,7 +875,7 @@ export function createFirstPersonController({
 
     // --- PIANO PLAYING KEYBOARD INPUT ---
     if (posture === 'PLAYING_PIANO') {
-      if (code === 'Space' || key === 'shift') {
+      if (code === 'Space') {
         e.preventDefault();
         interactables?.setPianoSustain(true);
         return;
@@ -903,7 +907,17 @@ export function createFirstPersonController({
       return;
     }
 
-    if (key === 'shift' || e.shiftKey) shiftHeld = true;
+    // Shift: hold to crouch naturally (or toggle flat recline in bed!)
+    if (code === 'ShiftLeft' || code === 'ShiftRight' || key === 'shift') {
+      e.preventDefault();
+      shiftHeld = true;
+      if (posture === 'STANDING') {
+        setPosture('CROUCHING');
+      } else if (posture === 'LYING_BED' && !e.repeat) {
+        toggleBedFlat();
+      }
+      return;
+    }
 
     // Movement keys
     if (
@@ -919,12 +933,14 @@ export function createFirstPersonController({
       return;
     }
 
-    // Crouch / Bed flat-recline toggle
+    // C / Ctrl: toggle crouch or bed flat-recline
     if ((code === 'KeyC' || code === 'ControlLeft') && !e.repeat) {
       e.preventDefault();
       if (posture === 'STANDING') {
+        crouchToggled = true;
         setPosture('CROUCHING');
       } else if (posture === 'CROUCHING') {
+        crouchToggled = false;
         setPosture('STANDING');
       } else if (posture === 'LYING_BED') {
         toggleBedFlat();
@@ -932,12 +948,15 @@ export function createFirstPersonController({
       return;
     }
 
-    // Space: stand up from chair or bed
+    // Space: stand up from chair, bed or crouch
     if (code === 'Space' && !e.repeat) {
       e.preventDefault();
       if (posture === 'SEATED_CHAIR') standUpFromChair();
       else if (posture === 'LYING_BED') getUpFromBed();
-      else if (posture === 'CROUCHING') setPosture('STANDING');
+      else if (posture === 'CROUCHING') {
+        crouchToggled = false;
+        setPosture('STANDING');
+      }
       return;
     }
 
@@ -974,12 +993,17 @@ export function createFirstPersonController({
   function onKeyUp(e) {
     const code = e.code || '';
     const key = (e.key || '').toLowerCase();
-    if (key === 'shift' || !e.shiftKey) shiftHeld = !!e.shiftKey;
+    if (code === 'ShiftLeft' || code === 'ShiftRight' || key === 'shift' || !e.shiftKey) {
+      shiftHeld = !!e.shiftKey;
+      if (!shiftHeld && posture === 'CROUCHING' && !crouchToggled) {
+        setPosture('STANDING');
+      }
+    }
     keys.delete(code);
     keys.delete(key);
 
     if (posture === 'PLAYING_PIANO') {
-      if (code === 'Space' || key === 'shift') {
+      if (code === 'Space') {
         interactables?.setPianoSustain(false);
       }
       if (pianoHeldCodes.has(code)) {
@@ -993,6 +1017,7 @@ export function createFirstPersonController({
   function onWindowBlur() {
     keys.clear();
     shiftHeld = false;
+    if (posture === 'CROUCHING' && !crouchToggled) setPosture('STANDING');
     stickX = 0;
     stickZ = 0;
     dragPointerId = null;
@@ -1008,7 +1033,7 @@ export function createFirstPersonController({
     e.stopImmediatePropagation();
     audio?.unlock();
 
-    // Right click: secondary action (move chair or exit piano)
+    // Right click: secondary action (exit piano without losing pointer lock, or move chair)
     if (e.button === 2) {
       e.preventDefault();
       if (posture === 'PLAYING_PIANO') {
@@ -1023,11 +1048,10 @@ export function createFirstPersonController({
 
     if (e.button !== 0) return;
 
-    // In Piano Mode: click directly on the 3D red keybed to play notes!
+    // In Piano Mode on desktop: left-click exits piano smoothly WITHOUT losing pointer lock!
     if (posture === 'PLAYING_PIANO') {
-      const hit = interactables?.inspectScreenPoint(e.clientX, e.clientY, domElement, getState());
-      if (hit?.kind === 'piano_key_direct') {
-        interactables.trigger(hit);
+      if (e.pointerType !== 'touch') {
+        exitPianoMode();
       }
       return;
     }
@@ -1111,6 +1135,7 @@ export function createFirstPersonController({
     keys.clear();
     pianoHeldCodes.clear();
     shiftHeld = false;
+    crouchToggled = false;
     stickX = 0;
     stickZ = 0;
     velX = 0;
@@ -1166,6 +1191,7 @@ export function createFirstPersonController({
     keys.clear();
     pianoHeldCodes.clear();
     shiftHeld = false;
+    crouchToggled = false;
     stickX = 0;
     stickZ = 0;
     velX = 0;
@@ -1296,25 +1322,25 @@ export function createFirstPersonController({
     if (posture === 'STANDING' || posture === 'CROUCHING' || posture === 'DRAGGING_CHAIR') {
       const goalEye = posture === 'CROUCHING' ? EYE_CROUCH_CM : EYE_STAND_CM;
       if (Math.abs(goalEye - eyeHeight) > 0.12) {
-        eyeHeight += (goalEye - eyeHeight) * (1 - Math.exp(-11 * cdt));
+        eyeHeight += (goalEye - eyeHeight) * (1 - Math.exp(-10.5 * cdt));
         moved = true;
       } else {
         eyeHeight = goalEye;
       }
 
-      // Locomotion with smooth acceleration & damping
+      // Natural indoor locomotion with smooth start & crisp small-room stopping
       const maxSpeed = posture === 'CROUCHING'
         ? CROUCH_SPEED_CM_S
-        : (posture === 'DRAGGING_CHAIR' ? 92.0 : (shiftHeld ? BRISK_SPEED_CM_S : WALK_SPEED_CM_S));
+        : (posture === 'DRAGGING_CHAIR' ? DRAG_CHAIR_SPEED_CM_S : WALK_SPEED_CM_S);
       const targetVx = (fwdX * fwdIn + rightX * rightIn) * maxSpeed;
       const targetVz = (fwdZ * fwdIn + rightZ * rightIn) * maxSpeed;
-      const accel = inputMag > 0.02 ? 12.0 : 14.0;
+      const accel = inputMag > 0.02 ? 10.5 : 16.0;
       const alpha = 1 - Math.exp(-accel * cdt);
       velX += (targetVx - velX) * alpha;
       velZ += (targetVz - velZ) * alpha;
 
       const curSpeed = Math.hypot(velX, velZ);
-      if (curSpeed > 0.6) {
+      if (curSpeed > 0.5) {
         const nextX = pos.x + velX * cdt;
         const nextZ = pos.z + velZ * cdt;
         const resolved = resolveCollisions(nextX, nextZ, PLAYER_RADIUS_CM, {
@@ -1325,10 +1351,10 @@ export function createFirstPersonController({
         pos.z = resolved.z;
         if (actualStep > 0.01) {
           moved = true;
-          const strideRate = posture === 'CROUCHING' ? 0.075 : 0.095;
+          const strideRate = posture === 'CROUCHING' ? 0.092 : 0.112;
           headBobPhase += actualStep * strideRate;
-          bobY = Math.sin(headBobPhase * 2) * (posture === 'CROUCHING' ? 0.9 : 1.75);
-          bobSide = Math.cos(headBobPhase) * 0.65;
+          bobY = Math.sin(headBobPhase * 2) * (posture === 'CROUCHING' ? 0.55 : 1.05);
+          bobSide = Math.cos(headBobPhase) * 0.36;
 
           const footCycle = Math.floor((headBobPhase + Math.PI * 0.25) / Math.PI);
           if (footCycle !== lastFootstepCycle) {
@@ -1489,9 +1515,30 @@ export function createFirstPersonController({
     standUpFromChair,
     getUpFromBed,
     toggleCrouch: () => {
-      if (posture === 'STANDING') setPosture('CROUCHING');
-      else if (posture === 'CROUCHING') setPosture('STANDING');
-      else if (posture === 'LYING_BED') toggleBedFlat();
+      if (posture === 'STANDING') {
+        crouchToggled = true;
+        setPosture('CROUCHING');
+      } else if (posture === 'CROUCHING') {
+        crouchToggled = false;
+        setPosture('STANDING');
+      } else if (posture === 'LYING_BED') {
+        toggleBedFlat();
+      }
+    },
+    setPose: ({ x, z, lookAt, eyeY } = {}) => {
+      if (typeof x === 'number') pos.x = x;
+      if (typeof z === 'number') pos.z = z;
+      if (typeof eyeY === 'number') eyeHeight = eyeY;
+      if (Array.isArray(lookAt) && lookAt.length === 3) {
+        const ang = computeYawPitch([pos.x, eyeHeight, pos.z], lookAt);
+        yaw = ang.yaw;
+        pitch = ang.pitch;
+      }
+      sequence = null;
+      applyCameraPose(0, 0);
+      currentTarget = interactables?.inspectCenter(getState()) || null;
+      emitPrompt(true);
+      onUpdate?.(getState());
     },
     getState,
     update,

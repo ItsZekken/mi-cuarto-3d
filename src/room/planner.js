@@ -880,8 +880,8 @@ export function generateBlueprintSVG({
   const outerShellPts = [
     { x: -WALL_T, z: -WALL_T },
     { x: 230 + WALL_T, z: -WALL_T },
-    { x: 230 + WALL_T, z: 330.4 + WALL_T },
-    { x: -53 - WALL_T, z: 355.2 + WALL_T },
+    { x: 230 + WALL_T, z: 351.0 + WALL_T },
+    { x: -53 - WALL_T, z: 350.4 + WALL_T },
     { x: -53 - WALL_T, z: 197.5 - WALL_T },
     { x: -WALL_T, z: 197.5 - WALL_T }
   ];
@@ -894,31 +894,31 @@ export function generateBlueprintSVG({
     { x: 0, z: 30 }
   ];
   const colEntrancePts = [
-    { x: 93.0, z: 296.9 },
-    { x: 140.5, z: 304.2 },
-    { x: 140.5, z: 338.2 },
-    { x: 93.0, z: 342.4 }
+    { x: 93.0,  z: 305.2 },
+    { x: 127.0, z: 303.3 },
+    { x: 127.0, z: 350.8 },
+    { x: 93.0,  z: 350.7 }
   ];
 
   // Built-in cement closet interior polygon
   const closetPolyPts = [
     { x: -53.0, z: 197.5 },
-    { x: 0.0, z: 197.5 },
-    { x: 0.0, z: 350.5 },
-    { x: -53.0, z: 355.2 }
+    { x: 0.0,   z: 197.5 },
+    { x: 0.0,   z: 350.5 },
+    { x: -53.0, z: 350.4 }
   ];
 
-  // Full-length mirror along entrance column front face (39 cm wide)
-  const mirDx = 140.5 - 93.0;
-  const mirDz = 304.2 - 296.9;
+  // Full-length mirror covering 100% of central-south column width (34 cm wide)
+  const mirDx = 127.0 - 93.0;
+  const mirDz = 303.3 - 305.2;
   const mirLen = Math.hypot(mirDx, mirDz);
   const mirUx = mirDx / mirLen;
   const mirUz = mirDz / mirLen;
   const mirNx = mirDz / mirLen;   // inward normal into room (-Z)
   const mirNz = -mirDx / mirLen;
-  const mirCx = (93.0 + 140.5) / 2 + mirNx * 2.4;
-  const mirCz = (296.9 + 304.2) / 2 + mirNz * 2.4;
-  const mirHalf = 39 / 2;
+  const mirCx = (93.0 + 127.0) / 2 + mirNx * 2.4;
+  const mirCz = (305.2 + 303.3) / 2 + mirNz * 2.4;
+  const mirHalf = mirLen / 2;
   const mirA = { x: mirCx - mirUx * mirHalf, z: mirCz - mirUz * mirHalf };
   const mirB = { x: mirCx + mirUx * mirHalf, z: mirCz + mirUz * mirHalf };
 
@@ -1181,7 +1181,7 @@ export function generateBlueprintSVG({
         Leyenda: Muros estructurales con achurado diagonal · Clóset empotrado con achurado suave · Arco punteado = giro real de puerta 80 cm hacia pared derecha.
       </text>
       <text x="36" y="1070" font-size="9.5" fill="#64748b">
-        Generado con Mi Cuarto 3D · Medidas en centímetros (cm) · Áreas de pintura calculadas descontando puerta (1.64 m²), espejo (0.50 m²) y A/C.
+        Generado con Mi Cuarto 3D · Medidas en centímetros (cm) · Áreas de pintura calculadas descontando puerta (1.64 m²), espejo (0.44 m²) y A/C.
       </text>
     `;
 
@@ -1253,20 +1253,20 @@ export function generateBlueprintSVG({
 
     <polygon points="${polyPoints(colEntrancePts)}" fill="#cbd5e1" stroke="#0f172a" stroke-width="2" />
     <polygon points="${polyPoints(colEntrancePts)}" fill="url(#wall-hatch)" />
-    <text x="${px(116.7)}" y="${py(323)}" text-anchor="middle" font-size="8" font-weight="700" fill="#0f172a">COL 47.5</text>
+    <text x="${px(110.0)}" y="${py(329)}" text-anchor="middle" font-size="7.6" font-weight="700" fill="#0f172a">COL 34</text>
 
-    <!-- Full-Length Mirror Mark on Entrance Column -->
+    <!-- Full-Length Mirror Mark on Entrance Column (100% column width = 34 cm) -->
     <line x1="${px(mirA.x)}" y1="${py(mirA.z)}" x2="${px(mirB.x)}" y2="${py(mirB.z)}"
           stroke="#0284c7" stroke-width="4" stroke-linecap="round" />
     <line x1="${px(mirA.x)}" y1="${py(mirA.z)}" x2="${px(mirB.x)}" y2="${py(mirB.z)}"
           stroke="#bae6fd" stroke-width="1.4" stroke-linecap="round" />
-    <text x="${px(mirCx + mirNx * 10)}" y="${py(mirCz + mirNz * 10)}" text-anchor="middle" font-size="8" font-weight="700" fill="#0369a1">ESPEJO 39×128</text>
+    <text x="${px(mirCx + mirNx * 10)}" y="${py(mirCz + mirNz * 10)}" text-anchor="middle" font-size="8" font-weight="700" fill="#0369a1">ESPEJO 34×128</text>
 
-    <!-- Mabe Mini-Split AC Mark on Right Wall (overhead h=202 cm) -->
-    <rect x="${px(208)}" y="${py(208)}" width="${(22 * S).toFixed(1)}" height="${(80 * S).toFixed(1)}"
+    <!-- Mabe Mini-Split AC Mark on Right Wall (overhead h=210 cm, centered Z=198) -->
+    <rect x="${px(208)}" y="${py(158)}" width="${(22 * S).toFixed(1)}" height="${(80 * S).toFixed(1)}"
           rx="2" fill="#e0f2fe" fill-opacity="0.45" stroke="#0284c7" stroke-width="1.2" stroke-dasharray="4 3" />
-    <text x="${px(219)}" y="${py(248)}" text-anchor="middle" font-size="8" font-weight="700" fill="#0369a1"
-          transform="rotate(-90, ${px(219)}, ${py(248)})">A/C MABE (h=202)</text>
+    <text x="${px(219)}" y="${py(198)}" text-anchor="middle" font-size="8" font-weight="700" fill="#0369a1"
+          transform="rotate(-90, ${px(219)}, ${py(198)})">A/C MABE (h=210)</text>
 
     <!-- Recessed Ceiling LEDs (dashed projection) -->
     ${CEILING_LEDS.map((led) => `
@@ -1318,12 +1318,12 @@ export function generateBlueprintSVG({
     ${drawDimension(0, 30, 0, 197.5, 134, '167.5 cm escritorio')}
     ${drawDimension(0, 197.5, 0, 350.5, 134, '153 cm clóset')}
 
-    <!-- Right: Right wall 330.4 cm -->
-    ${drawDimension(230, 0, 230, 330.4, -50, '330.4 cm')}
+    <!-- Right: Right wall 351 cm -->
+    ${drawDimension(230, 0, 230, 351.0, -50, '351 cm')}
 
-    <!-- Bottom: Piano wall 93 cm + Door span -->
-    ${drawDimension(0, 350.5, 93, 342.4, 42, '93 cm piano')}
-    ${drawDimension(140.5, 338.2, 230, 330.4, 42, '80 cm puerta')}
+    <!-- Bottom: Piano wall 93 cm + Mirror column 34 cm + Door span 103 cm -->
+    ${drawDimension(0, 350.5, 93, 350.7, 42, '93 cm piano')}
+    ${drawDimension(127.0, 350.8, 230, 351.0, 42, '103 cm puerta')}
 
     <!-- Pinned 3D Notes on 2D Plan -->
     ${notesMarkersMarkup}

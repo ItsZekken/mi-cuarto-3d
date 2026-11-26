@@ -406,49 +406,10 @@
       background: rgba(255, 255, 255, 0.84);
       box-shadow: 0 0 4px rgba(0, 0, 0, 0.85), 0 0 1px rgba(0, 0, 0, 0.95);
       transform: translate(-50%, -50%);
-      transition: width 0.14s ease, height 0.14s ease, opacity 0.14s ease;
-    }
-    .fp-dot.hot {
-      width: 6px;
-      height: 6px;
-      background: #ffffff;
+      transition: opacity 0.14s ease;
     }
     .fp-dot.hidden-dot {
       opacity: 0;
-    }
-    .fp-prompt {
-      position: fixed;
-      top: calc(50% + 16px);
-      left: 50%;
-      transform: translateX(-50%);
-      font-size: 12px;
-      font-weight: 500;
-      letter-spacing: 0.04em;
-      color: rgba(255, 255, 255, 0.94);
-      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92), 0 0 2px rgba(0, 0, 0, 0.9);
-      white-space: nowrap;
-      pointer-events: none;
-      transition: opacity 0.14s ease;
-    }
-    .fp-prompt:empty { opacity: 0; }
-    .fp-subprompt {
-      position: fixed;
-      top: calc(50% + 38px);
-      left: 50%;
-      transform: translateX(-50%);
-      font-size: 11px;
-      font-weight: 400;
-      letter-spacing: 0.05em;
-      color: rgba(255, 255, 255, 0.68);
-      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
-      white-space: nowrap;
-      pointer-events: none;
-    }
-    body.fp-touch .fp-prompt:not(:empty),
-    body.fp-touch .fp-subprompt:not(.hidden) {
-      pointer-events: auto;
-      padding: 6px 12px;
-      cursor: pointer;
     }
     .fp-exit-bare {
       position: fixed;
@@ -468,20 +429,6 @@
       transition: color 0.15s ease;
     }
     .fp-exit-bare:hover { color: rgba(255, 255, 255, 0.96); }
-    .fp-whisper {
-      position: fixed;
-      bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
-      left: 50%;
-      transform: translateX(-50%);
-      font-size: 11px;
-      letter-spacing: 0.05em;
-      color: rgba(255, 255, 255, 0.52);
-      text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9);
-      white-space: nowrap;
-      pointer-events: none;
-      transition: opacity 0.25s ease;
-    }
-    .fp-whisper:empty { opacity: 0; }
 
     /* Mobile Multi-Touch Layer (Invisible floating analog joystick + right lookpad) */
     #fp-touch-layer {
@@ -1429,13 +1376,10 @@
     </div>
   </div>
 
-  <!-- Ultra-Minimal First-Person Play Mode HUD -->
+  <!-- Ultra-Minimal First-Person Play Mode HUD (Pure Discovery: dot + exit only) -->
   <div id="fp-hud" class="hidden">
     <div id="fp-reticle" class="fp-dot"></div>
-    <div id="fp-prompt" class="fp-prompt fp-tappable"></div>
-    <div id="fp-subprompt" class="fp-subprompt fp-tappable hidden"></div>
     <button id="btn-fp-exit" type="button" class="fp-exit-bare fp-tappable">salir</button>
-    <div id="fp-whisper" class="fp-whisper"></div>
   </div>
   <div id="fp-touch-layer" class="hidden"></div>
   <div id="fp-piano-touch" class="hidden"></div>

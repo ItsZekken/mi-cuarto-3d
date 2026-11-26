@@ -1076,32 +1076,32 @@ export function makeMonitorScreenTexture(variant = 'primary') {
     }
 
     const g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, '#0f172a');
-    g.addColorStop(0.55, '#1e293b');
-    g.addColorStop(1, '#0c4a6e');
+    g.addColorStop(0, '#0f0c12');
+    g.addColorStop(0.55, '#1e141b');
+    g.addColorStop(1, '#450a0a');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.20)';
     ctx.beginPath();
     ctx.ellipse(w * 0.68, h * 0.42, isUltra ? 185 : 120, 66, -0.25, 0, Math.PI * 2);
     ctx.fill();
 
     if (isUltra) {
       // 21:9 split workspace: Left code IDE + Right live audio/3D preview
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fillStyle = 'rgba(18, 13, 18, 0.88)';
       ctx.fillRect(20, 18, 250, h - 48);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.fillStyle = 'rgba(18, 13, 18, 0.82)';
       ctx.fillRect(284, 18, 256, h - 48);
 
-      const codeCols = ['rgba(56,189,248,0.55)', 'rgba(167,139,250,0.5)', 'rgba(148,163,184,0.4)', 'rgba(52,211,153,0.48)'];
+      const codeCols = ['rgba(248,113,113,0.62)', 'rgba(251,146,60,0.52)', 'rgba(148,163,184,0.42)', 'rgba(244,63,94,0.52)'];
       for (let r = 0; r < 10; r++) {
         ctx.fillStyle = codeCols[r % codeCols.length];
         ctx.fillRect(36 + (r % 3) * 12, 34 + r * 14, 72 + ((r * 41) % 126), 4.5);
       }
 
       // Right pane: spectrum & timeline
-      const barCols = ['#38bdf8', '#818cf8', '#34d399', '#f472b6'];
+      const barCols = ['#ef4444', '#f87171', '#fb923c', '#f43f5e'];
       for (let b = 0; b < 22; b++) {
         const bh = 18 + Math.abs(Math.sin(b * 0.55)) * 78;
         ctx.fillStyle = barCols[b % barCols.length];
@@ -1112,15 +1112,17 @@ export function makeMonitorScreenTexture(variant = 'primary') {
       ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
       ctx.fillRect(302, 152, 220, 18);
     } else {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillStyle = 'rgba(16, 12, 16, 0.86)';
       ctx.fillRect(27, 21, w - 98, h - 58);
+      ctx.fillStyle = 'rgba(248, 113, 113, 0.36)';
+      ctx.fillRect(27, 21, w - 98, 2.5);
       ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
       for (let r = 0; r < 8; r++) {
         ctx.fillRect(43, 39 + r * 13.5, 68 + ((r * 35) % 120), 4.5);
       }
     }
 
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+    ctx.fillStyle = 'rgba(10, 6, 8, 0.76)';
     ctx.fillRect(0, h - 16, w, 16);
 
     return makeColorTexture(c, 1, 1);

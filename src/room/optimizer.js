@@ -341,8 +341,8 @@ export function createMirrorPortalSystem({
   const mirrorScene = new THREE.Scene();
 
   // Lightweight interior bounce lights for mirror reflection (0 shadow maps!)
-  const mirrorHemi = new THREE.HemisphereLight('#f5f7ff', '#8f96a3', 1.25);
-  const mirrorKey = new THREE.DirectionalLight('#fffaf2', 0.95);
+  const mirrorHemi = new THREE.HemisphereLight('#eef2f8', '#5f6775', 0.62);
+  const mirrorKey = new THREE.DirectionalLight('#fff8ee', 0.48);
   mirrorKey.position.set(155, 228, 210);
   mirrorKey.target.position.set(85, 40, 430);
   mirrorScene.add(mirrorHemi, mirrorKey, mirrorKey.target);
@@ -424,11 +424,12 @@ export function createMirrorPortalSystem({
   depthResetMesh.frustumCulled = false;
   depthResetScene.add(depthResetMesh);
 
-  // Subtle mirror glass sheen & bevel edge overlay (stencil == 1)
+  // Subtle mirror glass depth tint & delicate bevel edge overlay (stencil == 1)
   const overlayScene = new THREE.Scene();
   const overlayMat = new THREE.ShaderMaterial({
     uniforms: {
-      uOpacity: { value: 1.0 }
+      uOpacity: { value: 1.0 },
+      uBrightness: { value: 0.72 }
     },
     vertexShader: `
       varying vec2 vUv;
@@ -439,12 +440,18 @@ export function createMirrorPortalSystem({
     `,
     fragmentShader: `
       uniform float uOpacity;
+      uniform float uBrightness;
       varying vec2 vUv;
       void main() {
-        float edge = smoothstep(0.0, 0.025, vUv.x) * smoothstep(1.0, 0.975, vUv.x) *
-                     smoothstep(0.0, 0.014, vUv.y) * smoothstep(1.0, 0.986, vUv.y);
-        float sheen = (1.0 - edge) * 0.22 + 0.06;
-        gl_FragColor = vec4(0.88, 0.93, 0.98, sheen * uOpacity);
+        float edge = smoothstep(0.0, 0.022, vUv.x) * smoothstep(1.0, 0.978, vUv.x) *
+                     smoothstep(0.0, 0.012, vUv.y) * smoothstep(1.0, 0.988, vUv.y);
+        float rim = (1.0 - edge);
+        // Realistic silvered-glass absorption tint + subtle brightness-scaled bevel rim
+        vec3 glassDark = vec3(0.03, 0.045, 0.06);
+        vec3 rimTint = vec3(0.76, 0.82, 0.88) * clamp(uBrightness, 0.04, 1.0);
+        vec3 col = mix(glassDark, rimTint, rim * 0.78);
+        float alpha = mix(0.20, 0.14 * clamp(uBrightness, 0.15, 1.0) + 0.08, rim);
+        gl_FragColor = vec4(col, alpha * uOpacity);
       }
     `,
     transparent: true,
@@ -551,27 +558,29 @@ export function createMirrorPortalSystem({
   }
 
   function setMood(mood, ledScale) {
-    const mul = mood === 'noche' ? 0.35 : (mood === 'calido' ? 0.92 : 1.0);
-    const dim = Math.max(0.18, 0.3 + ledScale * 0.7) * mul;
+    const mul = mood === 'noche' ? 0.30 : (mood === 'calido' ? 0.88 : 1.0);
+    const clampedLed = Math.max(0, Math.min(1.5, Number(ledScale) || 0));
+    const dim = Math.max(0.045, 0.03 + clampedLed * 0.75) * mul;
     if (mood === 'rgb') {
       mirrorHemi.color.set('#93c5fd');
-      mirrorHemi.groundColor.set('#312e81');
+      mirrorHemi.groundColor.set('#282563');
       mirrorKey.color.set('#c4b5fd');
     } else if (mood === 'calido') {
-      mirrorHemi.color.set('#fef3c7');
-      mirrorHemi.groundColor.set('#8c7154');
+      mirrorHemi.color.set('#fde68a');
+      mirrorHemi.groundColor.set('#6e5740');
       mirrorKey.color.set('#ffdfaa');
     } else if (mood === 'noche') {
-      mirrorHemi.color.set('#64748b');
-      mirrorHemi.groundColor.set('#1e293b');
-      mirrorKey.color.set('#94a3b8');
+      mirrorHemi.color.set('#475569');
+      mirrorHemi.groundColor.set('#141c2c');
+      mirrorKey.color.set('#64748b');
     } else {
-      mirrorHemi.color.set('#f5f7ff');
-      mirrorHemi.groundColor.set('#8f96a3');
-      mirrorKey.color.set('#fffaf2');
+      mirrorHemi.color.set('#eef2f8');
+      mirrorHemi.groundColor.set('#646d7a');
+      mirrorKey.color.set('#fff8ee');
     }
-    mirrorHemi.intensity = 1.35 * dim;
-    mirrorKey.intensity = 1.05 * dim;
+    mirrorHemi.intensity = 0.78 * dim;
+    mirrorKey.intensity = 0.62 * dim;
+    overlayMat.uniforms.uBrightness.value = Math.min(1.0, dim * 1.15);
   }
 
   // Frustum + Mirror Facing Early-Out
@@ -743,7 +752,7 @@ export function createMirrorPortalSystem({
     const faceMat = toMirrorMat(new THREE.MeshStandardMaterial({ map: faceTex, color: '#ffffff', roughness: 0.88 }));
 
     const bodyPivot = new THREE.Group();
-    bodyPivot.scale.set(0.94, 0.91, 0.94);
+    bodyPivot.scale.set(0.90, 0.87, 0.90);
     root.add(bodyPivot);
 
     // Tapered angular paper-cut tunic / torso (slightly asymmetric surreal proportions)
@@ -851,8 +860,15 @@ export function createMirrorPortalSystem({
     const legR = makeLeg(1);
 
     let stridePhase = 0;
+    let quirkUntil = 0;
+    let quirkSign = 1;
 
-    function update({ visible = false, x = 0, y = 166, z = 0, yaw = 0, pitch = 0, posture = 'STANDING', speed = 0, timeSec = 0 } = {}) {
+    function triggerQuirk() {
+      quirkUntil = performance.now() * 0.001 + 1.65;
+      quirkSign = -quirkSign;
+    }
+
+    function update({ visible = false, x = 0, y = 154, z = 0, yaw = 0, pitch = 0, posture = 'STANDING', speed = 0, timeSec = 0 } = {}) {
       root.visible = !!visible;
       if (!visible) return;
 
@@ -867,11 +883,16 @@ export function createMirrorPortalSystem({
       root.position.set(x - fwdX * backShift, 0, z - fwdZ * backShift);
       root.rotation.set(0, yaw, 0);
 
-      // Subtle uncanny breathing + Kid A Mnesia head curiosity tilt
-      const breathe = Math.sin(timeSec * 1.9) * 0.9;
-      const weirdTilt = Math.sin(timeSec * 0.85) * 0.065;
+      // Subtle uncanny breathing + Kid A Mnesia head curiosity tilt (+ interactive mirror tap quirk!)
+      const nowSec = performance.now() * 0.001;
+      const quirkRem = Math.max(0, quirkUntil - nowSec);
+      const quirkEnv = quirkRem > 0 ? Math.sin((quirkRem / 1.65) * Math.PI) : 0;
+
+      const breathe = Math.sin(timeSec * 1.9) * 0.85;
+      const weirdTilt = Math.sin(timeSec * 0.85) * 0.065 + quirkEnv * 0.30 * quirkSign;
       const blinkCycle = timeSec % 4.7;
-      const eyeScaleY = (blinkCycle > 4.52 && blinkCycle < 4.66) ? 0.08 : 1.0;
+      const quirkBlink = quirkRem > 1.25 && quirkRem < 1.38;
+      const eyeScaleY = ((blinkCycle > 4.52 && blinkCycle < 4.66) || quirkBlink) ? 0.08 : 1.0;
       eyeL.scale.y = eyeScaleY;
       eyeR.scale.y = eyeScaleY;
       pupilL.scale.y = eyeScaleY;
@@ -886,7 +907,7 @@ export function createMirrorPortalSystem({
         legL.rotation.set(0.08, 0, 0);
         legR.rotation.set(0.05, 0, 0);
       } else if (isSeated || posture === 'SITTING_BED_EDGE') {
-        bodyPivot.position.set(0, Math.max(-46, y - 166) + breathe * 0.4, 0);
+        bodyPivot.position.set(0, Math.max(-44, y - 154) + breathe * 0.4, 0);
         bodyPivot.rotation.set(0.05, 0, 0);
         headPivot.rotation.set(THREE.MathUtils.clamp(pitch, -0.6, 0.6), 0, weirdTilt);
         const reach = (posture === 'USING_PC' || posture === 'PLAYING_PIANO') ? 0.72 : 0.35;
@@ -896,27 +917,29 @@ export function createMirrorPortalSystem({
         legL.rotation.set(1.25, 0, 0);
         legR.rotation.set(1.25, 0, 0);
       } else {
-        const heightOffset = isCrouch ? (y - 166) : breathe;
+        const heightOffset = isCrouch ? (y - 154) : breathe;
         bodyPivot.position.set(0, heightOffset, 0);
-        bodyPivot.rotation.set(isCrouch ? 0.22 : 0, 0, Math.sin(timeSec * 0.7) * 0.015);
+        bodyPivot.rotation.set(isCrouch ? 0.24 : 0, 0, Math.sin(timeSec * 0.7) * 0.015);
         headPivot.rotation.set(THREE.MathUtils.clamp(pitch, -0.65, 0.65), 0, weirdTilt);
 
         if (speed > 4) {
-          stridePhase += 0.16 * Math.min(2, speed / 90);
+          stridePhase += 0.15 * Math.min(2, speed / 75);
         } else {
           stridePhase *= 0.88;
         }
-        const swing = Math.sin(stridePhase) * Math.min(0.45, speed * 0.004);
+        const swing = Math.sin(stridePhase) * Math.min(0.42, speed * 0.0048);
         const pushing = posture === 'DRAGGING_CHAIR' ? 0.85 : 0;
+        const waveArm = quirkEnv > 0.01 ? (1.45 * quirkEnv) : 0;
+        const waveWiggle = quirkEnv > 0.01 ? Math.sin(timeSec * 12) * 0.16 * quirkEnv : 0;
         armL.rotation.set(pushing ? pushing : -swing * 0.8, 0, -0.05);
-        armR.rotation.set(pushing ? pushing : swing * 0.8, 0, 0.05);
-        legL.rotation.set(isCrouch ? 0.55 : swing, 0, 0);
-        legR.rotation.set(isCrouch ? 0.55 : -swing, 0, 0);
+        armR.rotation.set(pushing ? pushing : (waveArm || swing * 0.8), 0, 0.05 + waveWiggle);
+        legL.rotation.set(isCrouch ? 0.58 : swing, 0, 0);
+        legR.rotation.set(isCrouch ? 0.58 : -swing, 0, 0);
       }
     }
 
     mirrorRoot.add(root);
-    return { root, update };
+    return { root, update, triggerQuirk };
   }
 
   const mirrorAvatar = buildKidAmnesiaAvatar();
@@ -928,6 +951,7 @@ export function createMirrorPortalSystem({
     setMood,
     isMirrorVisible,
     renderMainAndMirror,
-    updatePlayerAvatar: mirrorAvatar.update
+    updatePlayerAvatar: mirrorAvatar.update,
+    triggerAvatarQuirk: mirrorAvatar.triggerQuirk
   };
 }

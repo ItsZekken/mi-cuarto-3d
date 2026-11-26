@@ -533,6 +533,197 @@ export function createInteractiveAudio() {
     osc.stop(t + 0.14);
   }
 
+  function playTypingBurst() {
+    for (let i = 0; i < 4; i++) {
+      const delay = i * 0.062 + Math.random() * 0.018;
+      const jitter = 0.88 + Math.random() * 0.25;
+      playBurst({ freq: 2950 * jitter, q: 3.4, dur: 0.015, amp: 0.11, delay });
+      playBurst({ freq: 720 * jitter, q: 1.6, dur: 0.022, amp: 0.06, delay });
+    }
+  }
+
+  function playMouseClick() {
+    playBurst({ freq: 3900, q: 4.5, dur: 0.012, amp: 0.13 });
+    playBurst({ freq: 3400, q: 4.2, dur: 0.012, amp: 0.09, delay: 0.085 });
+  }
+
+  function playSmartChime() {
+    const c = ensureContext();
+    if (!c || !compressor) return;
+    const notes = [64, 71, 76]; // E4, B4, E5 warm wake chord
+    const now = c.currentTime;
+    notes.forEach((m, idx) => {
+      const t = now + idx * 0.065;
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(midiToFreq(m), t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.065, t + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+      osc.connect(g);
+      g.connect(compressor);
+      if (reverbSend) g.connect(reverbSend);
+      osc.start(t);
+      osc.stop(t + 0.6);
+    });
+  }
+
+  function playCeramicClink() {
+    const c = ensureContext();
+    if (!c || !compressor) return;
+    const now = c.currentTime;
+    [1380, 2940].forEach((freq, i) => {
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(i === 0 ? 0.075 : 0.035, now + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + (i === 0 ? 0.14 : 0.07));
+      osc.connect(g);
+      g.connect(compressor);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    });
+  }
+
+  function playGlassTap() {
+    const c = ensureContext();
+    if (!c || !compressor) return;
+    const now = c.currentTime;
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1820, now);
+    osc.frequency.exponentialRampToValueAtTime(1180, now + 0.055);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.09, now + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+    osc.connect(g);
+    g.connect(compressor);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
+  function playRubberTap() {
+    playBurst({ freq: 340, q: 1.2, dur: 0.055, amp: 0.11, type: 'lowpass' });
+    playBurst({ freq: 880, q: 1.8, dur: 0.028, amp: 0.06, delay: 0.03 });
+  }
+
+  function playHangerClink() {
+    const c = ensureContext();
+    if (!c || !compressor) return;
+    const now = c.currentTime;
+    playBurst({ freq: 580, q: 0.8, dur: 0.22, amp: 0.07, type: 'bandpass' });
+    [3400, 4850].forEach((freq, idx) => {
+      const t = now + idx * 0.032;
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.032, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      osc.connect(g);
+      g.connect(compressor);
+      osc.start(t);
+      osc.stop(t + 0.14);
+    });
+  }
+
+  function playCardboardRustle() {
+    playBurst({ freq: 740, q: 1.0, dur: 0.18, amp: 0.11 });
+    playBurst({ freq: 1520, q: 1.5, dur: 0.12, amp: 0.06, delay: 0.08 });
+  }
+
+  function playGamepadBuzz() {
+    const c = ensureContext();
+    if (!c || !compressor) return;
+    const now = c.currentTime;
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(92, now);
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(220, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.085, now + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    osc.connect(f);
+    f.connect(g);
+    g.connect(compressor);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
+  // Chill procedural bedroom lo-fi chord loop coming from the desk studio speakers
+  const LOFI_CHORDS = [
+    [52, 59, 62, 66, 71], // Em9
+    [48, 55, 59, 64, 67], // Cmaj7
+    [45, 52, 55, 60, 64], // Am7
+    [47, 54, 57, 62, 66]  // Bm7
+  ];
+  let speakerMusicOn = false;
+  let speakerMusicTimer = null;
+  let speakerChordIdx = 0;
+  let speakerLastBeatMs = 0;
+
+  function triggerLofiChord() {
+    if (!speakerMusicOn) return;
+    const c = ensureContext();
+    if (!c || !compressor) return;
+    const chord = LOFI_CHORDS[speakerChordIdx % LOFI_CHORDS.length];
+    speakerChordIdx = (speakerChordIdx + 1) % LOFI_CHORDS.length;
+    speakerLastBeatMs = performance.now();
+    const now = c.currentTime;
+
+    chord.forEach((midi, i) => {
+      const start = now + i * 0.038;
+      const osc = c.createOscillator();
+      const filt = c.createBiquadFilter();
+      const g = c.createGain();
+      osc.type = i === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(midiToFreq(midi), start);
+      osc.detune.setValueAtTime((i % 2 === 0 ? -4 : 4), start);
+      filt.type = 'lowpass';
+      filt.frequency.setValueAtTime(920, start);
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.linearRampToValueAtTime(i === 0 ? 0.065 : 0.042, start + 0.14);
+      g.gain.exponentialRampToValueAtTime(0.0005, start + 2.75);
+      osc.connect(filt);
+      filt.connect(g);
+      g.connect(compressor);
+      if (reverbSend) g.connect(reverbSend);
+      osc.start(start);
+      osc.stop(start + 2.85);
+    });
+  }
+
+  function setSpeakerMusic(on) {
+    speakerMusicOn = !!on;
+    if (speakerMusicTimer) {
+      clearInterval(speakerMusicTimer);
+      speakerMusicTimer = null;
+    }
+    if (speakerMusicOn) {
+      triggerLofiChord();
+      speakerMusicTimer = setInterval(triggerLofiChord, 2800);
+    }
+    return speakerMusicOn;
+  }
+
+  function toggleSpeakerMusic() {
+    return setSpeakerMusic(!speakerMusicOn);
+  }
+
+  function getSpeakerPulse() {
+    if (!speakerMusicOn) return 0;
+    const age = (performance.now() - speakerLastBeatMs) * 0.001;
+    return Math.exp(-age * 2.2) * (0.65 + 0.35 * Math.sin(age * 16));
+  }
+
   // Continuous speed-reactive caster rolling sound on porcelain floor
   function updateChairRollSound(speedCmPerSec = 0) {
     const norm = Math.max(0, Math.min(1, speedCmPerSec / 110));
@@ -592,6 +783,7 @@ export function createInteractiveAudio() {
   function silenceLoops() {
     updateChairRollSound(0);
     setAcAmbience(false);
+    setSpeakerMusic(false);
     releaseAllNotes();
   }
 
@@ -614,6 +806,19 @@ export function createInteractiveAudio() {
     playBedRustle,
     playKeyClick,
     playUiBeep,
+    playTypingBurst,
+    playMouseClick,
+    playSmartChime,
+    playCeramicClink,
+    playGlassTap,
+    playRubberTap,
+    playHangerClink,
+    playCardboardRustle,
+    playGamepadBuzz,
+    toggleSpeakerMusic,
+    setSpeakerMusic,
+    isSpeakerMusicPlaying: () => speakerMusicOn,
+    getSpeakerPulse,
     updateChairRollSound,
     setAcAmbience,
     silenceLoops

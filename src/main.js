@@ -937,7 +937,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     showToast('Rehecho');
   }
 
-  function placeCoreDefaults(bedX = 169, bedZ = 96, guitarZ = 290) {
+  function placeCoreDefaults(bedX = 169, bedZ = 96, guitarZ = 248) {
     movableItems.forEach((m) => {
       m.group.visible = true;
       m.locked = false;
@@ -956,15 +956,15 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     chairItem.setSeatCompression?.(0);
 
     pianoItem.group.rotation.y = Math.PI - FRONT_WALL_YAW;
-    const pPos = clampToRoomPolygon(49, 322, pianoItem.w, pianoItem.d, pianoItem.group.rotation.y);
+    const pPos = clampToRoomPolygon(46.5, 329.5, pianoItem.w, pianoItem.d, pianoItem.group.rotation.y);
     pianoItem.group.position.set(pPos.x, 0, pPos.z);
 
     tvItem.group.rotation.y = Math.PI - FRONT_WALL_YAW;
-    tvItem.group.position.set(46.5, 162, 343.5);
+    tvItem.group.position.set(46.5, 162, 347.7);
     if (tvItem.setCustomImage) tvItem.setCustomImage(null);
 
     guitarItem.group.rotation.y = 0;
-    const gPos = clampToRoomPolygon(211, guitarZ, guitarItem.w, guitarItem.d, 0);
+    const gPos = clampToRoomPolygon(215, guitarZ, guitarItem.w, guitarItem.d, 0);
     guitarItem.group.position.set(gPos.x, 0, gPos.z);
   }
 
@@ -1002,7 +1002,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     }
 
     if (presetName === 'actual') {
-      placeCoreDefaults(169, 96, 290);
+      placeCoreDefaults(169, 96, 248);
       applyMood('natural', true);
       setWallColorUI('#ffffff');
       deskItem.setFinish('#ffffff');
@@ -1013,7 +1013,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       bedItem.setBlanketStyle('#3b4d63');
       if (!silent) showToast('Diseño Actual (tal cual fotos)');
     } else if (presetName === 'acogedor') {
-      placeCoreDefaults(164, 102, 306);
+      placeCoreDefaults(164, 100, 248);
       applyMood('calido', true);
       setWallColorUI('#f0e8dc');
       arch.setFloorStyle('spc_oak');
@@ -1027,17 +1027,17 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       spawnCatalogItem('wpc', { x: 164, y: 0, z: 1.8, w: 68, rotY: 0, color: '#b8895a' });
       spawnCatalogItem('aplique', { x: 114, y: 126, z: 5.8, rotY: 0, color: '#ffcf87' });
       spawnCatalogItem('aplique', { x: 214, y: 126, z: 5.8, rotY: 0, color: '#ffcf87' });
-      spawnCatalogItem('moldura', { x: 228.7, y: 58, z: 102, w: 164, d: 2, h: 68, rotY: -Math.PI / 2, color: '#e6dfd3' });
-      spawnCatalogItem('galeria', { x: 228.2, y: 136, z: 102, w: 120, d: 3, h: 46, rotY: -Math.PI / 2, artStyle: 'nordic_arch', color: '#8b5e3c' });
+      spawnCatalogItem('moldura', { x: 228.7, y: 58, z: 98, w: 164, d: 2, h: 68, rotY: -Math.PI / 2, color: '#e6dfd3' });
+      spawnCatalogItem('galeria', { x: 228.2, y: 136, z: 92, w: 112, d: 3, h: 46, rotY: -Math.PI / 2, artStyle: 'nordic_arch', color: '#8b5e3c' });
       spawnCatalogItem('repisa', { x: 11.3, y: 146, z: 98, rotY: Math.PI / 2, color: '#b8895a' });
       spawnCatalogItem('cuadro', { x: 1.8, y: 128, z: 168, rotY: Math.PI / 2, artStyle: 'botanical', color: '#8b5e3c' });
       spawnCatalogItem('alfombra', { x: 134, y: 0, z: 248, w: 140, d: 90, rotY: 0, rugStyle: 'cream' });
-      spawnCatalogItem('mesa_aux', { x: 204, y: 0, z: 224, rotY: 0, color: '#c49a6c' });
-      spawnCatalogItem('velador', { x: 204, y: 48, z: 224, rotY: 0, color: '#fbbf24' });
-      spawnCatalogItem('sansevieria', { x: 210, y: 0, z: 266, rotY: 0, color: '#e6dfd3' });
+      spawnCatalogItem('mesa_aux', { x: 176, y: 0, z: 218, rotY: 0, color: '#c49a6c' });
+      spawnCatalogItem('velador', { x: 176, y: 48, z: 218, rotY: 0, color: '#fbbf24' });
+      spawnCatalogItem('sansevieria', { x: 214, y: 0, z: 211, rotY: 0, color: '#e6dfd3' });
       if (!silent) showToast('Nórdico Cálido cargado');
     } else if (presetName === 'japandi') {
-      placeCoreDefaults(164, 102, 309);
+      placeCoreDefaults(164, 100, 248);
       applyMood('natural', true);
       setWallColorUI('#ece4d6');
       arch.setSurfaceFinish('wall_back', { style: 'arch', color: '#ece4d6', accentColor: '#c9b39b', archHeightPct: 0.78 });
@@ -1057,11 +1057,11 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       spawnCatalogItem('repisa', { x: 219.7, y: 136, z: 152, w: 86, d: 20, h: 4, rotY: -Math.PI / 2, color: '#b8895a' });
       spawnCatalogItem('cuadro', { x: 1.8, y: 134, z: 114, rotY: Math.PI / 2, artStyle: 'japanese', color: '#6b4423' });
       spawnCatalogItem('alfombra', { x: 142, y: 0, z: 246, w: 136, d: 96, rotY: 0, rugStyle: 'jute' });
-      spawnCatalogItem('banca', { x: 122, y: 0, z: 219, rotY: 0, color: '#eae3d5' });
-      spawnCatalogItem('planta', { x: 203, y: 0, z: 261, rotY: 0, color: '#d6d3cd' });
+      spawnCatalogItem('banca', { x: 112, y: 0, z: 215, rotY: 0, color: '#eae3d5' });
+      spawnCatalogItem('planta', { x: 136, y: 0, z: 258, rotY: 0, color: '#d6d3cd' });
       if (!silent) showToast('Japandi Zen cargado');
     } else if (presetName === 'estudio') {
-      placeCoreDefaults(164, 102, 307);
+      placeCoreDefaults(164, 100, 248);
       applyMood('natural', true);
       setWallColorUI('#d8dde3');
       arch.setSurfaceFinish('wall_left', { style: 'bicolor', color: '#d8dde3', accentColor: '#2d3748', splitHeightPct: 0.44 });
@@ -1082,11 +1082,11 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       spawnCatalogItem('pegboard', { x: 1.8, y: 134, z: 114, rotY: Math.PI / 2, color: '#f1f5f9' });
       spawnCatalogItem('ledbar', { x: 1.5, y: 198, z: 114, w: 110, rotY: Math.PI / 2, color: '#38bdf8' });
       spawnCatalogItem('alfombra', { x: 132, y: 0, z: 248, w: 140, d: 96, rotY: 0, rugStyle: 'slate' });
-      spawnCatalogItem('mesanoche', { x: 206, y: 0, z: 224, rotY: -Math.PI / 2, color: '#1e2024' });
-      spawnCatalogItem('sansevieria', { x: 210, y: 0, z: 268, rotY: 0, color: '#334155' });
+      spawnCatalogItem('mesanoche', { x: 176, y: 0, z: 220, rotY: -Math.PI / 2, color: '#1e2024' });
+      spawnCatalogItem('sansevieria', { x: 214, y: 0, z: 211, rotY: 0, color: '#334155' });
       if (!silent) showToast('Estudio Pro cargado');
     } else if (presetName === 'loft') {
-      placeCoreDefaults(164, 102, 306);
+      placeCoreDefaults(164, 100, 248);
       applyMood('calido', true);
       setWallColorUI('#d8c3b4');
       arch.setSurfaceFinish('wall_back', { style: 'limewash', color: '#c88c72' });
@@ -1102,17 +1102,17 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       spawnCatalogItem('cuadro', { x: 164, y: 124, z: 1.8, rotY: 0, artStyle: 'bauhaus', color: '#1e2024' });
       spawnCatalogItem('aplique', { x: 116, y: 134, z: 5.8, rotY: 0, color: '#ffcf87' });
       spawnCatalogItem('aplique', { x: 212, y: 134, z: 5.8, rotY: 0, color: '#ffcf87' });
-      spawnCatalogItem('moldura', { x: 228.7, y: 56, z: 102, w: 168, d: 2, h: 82, rotY: -Math.PI / 2, color: '#ebe4d8' });
-      spawnCatalogItem('galeria', { x: 228.2, y: 148, z: 102, rotY: -Math.PI / 2, artStyle: 'bauhaus', color: '#1e2024' });
+      spawnCatalogItem('moldura', { x: 228.7, y: 56, z: 98, w: 168, d: 2, h: 82, rotY: -Math.PI / 2, color: '#ebe4d8' });
+      spawnCatalogItem('galeria', { x: 228.2, y: 146, z: 92, w: 112, rotY: -Math.PI / 2, artStyle: 'bauhaus', color: '#1e2024' });
       spawnCatalogItem('repisa', { x: 11.3, y: 148, z: 112, rotY: Math.PI / 2, color: '#6b4423' });
       spawnCatalogItem('alfombra', { x: 132, y: 0, z: 248, w: 140, d: 96, rotY: 0, rugStyle: 'terracotta' });
-      spawnCatalogItem('puff', { x: 132, y: 0, z: 244, rotY: 0, color: '#dfd4c3' });
-      spawnCatalogItem('mesa_aux', { x: 204, y: 0, z: 222, rotY: 0, color: '#6b4423' });
-      spawnCatalogItem('velador', { x: 204, y: 48, z: 222, rotY: 0, color: '#fbbf24' });
-      spawnCatalogItem('sansevieria', { x: 210, y: 0, z: 266, rotY: 0, color: '#c86d51' });
+      spawnCatalogItem('puff', { x: 116, y: 0, z: 246, rotY: 0, color: '#dfd4c3' });
+      spawnCatalogItem('mesa_aux', { x: 176, y: 0, z: 218, rotY: 0, color: '#6b4423' });
+      spawnCatalogItem('velador', { x: 176, y: 48, z: 218, rotY: 0, color: '#fbbf24' });
+      spawnCatalogItem('sansevieria', { x: 214, y: 0, z: 211, rotY: 0, color: '#c86d51' });
       if (!silent) showToast('Mid-Century Loft cargado');
     } else if (presetName === 'minimal') {
-      placeCoreDefaults(164, 102, 309);
+      placeCoreDefaults(164, 100, 248);
       applyMood('natural', true);
       setWallColorUI('#ffffff');
       arch.setFloorStyle('microcement');
@@ -1125,17 +1125,17 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
 
       spawnCatalogItem('cabecero', { x: 164, y: 24, z: 2.8, h: 88, rotY: 0, color: '#ebe6dc' });
       spawnCatalogItem('cuadro', { x: 164, y: 122, z: 1.8, rotY: 0, artStyle: 'botanical', color: '#d4b48c' });
-      spawnCatalogItem('moldura', { x: 228.7, y: 58, z: 102, w: 160, d: 2, h: 64, rotY: -Math.PI / 2, color: '#f2f1ec' });
-      spawnCatalogItem('galeria', { x: 228.2, y: 134, z: 102, rotY: -Math.PI / 2, artStyle: 'botanical', color: '#b8895a' });
+      spawnCatalogItem('moldura', { x: 228.7, y: 58, z: 98, w: 160, d: 2, h: 64, rotY: -Math.PI / 2, color: '#f2f1ec' });
+      spawnCatalogItem('galeria', { x: 228.2, y: 134, z: 92, w: 112, rotY: -Math.PI / 2, artStyle: 'botanical', color: '#b8895a' });
       spawnCatalogItem('aplique', { x: 224.2, y: 144, z: 22, rotY: -Math.PI / 2, color: '#fffaf0' });
       spawnCatalogItem('aplique', { x: 224.2, y: 144, z: 182, rotY: -Math.PI / 2, color: '#fffaf0' });
       spawnCatalogItem('repisa', { x: 11.3, y: 148, z: 112, rotY: Math.PI / 2, color: '#f3efe4' });
       spawnCatalogItem('alfombra', { x: 134, y: 0, z: 248, w: 140, d: 96, rotY: 0, rugStyle: 'olive' });
-      spawnCatalogItem('banca', { x: 122, y: 0, z: 219, rotY: 0, color: '#f3efe4' });
-      spawnCatalogItem('planta', { x: 203, y: 0, z: 261, rotY: 0, color: '#f5f5f4' });
+      spawnCatalogItem('banca', { x: 112, y: 0, z: 215, rotY: 0, color: '#f3efe4' });
+      spawnCatalogItem('planta', { x: 136, y: 0, z: 258, rotY: 0, color: '#f5f5f4' });
       if (!silent) showToast('Galería Minimal cargado');
     } else if (presetName === 'synth') {
-      placeCoreDefaults(164, 102, 306);
+      placeCoreDefaults(164, 100, 248);
       applyMood('rgb', true);
       setWallColorUI('#2b3749');
       arch.setClosetLed(true, '#c084fc');
@@ -1156,8 +1156,8 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       spawnCatalogItem('pegboard', { x: 1.8, y: 134, z: 114, rotY: Math.PI / 2, color: '#1e2024' });
       spawnCatalogItem('ledbar', { x: 1.5, y: 198, z: 114, w: 110, rotY: Math.PI / 2, color: '#38bdf8' });
       spawnCatalogItem('alfombra', { x: 132, y: 0, z: 248, w: 140, d: 96, rotY: 0, rugStyle: 'check' });
-      spawnCatalogItem('lampara', { x: 206, y: 0, z: 224, rotY: 0, color: '#c084fc' });
-      spawnCatalogItem('sansevieria', { x: 210, y: 0, z: 266, rotY: 0, color: '#1e2024' });
+      spawnCatalogItem('lampara', { x: 178, y: 0, z: 215, rotY: 0, color: '#c084fc' });
+      spawnCatalogItem('sansevieria', { x: 214, y: 0, z: 211, rotY: 0, color: '#1e2024' });
       if (!silent) showToast('Noche Synth cargado');
     }
 
@@ -1942,9 +1942,10 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     { a: [5, 4, 30],      b: [5, 4, 197.5],     txt: '167.5 cm pared izq' },
     { a: [-4, 4, 197.5],  b: [-4, 4, 350.5],    txt: '153 cm clóset' },
     { a: [-53, 4, 274],   b: [0, 4, 274],       txt: '53 cm prof clóset' },
-    { a: [0, 4, 349],     b: [93.0, 4, 341],    txt: '93 cm (146 c/clóset)' },
-    { a: [93.0, 4, 296.9],b: [140.5, 4, 304.2], txt: 'Col 47.5 cm' },
-    { a: [140.5, 4, 336], b: [230.0, 4, 328],   txt: 'Puerta 80×205 cm' },
+    { a: [226, 4, 0],     b: [226, 4, 351.0],   txt: '351 cm pared der' },
+    { a: [0, 4, 349],     b: [93.0, 4, 349.2],  txt: '93 cm (146 c/clóset)' },
+    { a: [93.0, 4, 305.2],b: [127.0, 4, 303.3], txt: 'Col / Espejo 34 cm' },
+    { a: [127.0, 4, 349], b: [230.0, 4, 349.2], txt: 'Puerta 80×205 cm' },
     { a: [228, 4, 2],     b: [228, 231, 2],     txt: '233 cm alto' }
   ];
 
@@ -1988,16 +1989,12 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
 
   const fpHudEl = document.getElementById('fp-hud');
   const fpReticleEl = document.getElementById('fp-reticle');
-  const fpPromptEl = document.getElementById('fp-prompt');
-  const fpSubpromptEl = document.getElementById('fp-subprompt');
-  const fpWhisperEl = document.getElementById('fp-whisper');
   const fpExitBtn = document.getElementById('btn-fp-exit');
   const fpTouchLayerEl = document.getElementById('fp-touch-layer');
   const fpPianoTouchEl = document.getElementById('fp-piano-touch');
 
   const interactiveAudio = createInteractiveAudio();
   let chairShadowTick = 0;
-  let lastPromptMeta = null;
 
   const interactables = createInteractablesSystem({
     camera,
@@ -2027,29 +2024,15 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       arch.markFloorReflectorDirty();
       requestRender(5, false, true);
     },
+    onMirrorTap: () => {
+      mirrorPortal.triggerAvatarQuirk();
+      requestRender(8);
+    },
     onVisualChange: (dirtyShadow = false) => {
       vault.syncLinkedMaterials();
       requestRender(4, dirtyShadow, false);
     }
   });
-
-  function updateFpWhisper(locked, activeNow, postureNow) {
-    if (!fpWhisperEl) return;
-    if (!activeNow) {
-      fpWhisperEl.textContent = '';
-      return;
-    }
-    const touch = isTouchDevice();
-    if (postureNow === 'PLAYING_PIANO') {
-      fpWhisperEl.textContent = touch ? '' : 'a–l tocar · z/x octava · 1–4 sonido · espacio sustain · esc salir';
-    } else if (touch) {
-      fpWhisperEl.textContent = '';
-    } else if (!locked) {
-      fpWhisperEl.textContent = 'clic para mirar · wasd · E interactuar · tab salir';
-    } else {
-      fpWhisperEl.textContent = '';
-    }
-  }
 
   let mobileControls = null;
 
@@ -2064,22 +2047,11 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       requestRender(4);
     },
     onPromptChange: (info) => {
-      lastPromptMeta = info;
-      const touch = isTouchDevice();
       if (fpReticleEl) {
-        fpReticleEl.classList.toggle('hot', !!info.hasTarget);
         fpReticleEl.classList.toggle('hidden-dot', info.posture === 'PLAYING_PIANO');
       }
-      if (fpPromptEl) {
-        fpPromptEl.textContent = touch ? (info.mobileText || '') : (info.text || '');
-      }
-      if (fpSubpromptEl) {
-        const showSub = !!info.secondary && (touch || info.posture === 'SEATED_CHAIR' || info.posture === 'LYING_BED');
-        fpSubpromptEl.textContent = showSub ? info.secondary : '';
-        fpSubpromptEl.classList.toggle('hidden', !showSub);
-      }
     },
-    onPostureChange: (nextPosture, st) => {
+    onPostureChange: (nextPosture) => {
       const touch = isTouchDevice();
       if (mobileControls) {
         mobileControls.setPianoVisible(touch && nextPosture === 'PLAYING_PIANO', {
@@ -2090,15 +2062,9 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       if (fpReticleEl) {
         fpReticleEl.classList.toggle('hidden-dot', nextPosture === 'PLAYING_PIANO');
       }
-      updateFpWhisper(st.pointerLocked, st.active, nextPosture);
-      if (fpExitBtn) {
-        fpExitBtn.textContent = nextPosture === 'PLAYING_PIANO' && !touch ? 'salir piano' : 'salir';
-      }
       requestRender(5);
     },
-    onPointerLockChange: (locked, activeNow, postureNow) => {
-      updateFpWhisper(locked, activeNow, postureNow);
-    },
+    onPointerLockChange: () => {},
     onChairMoved: () => {
       chairShadowTick++;
       arch.markFloorReflectorDirty();
@@ -2176,27 +2142,6 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       fpCtrl.exitPianoMode();
     } else {
       fpCtrl.exit();
-    }
-  });
-
-  fpPromptEl.addEventListener('pointerdown', (e) => {
-    if (!fpCtrl.isActive()) return;
-    e.preventDefault();
-    e.stopPropagation();
-    fpCtrl.triggerPrimaryInteract(null, { secondary: false });
-  });
-
-  fpSubpromptEl.addEventListener('pointerdown', (e) => {
-    if (!fpCtrl.isActive()) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const st = fpCtrl.getState();
-    if (lastPromptMeta?.secondary === 'mover' && lastPromptMeta?.target) {
-      fpCtrl.triggerPrimaryInteract(lastPromptMeta.target, { secondary: true });
-    } else if (st.posture === 'SEATED_CHAIR') {
-      fpCtrl.standUpFromChair();
-    } else if (st.posture === 'LYING_BED') {
-      fpCtrl.getUpFromBed();
     }
   });
 
@@ -3384,7 +3329,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     arch.setLightSwitchVisual(anyCeilingOn);
     syncLofiLights();
     if (typeof mirrorPortal !== 'undefined') {
-      mirrorPortal.setMood(currentMood, anyCeilingOn ? ledScale : 0.16);
+      mirrorPortal.setMood(currentMood, anyCeilingOn ? ledScale : 0.05);
     }
   }
 
@@ -4271,6 +4216,10 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     triggerFirstPersonInteract: (secondary = false) => fpCtrl.triggerPrimaryInteract(null, { secondary }),
     interactables,
     fpCtrl,
+    camera,
+    arch,
+    movableItems,
+    requestRender,
     getShoppingList: () => buildShoppingList(movableItems, arch.getSurfaceState(), userBomMeta),
     toggleSplitAB: () => splitComparator.toggle(),
     setCameraView: (camMode, instant = false) => {
@@ -4338,6 +4287,8 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       };
     }
   };
+
+  let lastIdleMirrorMs = 0;
 
   function animate() {
     requestAnimationFrame(animate);
@@ -4415,7 +4366,13 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
         speed: Math.max(st.speed, st.chairSpeed),
         timeSec: now * 0.001
       });
-      mirrorAvatarActive = mirrorPortal.isMirrorVisible(camera);
+      if (mirrorPortal.isMirrorVisible(camera)) {
+        const idleIntervalMs = Math.max(45, lastRenderMs * 3.0);
+        if (camMoving || intMoving || (now - lastIdleMirrorMs) >= idleIntervalMs) {
+          mirrorAvatarActive = true;
+          lastIdleMirrorMs = now;
+        }
+      }
     }
 
     const cutMoving = arch.updateSmartCutaway(false);

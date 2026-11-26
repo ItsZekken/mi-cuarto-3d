@@ -5,12 +5,12 @@ export const DESK_HEIGHT = 80;
 export const FULL_FLOOR_PTS = [
   { x: 83.0,  z: 0.0 },
   { x: 230.0, z: 0.0 },
-  { x: 230.0, z: 330.4 },
-  { x: 140.5, z: 338.2 },
-  { x: 140.5, z: 304.2 },
-  { x: 93.0,  z: 296.9 },
-  { x: 93.0,  z: 342.4 },
-  { x: -53.0, z: 355.2 },
+  { x: 230.0, z: 351.0 },
+  { x: 127.0, z: 350.8 },
+  { x: 127.0, z: 303.3 },
+  { x: 93.0,  z: 305.2 },
+  { x: 93.0,  z: 350.7 },
+  { x: -53.0, z: 350.4 },
   { x: -53.0, z: 197.5 },
   { x: 0.0,   z: 197.5 },
   { x: 0.0,   z: 30.0 },
@@ -20,17 +20,17 @@ export const FULL_FLOOR_PTS = [
 export const WALKABLE_POLY = [
   { x: 83.0,  z: 0.0 },
   { x: 230.0, z: 0.0 },
-  { x: 230.0, z: 330.4 },
-  { x: 140.5, z: 338.2 },
-  { x: 140.5, z: 304.2 },
-  { x: 93.0,  z: 296.9 },
-  { x: 93.0,  z: 342.4 },
+  { x: 230.0, z: 351.0 },
+  { x: 127.0, z: 350.8 },
+  { x: 127.0, z: 303.3 },
+  { x: 93.0,  z: 305.2 },
+  { x: 93.0,  z: 350.7 },
   { x: 0.0,   z: 350.5 },
   { x: 0.0,   z: 30.0 },
   { x: 83.0,  z: 30.0 }
 ];
 
-export const FRONT_WALL_YAW = Math.atan2(342.4 - 350.5, 93.0 - 0.0);
+export const FRONT_WALL_YAW = Math.atan2(350.7 - 350.5, 93.0 - 0.0);
 
 // 2 recessed circular ceiling LEDs aligned vertically on the 2D floor plan (door at bottom, back wall at top)
 export const CEILING_LEDS = [
@@ -47,15 +47,21 @@ export const CLOSET_BOUNDS = {
   maxZ: 350.5
 };
 
-// Entrance door exact geometry: 80 cm wide, opens INWARD toward the RIGHT WALL (X = 230)
-const _doorSpanLen = Math.hypot(230.0 - 140.5, 330.4 - 338.2);
-const _doorDirX = (230.0 - 140.5) / _doorSpanLen;
-const _doorDirZ = (330.4 - 338.2) / _doorSpanLen;
+// Entrance door exact geometry: 80 cm wide along 103 cm door wall (127,350.8)->(230,351.0), opens INWARD toward RIGHT WALL (X = 230)
+const _doorOriginX = 127.0;
+const _doorOriginZ = 350.8;
+const _doorSpanLen = Math.hypot(230.0 - _doorOriginX, 351.0 - _doorOriginZ);
+const _doorDirX = (230.0 - _doorOriginX) / _doorSpanLen;
+const _doorDirZ = (351.0 - _doorOriginZ) / _doorSpanLen;
 // Inward normal pointing into room (-Z)
 const _doorInNx = _doorDirZ;
 const _doorInNz = -_doorDirX;
-const _ptDoorL = { x: 140.5 + _doorDirX * 6,  z: 338.2 + _doorDirZ * 6 };
-const _ptDoorR = { x: 140.5 + _doorDirX * 86, z: 338.2 + _doorDirZ * 86 };
+// 17 cm between central-south column (u=0) and left door jamb (u=17) for light switch; 6 cm right trim to X=230
+const _doorOuterL = 17.0;
+const _doorOuterR = 97.0;
+const _doorMidU = (_doorOuterL + _doorOuterR) * 0.5;
+const _ptDoorL = { x: _doorOriginX + _doorDirX * _doorOuterL, z: _doorOriginZ + _doorDirZ * _doorOuterL };
+const _ptDoorR = { x: _doorOriginX + _doorDirX * _doorOuterR, z: _doorOriginZ + _doorDirZ * _doorOuterR };
 
 export const DOOR_GEOM = {
   width: 80.0,
@@ -82,11 +88,11 @@ export const DOOR_GEOM = {
   openAngle: Math.atan2(_doorInNz, _doorInNx)
 };
 
-// Single rocker wall light switch between entrance column (140.5, 338.2) and door jamb at 1.50 m height
+// Single rocker wall light switch centered between central-south column (127, 350.8) and left door jamb at 1.50 m height
 export const LIGHT_SWITCH_GEOM = {
-  x: 140.5 + _doorDirX * 2.85 + _doorInNx * 0.45,
+  x: _doorOriginX + _doorDirX * 9.0 + _doorInNx * 0.45,
   y: 150.0,
-  z: 338.2 + _doorDirZ * 2.85 + _doorInNz * 0.45,
+  z: _doorOriginZ + _doorDirZ * 9.0 + _doorInNz * 0.45,
   rotY: -Math.atan2(_doorDirZ, _doorDirX)
 };
 
@@ -95,24 +101,28 @@ const _outNx = -_doorInNx;
 const _outNz = -_doorInNz;
 function _doorFramePt(u, outDist) {
   return {
-    x: 140.5 + _doorDirX * u + _outNx * outDist,
-    z: 338.2 + _doorDirZ * u + _outNz * outDist
+    x: _doorOriginX + _doorDirX * u + _outNx * outDist,
+    z: _doorOriginZ + _doorDirZ * u + _outNz * outDist
   };
 }
 
 export const HALLWAY_GEOM = {
+  origin: { x: _doorOriginX, z: _doorOriginZ },
   widthCm: 100.0,
-  uMin: -210.0,
-  uMax: 240.0,
+  uMin: -200.0,
+  uMax: 250.0,
   nearOut: WALL_T,
   farOut: WALL_T + 100.0,
-  doorULeft: 7.5,
-  doorURight: 84.5,
+  doorOuterL: _doorOuterL,
+  doorOuterR: _doorOuterR,
+  doorMidU: _doorMidU,
+  doorULeft: _doorOuterL + 1.5,
+  doorURight: _doorOuterR - 1.5,
   // Default spawn slightly down the 1m left-to-right hallway looking toward the black bedroom door
-  spawnPos: _doorFramePt(-12.0, WALL_T + 56.0),
+  spawnPos: _doorFramePt(_doorMidU - 58.0, WALL_T + 56.0),
   spawnLookAt: {
     x: (_ptDoorL.x + _ptDoorR.x) * 0.5,
-    y: 130.0,
+    y: 124.0,
     z: (_ptDoorL.z + _ptDoorR.z) * 0.5
   },
   framePoint: _doorFramePt
@@ -129,7 +139,7 @@ export const HALLWAY_POLY = [
 export const WALKABLE_WITH_HALLWAY_POLY = [
   { x: 83.0,  z: 0.0 },
   { x: 230.0, z: 0.0 },
-  { x: 230.0, z: 330.4 },
+  { x: 230.0, z: 351.0 },
   _doorFramePt(HALLWAY_GEOM.doorURight, 0.0),
   _doorFramePt(HALLWAY_GEOM.doorURight, HALLWAY_GEOM.nearOut),
   _doorFramePt(HALLWAY_GEOM.uMax, HALLWAY_GEOM.nearOut),
@@ -138,10 +148,10 @@ export const WALKABLE_WITH_HALLWAY_POLY = [
   _doorFramePt(HALLWAY_GEOM.uMin, HALLWAY_GEOM.nearOut),
   _doorFramePt(HALLWAY_GEOM.doorULeft, HALLWAY_GEOM.nearOut),
   _doorFramePt(HALLWAY_GEOM.doorULeft, 0.0),
-  { x: 140.5, z: 338.2 },
-  { x: 140.5, z: 304.2 },
-  { x: 93.0,  z: 296.9 },
-  { x: 93.0,  z: 342.4 },
+  { x: 127.0, z: 350.8 },
+  { x: 127.0, z: 303.3 },
+  { x: 93.0,  z: 305.2 },
+  { x: 93.0,  z: 350.7 },
   { x: 0.0,   z: 350.5 },
   { x: 0.0,   z: 30.0 },
   { x: 83.0,  z: 30.0 }
@@ -150,14 +160,14 @@ export const WALKABLE_WITH_HALLWAY_POLY = [
 // Classic local offset of the ergonomic rolling chair relative to the L-desk
 export const CHAIR_DEFAULT_OFFSET = { lx: 16.0, lz: 8.0, rotY: -0.28 };
 
-// Mabe Mini-Split AC physical bounding box & front airflow clearance zone (Right Wall X = 230)
+// Mabe Mini-Split AC physical bounding box & front airflow clearance zone (Right Wall X = 230, centered Z = 198)
 export const AC_FORBIDDEN_BOX = {
   minX: 205.0,
   maxX: 230.0,
   minY: 192.0,
   maxY: 228.0,
-  minZ: 179.0,
-  maxZ: 267.0
+  minZ: 154.0,
+  maxZ: 242.0
 };
 
 export const AC_AIRFLOW_BOX = {
@@ -165,8 +175,8 @@ export const AC_AIRFLOW_BOX = {
   maxX: 230.0,
   minY: 176.0,
   maxY: 226.0,
-  minZ: 181.0,
-  maxZ: 265.0
+  minZ: 156.0,
+  maxZ: 240.0
 };
 
 export function computePolygonAreaM2(poly) {
@@ -196,10 +206,10 @@ export const WALL_SURFACES_META = {
   wall_right: {
     id: 'wall_right',
     label: 'Pared Derecha (Cama / AC)',
-    widthCm: 330.4,
+    widthCm: 351.0,
     heightCm: H,
-    grossAreaM2: 7.70,
-    netAreaM2: 7.46, // minus AC unit footprint (~0.24 m²)
+    grossAreaM2: 8.18,
+    netAreaM2: 7.94, // minus AC unit footprint (~0.24 m²)
     defaultColor: '#ffffff'
   },
   wall_left: {
@@ -223,35 +233,35 @@ export const WALL_SURFACES_META = {
   wall_front: {
     id: 'wall_front',
     label: 'Pared Frontal (Piano / TV)',
-    widthCm: 93.4,
+    widthCm: 93.0,
     heightCm: H,
-    grossAreaM2: 2.18,
-    netAreaM2: 2.18,
+    grossAreaM2: 2.17,
+    netAreaM2: 2.17,
     defaultColor: '#ffffff'
   },
   col_mirror: {
     id: 'col_mirror',
     label: 'Columna Espejo',
-    widthCm: 127.0,
+    widthCm: 127.1, // 45.5 piano side + 34.05 mirror face + 47.5 door side
     heightCm: H,
     grossAreaM2: 2.96,
-    netAreaM2: 2.46, // minus 39x128 cm full-length mirror (~0.50 m²)
+    netAreaM2: 2.52, // minus 34x128 cm full-width mirror (~0.44 m²)
     defaultColor: '#ffffff'
   },
   wall_door: {
     id: 'wall_door',
     label: 'Pared Puerta + Dintel',
-    widthCm: 89.8,
+    widthCm: 103.0,
     heightCm: H,
-    grossAreaM2: 2.09,
-    netAreaM2: 0.45, // minus 80x205 cm door opening (1.64 m²)
+    grossAreaM2: 2.40,
+    netAreaM2: 0.76, // minus 80x205 cm door opening (1.64 m²)
     defaultColor: '#ffffff'
   },
   ceiling: {
     id: 'ceiling',
     label: 'Techo (Cielo Raso)',
     widthCm: 230.0,
-    heightCm: 350.0,
+    heightCm: 351.0,
     grossAreaM2: FULL_FLOOR_AREA_M2,
     netAreaM2: Number((FULL_FLOOR_AREA_M2 - 0.06).toFixed(2)), // minus 2 recessed LEDs
     defaultColor: '#f2f4f7'
@@ -265,12 +275,12 @@ export const WALL_SNAP_SEGMENTS = [
   { id: 'col_back_r',   surfaceId: 'col_back',   a: { x: 83.0,  z: 0.0 },   b: { x: 83.0,  z: 30.0 },  nx: 1,       nz: 0 },
   { id: 'left_desk',    surfaceId: 'wall_left',  a: { x: 0.0,   z: 30.0 },  b: { x: 0.0,   z: 197.5 }, nx: 1,       nz: 0 },
   { id: 'closet_mouth', surfaceId: 'closet_interior', a: { x: 0.0, z: 197.5 }, b: { x: 0.0, z: 350.5 }, nx: 1,    nz: 0, isClosetMouth: true },
-  { id: 'right_main',   surfaceId: 'wall_right', a: { x: 230.0, z: 0.0 },   b: { x: 230.0, z: 330.4 }, nx: -1,      nz: 0 },
-  { id: 'front_piano',  surfaceId: 'wall_front', a: { x: 0.0,   z: 350.5 }, b: { x: 93.0,  z: 342.4 }, nx: -0.0867, nz: -0.9962 },
-  { id: 'col_ent_l',    surfaceId: 'col_mirror', a: { x: 93.0,  z: 296.9 }, b: { x: 93.0,  z: 342.4 }, nx: -1,      nz: 0 },
-  { id: 'col_ent_f',    surfaceId: 'col_mirror', a: { x: 93.0,  z: 296.9 }, b: { x: 140.5, z: 304.2 }, nx: 0.1519,  nz: -0.9884 },
-  { id: 'col_ent_r',    surfaceId: 'col_mirror', a: { x: 140.5, z: 304.2 }, b: { x: 140.5, z: 338.2 }, nx: 1,       nz: 0 },
-  { id: 'front_door',   surfaceId: 'wall_door',  a: { x: 140.5, z: 338.2 }, b: { x: 230.0, z: 330.4 }, nx: -0.0867, nz: -0.9962 }
+  { id: 'right_main',   surfaceId: 'wall_right', a: { x: 230.0, z: 0.0 },   b: { x: 230.0, z: 351.0 }, nx: -1,      nz: 0 },
+  { id: 'front_piano',  surfaceId: 'wall_front', a: { x: 0.0,   z: 350.5 }, b: { x: 93.0,  z: 350.7 }, nx: 0.0022,  nz: -1.0 },
+  { id: 'col_ent_l',    surfaceId: 'col_mirror', a: { x: 93.0,  z: 305.2 }, b: { x: 93.0,  z: 350.7 }, nx: -1,      nz: 0 },
+  { id: 'col_ent_f',    surfaceId: 'col_mirror', a: { x: 93.0,  z: 305.2 }, b: { x: 127.0, z: 303.3 }, nx: -0.0558, nz: -0.9984 },
+  { id: 'col_ent_r',    surfaceId: 'col_mirror', a: { x: 127.0, z: 303.3 }, b: { x: 127.0, z: 350.8 }, nx: 1,       nz: 0 },
+  { id: 'front_door',   surfaceId: 'wall_door',  a: { x: 127.0, z: 350.8 }, b: { x: 230.0, z: 351.0 }, nx: 0.0019,  nz: -1.0 }
 ];
 
 export function pointInPolygon(px, pz, poly) {

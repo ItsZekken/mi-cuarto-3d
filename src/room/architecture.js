@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { H, WALL_T, FULL_FLOOR_PTS, CEILING_LEDS, DOOR_GEOM, LIGHT_SWITCH_GEOM, HALLWAY_GEOM } from './constants.js';
+import { H, WALL_T, FULL_FLOOR_PTS, FRONT_WALL_YAW, CEILING_LEDS, DOOR_GEOM, LIGHT_SWITCH_GEOM, HALLWAY_GEOM } from './constants.js';
 import {
   makePorcelainTilePBR,
   makePlasterWallPBR,
@@ -11,7 +11,8 @@ import {
   makeCeilingHaloTexture,
   makeCreativeWallPBR,
   makeAlternativeFloorPBR,
-  makeClosetInteriorPBR
+  makeClosetInteriorPBR,
+  getFabricWeaveNormalMap
 } from './textures.js';
 import { tagReflectorLayerRecursive, mergeStaticGeometries } from './optimizer.js';
 
@@ -326,8 +327,8 @@ export function buildRoomArchitecture(scene, camera) {
   const ceilingShape = new THREE.Shape();
   ceilingShape.moveTo(-56.0, -3.0);
   ceilingShape.lineTo(233.0, -3.0);
-  ceilingShape.lineTo(233.0, 333.2);
-  ceilingShape.lineTo(-56.0, 358.2);
+  ceilingShape.lineTo(233.0, 356.0);
+  ceilingShape.lineTo(-56.0, 355.4);
   ceilingShape.closePath();
 
   const ceilingGeo = new THREE.ShapeGeometry(ceilingShape);
@@ -335,7 +336,7 @@ export function buildRoomArchitecture(scene, camera) {
   const cPos = ceilingGeo.attributes.position;
   const cUv = ceilingGeo.attributes.uv;
   for (let i = 0; i < cPos.count; i++) {
-    cUv.setXY(i, (cPos.getX(i) + 56.0) / 289.0, (cPos.getZ(i) + 3.0) / 361.2);
+    cUv.setXY(i, (cPos.getX(i) + 56.0) / 289.0, (cPos.getZ(i) + 3.0) / 359.0);
   }
   cUv.needsUpdate = true;
 
@@ -566,14 +567,14 @@ export function buildRoomArchitecture(scene, camera) {
   // Left wall (x = 0, z = 30..196.4; stops 1.1 cm before Z=197.5 for 1.0 cm travertine tile divider edge without z-fighting)
   buildWallSegment({ x: 0, z: 196.4 }, { x: 0, z: 30 }, { surfaceId: 'wall_left', patched: false, baseboard: true });
 
-  // Right wall (x = 230, z = 0..330.4)
-  buildWallSegment({ x: 230, z: 0 }, { x: 230, z: 330.4 }, { surfaceId: 'wall_right', patched: true, baseboard: true, extendLen: WALL_T * 2 });
+  // Right wall (x = 230, z = 0..351.0)
+  buildWallSegment({ x: 230, z: 0 }, { x: 230, z: 351.0 }, { surfaceId: 'wall_right', patched: true, baseboard: true, extendLen: WALL_T * 2 });
 
   // ---------------------------------------------------------------------------
-  // 4. MABE MINI-SPLIT AC + DUCTS + POWER OUTLETS (Right Wall)
+  // 4. MABE MINI-SPLIT AC + DUCTS + POWER OUTLETS (Right Wall, 25 cm clear of door)
   // ---------------------------------------------------------------------------
   const acAssembly = new THREE.Group();
-  acAssembly.position.set(230.0, 210.0, 223.0);
+  acAssembly.position.set(230.0, 210.0, 198.0);
 
   const acWidth = 80;
   const acProfile = new THREE.Shape();
@@ -627,7 +628,7 @@ export function buildRoomArchitecture(scene, camera) {
   acFlap.rotation.z = 0.08;
   acFlap.userData.skipReflectorLayer = true;
 
-  // Subtle recessed LED temperature readout on right side of AC front panel (visible when AC is ON)
+  // Subtle recessed pure-white LED temperature readout on right side of AC front panel
   const acLedCanvas = document.createElement('canvas');
   acLedCanvas.width = 128;
   acLedCanvas.height = 64;
@@ -638,12 +639,12 @@ export function buildRoomArchitecture(scene, camera) {
     if (!acLedCtx) return;
     acLedCtx.clearRect(0, 0, 128, 64);
     if (on) {
-      acLedCtx.fillStyle = '#7dd3fc';
-      acLedCtx.font = 'bold 42px monospace';
+      acLedCtx.fillStyle = 'rgba(255, 255, 255, 0.90)';
+      acLedCtx.font = 'bold 40px monospace';
       acLedCtx.textAlign = 'center';
       acLedCtx.textBaseline = 'middle';
-      acLedCtx.shadowColor = '#38bdf8';
-      acLedCtx.shadowBlur = 12;
+      acLedCtx.shadowColor = 'rgba(255, 255, 255, 0.45)';
+      acLedCtx.shadowBlur = 6;
       acLedCtx.fillText(`${temp}°`, 64, 34);
     }
     acLedTex.needsUpdate = true;
@@ -670,7 +671,7 @@ export function buildRoomArchitecture(scene, camera) {
   function setAcVisual({ on = false, temp = 21, flapAngle = 0.08 } = {}) {
     acPowered = !!on;
     drawAcLed(acPowered, temp);
-    acDisplayMat.opacity = acPowered ? 0.95 : 0.0;
+    acDisplayMat.opacity = acPowered ? 0.84 : 0.0;
     acDisplayMesh.visible = acPowered;
     acFlap.rotation.z = acPowered ? flapAngle : 0.08;
   }
@@ -679,7 +680,7 @@ export function buildRoomArchitecture(scene, camera) {
   const outletsMesh = new THREE.Mesh(
     mergeStaticGeometries([
       { geo: new THREE.BoxGeometry(1.4, 8, 11), pos: [-0.7, 3.5, -54] },
-      { geo: new THREE.BoxGeometry(1.4, 8.5, 11.5), pos: [-0.7, -167.0, 30] }
+      { geo: new THREE.BoxGeometry(1.4, 8.5, 11.5), pos: [-0.7, -167.0, 55] }
     ]),
     highOutletMat
   );
@@ -691,7 +692,7 @@ export function buildRoomArchitecture(scene, camera) {
   const acPlugsCordMesh = new THREE.Mesh(
     mergeStaticGeometries([
       { geo: new THREE.BoxGeometry(2.4, 3.2, 3.2), pos: [-1.6, 3.5, -52.5] },
-      { geo: new THREE.BoxGeometry(2.5, 3.0, 3.0), pos: [-1.6, -167.0, 29] },
+      { geo: new THREE.BoxGeometry(2.5, 3.0, 3.0), pos: [-1.6, -167.0, 54] },
       { geo: new THREE.TubeGeometry(acCordCurve, 12, 0.55, 6, false) }
     ]),
     acSlotMat
@@ -699,10 +700,10 @@ export function buildRoomArchitecture(scene, camera) {
 
   const pipeCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-5.0, 9.0, 40.0),
-    new THREE.Vector3(-3.5, 14.0, 60.0),
-    new THREE.Vector3(-3.0, 19.0, 80.0)
+    new THREE.Vector3(-3.5, 13.5, 96.0),
+    new THREE.Vector3(-3.0, 17.5, 152.0)
   ]);
-  const pipeMesh = new THREE.Mesh(new THREE.TubeGeometry(pipeCurve, 12, 2.5, 10, false), acBodyMat);
+  const pipeMesh = new THREE.Mesh(new THREE.TubeGeometry(pipeCurve, 14, 2.5, 10, false), acBodyMat);
 
   outletsMesh.userData.skipReflectorLayer = true;
   outletsMesh.userData.skipMirror = true;
@@ -713,6 +714,7 @@ export function buildRoomArchitecture(scene, camera) {
   [acBodyMesh, acFrontPanel, acSlot, acFlap].forEach((m) => {
     m.userData.interactable = 'ac_mabe';
   });
+  acDisplayMesh.userData.interactable = 'ac_temp';
 
   shellGroup.add(acAssembly);
   cutawaySegments[cutawaySegments.length - 1].meshes.push(
@@ -723,35 +725,35 @@ export function buildRoomArchitecture(scene, camera) {
   );
 
   // ---------------------------------------------------------------------------
-  // 5. CONTINUOUS DIAGONAL FRONT WALL + ENTRANCE COLUMN + PORTAL MIRROR + DOOR
+  // 5. CONTINUOUS FRONT WALL + CENTRAL-SOUTH COLUMN (34 cm) + FULL-WIDTH MIRROR + DOOR
   // ---------------------------------------------------------------------------
   const frontPianoSeg = buildWallSegment(
-    { x: 93.0, z: 342.4 },
-    { x: -53.0, z: 355.2 },
+    { x: 93.0, z: 350.7 },
+    { x: -53.0, z: 350.4 },
     { surfaceId: 'wall_front', patched: false, baseboard: false, extendLen: WALL_T, skipMirror: true }
   );
   buildWallSegment(
-    { x: 93.0, z: 342.4 },
+    { x: 93.0, z: 350.7 },
     { x: 0.0, z: 350.5 },
     { y0: 0, y1: 0.1, thick: 0.1, baseboard: true, topCap: false, cutaway: false, skipMirror: true, attachToSegment: frontPianoSeg.segment }
   );
 
   const frontOutletMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.35 });
   const frontOutlet = new THREE.Mesh(new THREE.BoxGeometry(7.2, 11.0, 1.2), frontOutletMat);
-  frontOutlet.position.set(84, 112, 342.6);
-  frontOutlet.rotation.y = -Math.atan2(342.4 - 350.5, 93.0 - 0.0);
+  frontOutlet.position.set(84, 112, 350.0);
+  frontOutlet.rotation.y = -FRONT_WALL_YAW;
   frontOutlet.userData.skipReflectorLayer = true;
   frontOutlet.userData.skipMirror = true;
   shellGroup.add(frontOutlet);
   frontPianoSeg.segment.meshes.push(frontOutlet);
   frontPianoSeg.segment.mats.push(frontOutletMat);
 
-  // Entrance Column (47.5 cm wide, 45.5 cm piano side, 34 cm door side)
+  // Central-South Column (34 cm wide, 45.5 cm piano side, 47.5 cm door side -> 2 cm tilt)
   const colFrontShape = new THREE.Shape();
-  colFrontShape.moveTo(93.0, 342.4 + WALL_T);
-  colFrontShape.lineTo(140.5, 338.2 + WALL_T);
-  colFrontShape.lineTo(140.5, 304.2);
-  colFrontShape.lineTo(93.0, 296.9);
+  colFrontShape.moveTo(93.0, 350.7 + WALL_T);
+  colFrontShape.lineTo(127.0, 350.8 + WALL_T);
+  colFrontShape.lineTo(127.0, 303.3);
+  colFrontShape.lineTo(93.0, 305.2);
   colFrontShape.closePath();
 
   const colFrontGeo = new THREE.ExtrudeGeometry(colFrontShape, { depth: H, bevelEnabled: false });
@@ -778,30 +780,34 @@ export function buildRoomArchitecture(scene, camera) {
   const colFrontSeg = {
     meshes: [colFrontMesh, colFrontCapMesh],
     mats: [colFrontMat, colFrontCapMat],
-    mid: new THREE.Vector3(116.7, H / 2, 319),
-    normal: new THREE.Vector3(-0.12, 0, -0.99),
+    mid: new THREE.Vector3(110.0, H / 2, 327.0),
+    normal: new THREE.Vector3(-0.056, 0, -0.998),
     isCeiling: false,
     isColumn: true
   };
   cutawaySegments.push(colFrontSeg);
 
-  buildWallSegment({ x: 93.0, z: 296.9 }, { x: 93.0, z: 342.4 }, { y0: 0, y1: 0.1, thick: 0.1, baseboard: true, topCap: false, cutaway: false, skipMirror: true, attachToSegment: colFrontSeg });
-  buildWallSegment({ x: 140.5, z: 304.2 }, { x: 93.0, z: 296.9 }, { y0: 0, y1: 0.1, thick: 0.1, baseboard: true, topCap: false, cutaway: false, skipMirror: true, attachToSegment: colFrontSeg });
-  buildWallSegment({ x: 140.5, z: 338.2 }, { x: 140.5, z: 304.2 }, { y0: 0, y1: 0.1, thick: 0.1, baseboard: true, topCap: false, cutaway: false, skipMirror: true, attachToSegment: colFrontSeg });
+  buildWallSegment({ x: 93.0, z: 305.2 }, { x: 93.0, z: 350.7 }, { y0: 0, y1: 0.1, thick: 0.1, baseboard: true, topCap: false, cutaway: false, skipMirror: true, attachToSegment: colFrontSeg });
+  buildWallSegment({ x: 127.0, z: 303.3 }, { x: 93.0, z: 305.2 }, { y0: 0, y1: 0.1, thick: 0.1, baseboard: true, topCap: false, cutaway: false, skipMirror: true, attachToSegment: colFrontSeg });
+  buildWallSegment({ x: 127.0, z: 350.8 }, { x: 127.0, z: 303.3 }, { y0: 0, y1: 0.1, thick: 0.1, baseboard: true, topCap: false, cutaway: false, skipMirror: true, attachToSegment: colFrontSeg });
 
-  // Full-Length Mirror Frame + Hardware Stencil Portal Geometry on Entrance Column
-  const colFaceDx = 140.5 - 93.0;
-  const colFaceDz = 304.2 - 296.9;
+  // Full-Length Mirror (34 cm incl. frames -> spans 100% of column width with zero exposed column borders)
+  const colFaceDx = 127.0 - 93.0;
+  const colFaceDz = 303.3 - 305.2;
   const colFaceLen = Math.hypot(colFaceDx, colFaceDz);
   const colFaceYaw = Math.atan2(colFaceDz, colFaceDx);
 
+  const mirrorOuterW = colFaceLen + 0.14;
+  const mirrorRail = 1.6;
+  const mirrorGlassW = mirrorOuterW - mirrorRail * 2 + 0.1;
+
   const mirrorNormal = new THREE.Vector3(colFaceDz / colFaceLen, 0, -colFaceDx / colFaceLen).normalize();
-  const mirrorCenter = new THREE.Vector3((93.0 + 140.5) / 2, 114, (296.9 + 304.2) / 2)
+  const mirrorCenter = new THREE.Vector3((93.0 + 127.0) / 2, 114, (305.2 + 303.3) / 2)
     .addScaledVector(mirrorNormal, 2.35);
   const mirrorPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(mirrorNormal, mirrorCenter);
 
   const mirrorGroup = new THREE.Group();
-  mirrorGroup.position.set((93.0 + 140.5) / 2, 114, (296.9 + 304.2) / 2);
+  mirrorGroup.position.set((93.0 + 127.0) / 2, 114, (305.2 + 303.3) / 2);
   mirrorGroup.rotation.y = -colFaceYaw + Math.PI;
   mirrorGroup.userData.skipMirror = true;
 
@@ -810,42 +816,60 @@ export function buildRoomArchitecture(scene, camera) {
     roughness: 0.22,
     clearcoat: 0.35
   });
+  const sideRailX = (mirrorOuterW - mirrorRail) * 0.5;
   const mirrorFrameMesh = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(39, 1.8, 2.3),   pos: [0, 63.1, 1.15] },
-      { geo: new THREE.BoxGeometry(39, 1.8, 2.3),   pos: [0, -63.1, 1.15] },
-      { geo: new THREE.BoxGeometry(1.8, 128, 2.3),  pos: [-18.6, 0, 1.15] },
-      { geo: new THREE.BoxGeometry(1.8, 128, 2.3),  pos: [18.6, 0, 1.15] },
-      { geo: new THREE.BoxGeometry(38.5, 127.5, 0.8), pos: [0, 0, 0.4] }
+      { geo: new THREE.BoxGeometry(mirrorOuterW, mirrorRail, 2.3), pos: [0, 64.0 - mirrorRail * 0.5, 1.15] },
+      { geo: new THREE.BoxGeometry(mirrorOuterW, mirrorRail, 2.3), pos: [0, -64.0 + mirrorRail * 0.5, 1.15] },
+      { geo: new THREE.BoxGeometry(mirrorRail, 128, 2.3),          pos: [-sideRailX, 0, 1.15] },
+      { geo: new THREE.BoxGeometry(mirrorRail, 128, 2.3),          pos: [sideRailX, 0, 1.15] },
+      { geo: new THREE.BoxGeometry(mirrorOuterW - 0.08, 127.6, 0.8), pos: [0, 0, 0.4] }
     ]),
     mirrorFrameMat
   );
   mirrorGroup.add(mirrorFrameMesh);
 
+  const lanyardPivot = new THREE.Group();
+  lanyardPivot.position.set(-(mirrorOuterW * 0.5) - 0.35, 40.0, 2.45);
   const lanyardMat = new THREE.MeshStandardMaterial({ color: '#2563eb', roughness: 0.6 });
   const lanyardMesh = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(1.3, 36, 0.4), pos: [-19.5, 22, 2.4] },
-      { geo: new THREE.BoxGeometry(5.6, 2.2, 0.45), pos: [-19.5, 5.6, 2.52] }
+      { geo: new THREE.BoxGeometry(1.3, 36, 0.35), pos: [0, -18, 0] },
+      { geo: new THREE.BoxGeometry(5.6, 2.0, 0.45), pos: [0, -34.4, 0.08] }
     ]),
     lanyardMat
   );
   const badgeCardMat = new THREE.MeshStandardMaterial({ color: '#eff6ff', roughness: 0.35 });
-  const badgeCard = new THREE.Mesh(new THREE.BoxGeometry(5.6, 8.5, 0.4), badgeCardMat);
-  badgeCard.position.set(-19.5, 2.5, 2.5);
-  lanyardMesh.userData.skipReflectorLayer = true;
-  badgeCard.userData.skipReflectorLayer = true;
-  mirrorGroup.add(lanyardMesh, badgeCard);
+  const badgeCard = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(5.6, 8.5, 0.4), pos: [0, -37.5, 0.05] }
+    ]),
+    badgeCardMat
+  );
+  const badgeAccentMat = new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.5 });
+  const badgeAccent = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.4, 0.46), badgeAccentMat);
+  badgeAccent.position.set(0, -34.8, 0.08);
+  [lanyardMesh, badgeCard, badgeAccent].forEach((m) => {
+    m.userData.skipReflectorLayer = true;
+    m.userData.interactable = 'mirror_lanyard';
+  });
+  lanyardPivot.add(lanyardMesh, badgeCard, badgeAccent);
+  mirrorGroup.add(lanyardPivot);
+
+  function setLanyardSwing(rad = 0) {
+    lanyardPivot.rotation.z = rad;
+  }
 
   const mirrorGlass = new THREE.Mesh(
-    new THREE.PlaneGeometry(35.6, 124.6),
-    new THREE.MeshBasicMaterial({ color: '#dbe4ef' })
+    new THREE.PlaneGeometry(mirrorGlassW, 124.8),
+    new THREE.MeshBasicMaterial({ color: '#1b2029' })
   );
   mirrorGlass.position.z = 2.35;
   mirrorGlass.userData.cannotReceiveAO = true;
   mirrorGlass.userData.noFidelitySwap = true;
   mirrorGlass.userData.skipMirror = true;
   mirrorGlass.userData.skipReflectorLayer = true;
+  mirrorGlass.userData.interactable = 'mirror_self';
   mirrorGroup.add(mirrorGlass);
   shellGroup.add(mirrorGroup);
 
@@ -857,8 +881,8 @@ export function buildRoomArchitecture(scene, camera) {
     set depthWrite(_v) {}
   };
 
-  colFrontSeg.meshes.push(mirrorFrameMesh, lanyardMesh, badgeCard, mirrorGlass);
-  colFrontSeg.mats.push(mirrorFrameMat, lanyardMat, badgeCardMat, mirrorOpacityProxy);
+  colFrontSeg.meshes.push(mirrorFrameMesh, lanyardMesh, badgeCard, badgeAccent, mirrorGlass);
+  colFrontSeg.mats.push(mirrorFrameMat, lanyardMat, badgeCardMat, badgeAccentMat, mirrorOpacityProxy);
 
   // Door Span & Semi-Matte Black Door (80 x 205 cm) with Interactive Right-Hinge Pivot
   const doorDirX = DOOR_GEOM.dirX;
@@ -866,8 +890,8 @@ export function buildRoomArchitecture(scene, camera) {
   const ptDoorL = DOOR_GEOM.ptLeft;
   const ptDoorR = DOOR_GEOM.ptRight;
 
-  const doorWallL = buildWallSegment(ptDoorL, { x: 140.5, z: 338.2 }, { surfaceId: 'wall_door', baseboard: true, castShadow: false, skipMirror: true });
-  buildWallSegment({ x: 230.0, z: 330.4 }, ptDoorR, { surfaceId: 'wall_door', baseboard: true, extendLen: 0, castShadow: false, skipMirror: true });
+  const doorWallL = buildWallSegment(ptDoorL, { x: 127.0, z: 350.8 }, { surfaceId: 'wall_door', baseboard: true, castShadow: false, skipMirror: true });
+  buildWallSegment({ x: 230.0, z: 351.0 }, ptDoorR, { surfaceId: 'wall_door', baseboard: true, extendLen: 0, castShadow: false, skipMirror: true });
   const transomSeg = buildWallSegment(ptDoorR, ptDoorL, { surfaceId: 'wall_door', y0: 205, y1: H, baseboard: false, castShadow: false, skipMirror: true });
   transomSeg.mat.emissive = new THREE.Color('#eef0f2');
   transomSeg.mat.emissiveIntensity = 0.015;
@@ -1040,21 +1064,24 @@ export function buildRoomArchitecture(scene, camera) {
 
   // ---------------------------------------------------------------------------
   // 5B. EXTERIOR 1-METER PERPENDICULAR HALLWAY (Visible only in First-Person Mode)
-  //     Runs left-to-right (u: -210..240) parallel to front_door wall, width = 100 cm
+  //     Runs left-to-right parallel to front_door wall, width = 100 cm
   // ---------------------------------------------------------------------------
   const hallwayGroup = new THREE.Group();
   hallwayGroup.name = 'exterior_hallway';
-  hallwayGroup.position.set(140.5, 0, 338.2);
+  hallwayGroup.position.set(HALLWAY_GEOM.origin.x, 0, HALLWAY_GEOM.origin.z);
   hallwayGroup.rotation.y = -doorYaw;
   hallwayGroup.visible = false;
   hallwayGroup.userData.skipMirror = true;
   hallwayGroup.userData.skipReflectorLayer = true;
 
   const hwLen = HALLWAY_GEOM.uMax - HALLWAY_GEOM.uMin; // 450 cm
-  const hwMidX = (HALLWAY_GEOM.uMin + HALLWAY_GEOM.uMax) * 0.5; // 15 cm
+  const hwMidX = (HALLWAY_GEOM.uMin + HALLWAY_GEOM.uMax) * 0.5;
   const hwNearZ = HALLWAY_GEOM.nearOut; // 11 cm
   const hwFarZ = HALLWAY_GEOM.farOut;   // 111 cm (exact 100 cm wide!)
   const hwMidZ = (hwNearZ + hwFarZ) * 0.5; // 61 cm
+  const hwDoorCutL = HALLWAY_GEOM.doorOuterL - 0.4;
+  const hwDoorCutR = HALLWAY_GEOM.doorOuterR + 0.4;
+  const hwDoorMid = HALLWAY_GEOM.doorMidU;
 
   const hwWallMat = new THREE.MeshStandardMaterial({
     color: '#e8e5df',
@@ -1085,7 +1112,7 @@ export function buildRoomArchitecture(scene, camera) {
 
   const throatFloor = new THREE.Mesh(new THREE.PlaneGeometry(82, WALL_T + 1.5), hwFloorMat);
   throatFloor.rotation.x = -Math.PI / 2;
-  throatFloor.position.set(46, 0.03, WALL_T * 0.5);
+  throatFloor.position.set(hwDoorMid, 0.03, WALL_T * 0.5);
   throatFloor.receiveShadow = true;
 
   // Sleek brushed-aluminum threshold strip right under the door leaf
@@ -1093,7 +1120,7 @@ export function buildRoomArchitecture(scene, camera) {
     new THREE.BoxGeometry(79.2, 0.35, 4.2),
     new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.32, metalness: 0.78 })
   );
-  thresholdStrip.position.set(46, 0.18, 2.2);
+  thresholdStrip.position.set(hwDoorMid, 0.18, 2.2);
 
   // Hallway ceiling
   const hwCeiling = new THREE.Mesh(new THREE.PlaneGeometry(hwLen, HALLWAY_GEOM.widthCm + 2), hwCeilMat);
@@ -1104,16 +1131,16 @@ export function buildRoomArchitecture(scene, camera) {
   const hwWallParts = [
     // Far opposite wall (z = 111)
     { geo: new THREE.BoxGeometry(hwLen + 8, H, 6), pos: [hwMidX, H / 2, hwFarZ + 3] },
-    // Left corridor end wall (u = -210)
+    // Left corridor end wall
     { geo: new THREE.BoxGeometry(6, H, HALLWAY_GEOM.widthCm + 12), pos: [HALLWAY_GEOM.uMin - 3, H / 2, hwMidZ] },
-    // Right corridor end wall (u = +240)
+    // Right corridor end wall
     { geo: new THREE.BoxGeometry(6, H, HALLWAY_GEOM.widthCm + 12), pos: [HALLWAY_GEOM.uMax + 3, H / 2, hwMidZ] },
-    // Near wall left of doorway (u = -210..5.6, seamless exterior corridor face at z = 11)
-    { geo: new THREE.BoxGeometry(5.6 - HALLWAY_GEOM.uMin, H, 1.2), pos: [(HALLWAY_GEOM.uMin + 5.6) * 0.5, H / 2, hwNearZ - 0.3] },
-    // Near wall right of doorway (u = 86.4..240)
-    { geo: new THREE.BoxGeometry(HALLWAY_GEOM.uMax - 86.4, H, 1.2), pos: [(86.4 + HALLWAY_GEOM.uMax) * 0.5, H / 2, hwNearZ - 0.3] },
-    // Door transom exterior face (u = 5.6..86.4, y = 205..233)
-    { geo: new THREE.BoxGeometry(80.8, H - 205, 1.2), pos: [46, 205 + (H - 205) * 0.5, hwNearZ - 0.3] }
+    // Near wall left of doorway (seamless exterior corridor face at z = 11)
+    { geo: new THREE.BoxGeometry(hwDoorCutL - HALLWAY_GEOM.uMin, H, 1.2), pos: [(HALLWAY_GEOM.uMin + hwDoorCutL) * 0.5, H / 2, hwNearZ - 0.3] },
+    // Near wall right of doorway
+    { geo: new THREE.BoxGeometry(HALLWAY_GEOM.uMax - hwDoorCutR, H, 1.2), pos: [(hwDoorCutR + HALLWAY_GEOM.uMax) * 0.5, H / 2, hwNearZ - 0.3] },
+    // Door transom exterior face (y = 205..233)
+    { geo: new THREE.BoxGeometry(hwDoorCutR - hwDoorCutL, H - 205, 1.2), pos: [hwDoorMid, 205 + (H - 205) * 0.5, hwNearZ - 0.3] }
   ];
   const hwWallsMesh = new THREE.Mesh(mergeStaticGeometries(hwWallParts), hwWallMat);
   hwWallsMesh.receiveShadow = true;
@@ -1122,28 +1149,81 @@ export function buildRoomArchitecture(scene, camera) {
   const hwBaseboards = new THREE.Mesh(
     mergeStaticGeometries([
       { geo: new THREE.BoxGeometry(hwLen, 8, 1.2), pos: [hwMidX, 4, hwFarZ - 0.6] },
-      { geo: new THREE.BoxGeometry(5.6 - HALLWAY_GEOM.uMin, 8, 1.2), pos: [(HALLWAY_GEOM.uMin + 5.6) * 0.5, 4, hwNearZ + 0.6] },
-      { geo: new THREE.BoxGeometry(HALLWAY_GEOM.uMax - 86.4, 8, 1.2), pos: [(86.4 + HALLWAY_GEOM.uMax) * 0.5, 4, hwNearZ + 0.6] }
+      { geo: new THREE.BoxGeometry(hwDoorCutL - HALLWAY_GEOM.uMin, 8, 1.2), pos: [(HALLWAY_GEOM.uMin + hwDoorCutL) * 0.5, 4, hwNearZ + 0.6] },
+      { geo: new THREE.BoxGeometry(HALLWAY_GEOM.uMax - hwDoorCutR, 8, 1.2), pos: [(hwDoorCutR + HALLWAY_GEOM.uMax) * 0.5, 4, hwNearZ + 0.6] }
     ]),
     hwTrimMat
   );
 
-  // Subtle decorative details in the 1m corridor: neighbor closed door further down + minimalist framed art opposite bedroom door
-  const hwDecorMesh = new THREE.Mesh(
-    mergeStaticGeometries([
-      // Closed neighbor door on far left end of opposite wall
-      { geo: new THREE.BoxGeometry(80, 205, 2.2), pos: [-118, 102.5, hwFarZ - 0.8] },
-      // Minimalist frame opposite your bedroom door
-      { geo: new THREE.BoxGeometry(46, 62, 1.8), pos: [46, 146, hwFarZ - 0.9] }
-    ]),
+  // Subtle decorative details in the 1m corridor: neighbor closed door + interactive minimalist framed print
+  const hwNeighborDoor = new THREE.Mesh(
+    new THREE.BoxGeometry(80, 205, 2.2),
     hwDoorDarkMat
   );
+  hwNeighborDoor.position.set(hwDoorMid - 165, 102.5, hwFarZ - 0.8);
+
+  const hwArtCanvasTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 352;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#e7e1d5';
+      ctx.fillRect(0, 0, 256, 352);
+      // Warm cream passepartout margin
+      ctx.fillStyle = '#11131a';
+      ctx.fillRect(26, 30, 204, 240);
+      // Subtle Kid A mountain peak etching
+      ctx.fillStyle = '#b91c1c';
+      ctx.beginPath();
+      ctx.moveTo(26, 206);
+      ctx.lineTo(84, 134);
+      ctx.lineTo(126, 174);
+      ctx.lineTo(176, 114);
+      ctx.lineTo(230, 188);
+      ctx.lineTo(230, 270);
+      ctx.lineTo(26, 270);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ece8df';
+      ctx.beginPath();
+      ctx.moveTo(26, 224);
+      ctx.lineTo(74, 166);
+      ctx.lineTo(114, 198);
+      ctx.lineTo(168, 146);
+      ctx.lineTo(230, 212);
+      ctx.lineTo(230, 270);
+      ctx.lineTo(26, 270);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#12151d';
+      ctx.fillRect(26, 232, 204, 38);
+      // Tiny exhibition caption lines
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(26, 292, 92, 3);
+      ctx.fillRect(26, 302, 54, 2);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+
+  const hwArtPivot = new THREE.Group();
+  hwArtPivot.position.set(hwDoorMid, 146, hwFarZ - 0.9);
+  const hwArtFrame = new THREE.Mesh(new THREE.BoxGeometry(46, 62, 1.8), hwDoorDarkMat);
   const hwArtCanvas = new THREE.Mesh(
     new THREE.PlaneGeometry(41, 57),
-    new THREE.MeshStandardMaterial({ color: '#d6cfc2', roughness: 0.86 })
+    new THREE.MeshStandardMaterial({ map: hwArtCanvasTex, roughness: 0.82 })
   );
   hwArtCanvas.rotation.y = Math.PI;
-  hwArtCanvas.position.set(46, 146, hwFarZ - 1.9);
+  hwArtCanvas.position.set(0, 0, -1.0);
+  hwArtFrame.userData.interactable = 'hallway_art';
+  hwArtCanvas.userData.interactable = 'hallway_art';
+  hwArtPivot.add(hwArtFrame, hwArtCanvas);
+
+  function setHallwayArtTilt(rad = 0) {
+    hwArtPivot.rotation.z = rad;
+  }
 
   // 3 recessed warm corridor ceiling downlights
   const hwLedMat = new THREE.MeshStandardMaterial({
@@ -1153,7 +1233,7 @@ export function buildRoomArchitecture(scene, camera) {
     roughness: 0.25
   });
   const hwFixtures = new THREE.Mesh(
-    mergeStaticGeometries([-95, 46, 175].map((lx) => ({
+    mergeStaticGeometries([hwDoorMid - 140, hwDoorMid, hwDoorMid + 130].map((lx) => ({
       geo: new THREE.CylinderGeometry(7.5, 7.5, 0.5, 24),
       pos: [lx, H - 0.3, hwMidZ]
     }))),
@@ -1162,7 +1242,7 @@ export function buildRoomArchitecture(scene, camera) {
 
   // Warm corridor fill PointLight (stays invariant in scene with intensity 0 when hallway hidden -> 0 shader recompiles!)
   const hallwayLight = new THREE.PointLight('#ffdcb0', 0, 320, 1.25);
-  hallwayLight.position.set(46, H - 16, hwMidZ);
+  hallwayLight.position.set(hwDoorMid, H - 16, hwMidZ);
   hallwayGroup.add(
     hwFloor,
     throatFloor,
@@ -1170,8 +1250,8 @@ export function buildRoomArchitecture(scene, camera) {
     hwCeiling,
     hwWallsMesh,
     hwBaseboards,
-    hwDecorMesh,
-    hwArtCanvas,
+    hwNeighborDoor,
+    hwArtPivot,
     hwFixtures,
     hallwayLight
   );
@@ -1205,7 +1285,7 @@ export function buildRoomArchitecture(scene, camera) {
   closetDividerMat.userData.dynamicMaterial = true;
 
   const closetBackRes = buildWallSegment(
-    { x: -53.0, z: 355.2 },
+    { x: -53.0, z: 350.4 },
     { x: -53.0, z: 197.5 },
     { surfaceId: 'closet_interior', mat: closetBackMat, baseboard: false, extendLen: WALL_T, cutaway: false }
   );
@@ -1225,8 +1305,8 @@ export function buildRoomArchitecture(scene, camera) {
   function makeClosetSlabMesh(depthX, thicknessY, yBottom) {
     const s = new THREE.Shape();
     const xFront = -53 + depthX;
-    const zFrontAtBack = 355.2;
-    const zFrontAtEdge = 355.2 - (depthX / 53.0) * (355.2 - 350.5);
+    const zFrontAtBack = 350.4;
+    const zFrontAtEdge = 350.4 + (depthX / 53.0) * (350.5 - 350.4);
     s.moveTo(-53, 197.5);
     s.lineTo(xFront, 197.5);
     s.lineTo(xFront, zFrontAtEdge);
@@ -1296,259 +1376,581 @@ export function buildRoomArchitecture(scene, camera) {
   const closetProps = new THREE.Group();
   shellGroup.add(closetProps);
 
-  const dummy = new THREE.Object3D();
-  const tmpColor = new THREE.Color();
+  const fabricNormal = getFabricWeaveNormalMap();
 
   // Brass hanging rod
   const rodMat = new THREE.MeshStandardMaterial({ color: '#d4af37', roughness: 0.22, metalness: 0.90 });
-  const rod = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 152, 12), rodMat);
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 152, 14), rodMat);
   rod.rotation.x = Math.PI / 2;
   rod.position.set(-27, 193, 275);
+  rod.userData.interactable = 'closet_led';
   closetProps.add(rod);
 
-  // White wire 3-tier organizer rack (1 InstancedMesh)
-  const wireMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.35, metalness: 0.4 });
-  const wireInst = new THREE.InstancedMesh(new THREE.BoxGeometry(11, 5, 24), wireMat, 3);
+  // Detailed open-frame 3-tier white wire organizer rack with rolled socks/caps inside
+  const wireMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.34, metalness: 0.45 });
+  const wireParts = [
+    // Two vertical rear mounting rails
+    { geo: new THREE.CylinderGeometry(0.32, 0.32, 54, 8), pos: [-11.5, 145, 200] },
+    { geo: new THREE.CylinderGeometry(0.32, 0.32, 54, 8), pos: [-11.5, 145, 222] }
+  ];
+  const wireContentsParts = [];
   [124, 144, 164].forEach((wy, idx) => {
-    dummy.position.set(-6.5, wy, 211);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    wireInst.setMatrixAt(idx, dummy.matrix);
-  });
-  wireInst.userData.skipReflectorLayer = true;
-  closetProps.add(wireInst);
-
-  // Hanging shirts & jackets (1 InstancedMesh for 14 garments + 1 InstancedMesh for 14 hooks)
-  const shirtProfile = new THREE.Shape();
-  shirtProfile.moveTo(-17, -28);
-  shirtProfile.quadraticCurveTo(-19, 0, -16, 22);
-  shirtProfile.quadraticCurveTo(-8, 28, 0, 28);
-  shirtProfile.quadraticCurveTo(8, 28, 16, 22);
-  shirtProfile.quadraticCurveTo(19, 0, 17, -28);
-  shirtProfile.closePath();
-  const shirtGeo = new THREE.ExtrudeGeometry(shirtProfile, {
-    depth: 2.8,
-    bevelEnabled: true,
-    bevelSegments: 2,
-    steps: 1,
-    bevelSize: 0.9,
-    bevelThickness: 0.9
-  });
-
-  const shirtInstMat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.85, sheen: 0.45 });
-  const shirtInst = new THREE.InstancedMesh(shirtGeo, shirtInstMat, 14);
-  shirtInst.castShadow = true;
-  shirtInst.receiveShadow = true;
-
-  const hangerHookMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4, metalness: 0.6 });
-  const hookGeo = new THREE.TorusGeometry(2.2, 0.28, 6, 12, Math.PI * 1.3);
-  const hookInst = new THREE.InstancedMesh(hookGeo, hangerHookMat, 14);
-  hookInst.userData.skipReflectorLayer = true;
-  hookInst.userData.skipMirror = true;
-
-  const shirtColors = ['#f8fafc', '#1e293b', '#d6c7b2', '#171923', '#991b1b', '#334155', '#e2e8f0', '#18181b', '#f1f5f9'];
-  for (let i = 0; i < 14; i++) {
-    const gz = 216 + i * 9.2;
-    const scaleY = 0.88 + (i % 3) * 0.10;
-    dummy.position.set(-27, 158, gz);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, scaleY, 1);
-    dummy.updateMatrix();
-    shirtInst.setMatrixAt(i, dummy.matrix);
-    shirtInst.setColorAt(i, tmpColor.set(shirtColors[i % shirtColors.length]));
-
-    dummy.position.set(-27, 192.5, gz + 1.3);
-    dummy.rotation.set(0, Math.PI / 2, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    hookInst.setMatrixAt(i, dummy.matrix);
-  }
-  shirtInst.userData.interactable = 'closet_shirts';
-  rod.userData.interactable = 'closet_led';
-  closetProps.add(shirtInst, hookInst);
-
-  function setShirtSway(amplitude = 0, phase = 0) {
-    for (let i = 0; i < 14; i++) {
-      const gz = 216 + i * 9.2;
-      const scaleY = 0.88 + (i % 3) * 0.10;
-      const sway = Math.sin(phase + i * 0.55) * amplitude;
-      dummy.position.set(-27 + Math.sin(sway) * 2.2, 158, gz);
-      dummy.rotation.set(0, 0, sway);
-      dummy.scale.set(1, scaleY, 1);
-      dummy.updateMatrix();
-      shirtInst.setMatrixAt(i, dummy.matrix);
-    }
-    shirtInst.instanceMatrix.needsUpdate = true;
-  }
-
-  // Teal & lime storage baskets (merged body + rim -> 1 mesh each)
-  function makeRoundedBasket(w, h, d, color) {
-    const bMat = new THREE.MeshStandardMaterial({ color, roughness: 0.52 });
-    const basket = new THREE.Mesh(
-      mergeStaticGeometries([
-        { geo: new THREE.BoxGeometry(w - 2, h - 2, d - 2), pos: [0, (h - 2) / 2, 0] },
-        { geo: new THREE.BoxGeometry(w, 2.5, d), pos: [0, h - 1.25, 0] }
-      ]),
-      bMat
+    // Open wireframe basket rim + bottom grid ribs + vertical corner wires
+    wireParts.push(
+      { geo: new THREE.BoxGeometry(11.5, 0.55, 23.5), pos: [-6.5, wy - 2.2, 211] },
+      { geo: new THREE.BoxGeometry(0.5, 0.5, 23.5), pos: [-0.9, wy + 2.1, 211] },
+      { geo: new THREE.BoxGeometry(0.5, 0.5, 23.5), pos: [-12.0, wy + 2.1, 211] },
+      { geo: new THREE.BoxGeometry(11.5, 0.5, 0.5), pos: [-6.5, wy + 2.1, 199.4] },
+      { geo: new THREE.BoxGeometry(11.5, 0.5, 0.5), pos: [-6.5, wy + 2.1, 222.6] },
+      { geo: new THREE.CylinderGeometry(0.24, 0.24, 4.4, 6), pos: [-0.9, wy, 199.4] },
+      { geo: new THREE.CylinderGeometry(0.24, 0.24, 4.4, 6), pos: [-0.9, wy, 222.6] },
+      { geo: new THREE.CylinderGeometry(0.24, 0.24, 4.4, 6), pos: [-0.9, wy, 207] },
+      { geo: new THREE.CylinderGeometry(0.24, 0.24, 4.4, 6), pos: [-0.9, wy, 215] }
     );
-    basket.castShadow = true;
-    basket.receiveShadow = true;
-    return basket;
+    // Rolled socks / small folded items sitting inside each wire basket
+    for (let k = 0; k < 3; k++) {
+      wireContentsParts.push({
+        geo: new THREE.CylinderGeometry(2.1, 2.1, 7.6, 10),
+        pos: [-6.6, wy + 0.2, 203.5 + k * 7.2 + (idx % 2) * 0.4],
+        rot: [0, 0.12 * (k - 1), Math.PI / 2]
+      });
+    }
+  });
+  const wireRackMesh = new THREE.Mesh(mergeStaticGeometries(wireParts), wireMat);
+  wireRackMesh.userData.skipReflectorLayer = true;
+  const wireContentsMesh = new THREE.Mesh(
+    mergeStaticGeometries(wireContentsParts),
+    new THREE.MeshPhysicalMaterial({ color: '#334155', normalMap: fabricNormal, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.9, sheen: 0.35 })
+  );
+  wireContentsMesh.userData.skipReflectorLayer = true;
+  closetProps.add(wireRackMesh, wireContentsMesh);
+
+  // Detailed Hanging Garments (13 varied hoodies, jackets/overshirts & tees on sculpted wood/wire hangers)
+  const woodHangerMat = new THREE.MeshStandardMaterial({ color: '#c49a6c', roughness: 0.48, metalness: 0.04 });
+  const hangerMetalMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.24, metalness: 0.88 });
+
+  // Shared hanger shoulder geometry (hook + sloped wood arms)
+  const hangerHookGeo = mergeStaticGeometries([
+    { geo: new THREE.TorusGeometry(1.75, 0.24, 6, 12, Math.PI * 1.45), pos: [0, 0.4, 0], rot: [0, Math.PI / 2, -0.35] },
+    { geo: new THREE.CylinderGeometry(0.22, 0.22, 3.2, 6), pos: [0, -2.5, 0] }
+  ]);
+  const hangerArmsGeo = mergeStaticGeometries([
+    { geo: new THREE.BoxGeometry(17.5, 1.25, 1.0), pos: [-8.2, -6.5, 0], rot: [0, 0, 0.30] },
+    { geo: new THREE.BoxGeometry(17.5, 1.25, 1.0), pos: [8.2, -6.5, 0], rot: [0, 0, -0.30] }
+  ]);
+
+  function makeGarmentGeometry(kind = 'tee') {
+    const parts = [];
+    const len = kind === 'jacket' ? 58 : (kind === 'hoodie' ? 54 : 50);
+    const thick = kind === 'jacket' ? 4.2 : (kind === 'hoodie' ? 4.6 : 2.9);
+
+    // Sculpted draped torso profile with sloped shoulders and natural hem
+    const s = new THREE.Shape();
+    s.moveTo(-14.5, -len);
+    s.quadraticCurveTo(-16.5, -len * 0.48, -17.2, -10.0);
+    s.quadraticCurveTo(-15.5, -6.2, -7.2, -4.4);
+    s.quadraticCurveTo(0, -5.8, 7.2, -4.4);
+    s.quadraticCurveTo(15.5, -6.2, 17.2, -10.0);
+    s.quadraticCurveTo(16.5, -len * 0.48, 14.5, -len);
+    s.closePath();
+
+    const bodyGeo = new THREE.ExtrudeGeometry(s, {
+      depth: thick,
+      bevelEnabled: true,
+      bevelSegments: 2,
+      steps: 1,
+      bevelSize: 0.85,
+      bevelThickness: 0.85
+    });
+    bodyGeo.translate(0, 0, -thick * 0.5);
+    parts.push({ geo: bodyGeo, disposeSource: true });
+
+    // Draped sleeves on both shoulders (-X back-side and +X front-side facing room!)
+    const sleeveLen = kind === 'tee' ? 16 : 40;
+    const sleeveR = kind === 'hoodie' ? 3.0 : (kind === 'jacket' ? 2.8 : 2.3);
+    [-1, 1].forEach((side) => {
+      parts.push({
+        geo: new THREE.CylinderGeometry(sleeveR * 0.95, sleeveR * 0.78, sleeveLen, 10),
+        pos: [side * 16.8, -10.5 - sleeveLen * 0.44, side * 0.3],
+        rot: [0, 0, side * 0.09],
+        scale: [0.95, 1, 0.78]
+      });
+    });
+
+    // Neck collar / hood / lapel accents
+    if (kind === 'hoodie') {
+      // Draped hood pouch behind neck + kangaroo pocket bulge + ribbed bottom hem
+      parts.push(
+        { geo: new THREE.SphereGeometry(5.8, 12, 8), pos: [-2.8, -7.5, -2.4], scale: [1.1, 1.35, 0.65] },
+        { geo: new THREE.BoxGeometry(16, 10.5, thick + 1.8), pos: [0, -len + 12.5, 0.4] },
+        { geo: new THREE.BoxGeometry(29.5, 3.2, thick + 0.9), pos: [0, -len + 1.4, 0] }
+      );
+    } else if (kind === 'jacket') {
+      // Structured fold-over shirt/jacket collar + center placket + twin chest pockets
+      parts.push(
+        { geo: new THREE.BoxGeometry(11.5, 4.2, thick + 1.8), pos: [0, -4.8, 0] },
+        { geo: new THREE.BoxGeometry(2.2, len - 8, thick + 1.3), pos: [0, -len * 0.5 - 2, 0.3] },
+        { geo: new THREE.BoxGeometry(6.8, 7.2, thick + 1.4), pos: [-7.5, -21, 0.3] },
+        { geo: new THREE.BoxGeometry(6.8, 7.2, thick + 1.4), pos: [7.5, -21, 0.3] }
+      );
+    } else {
+      // Soft crew-neck collar ring + subtle drape pleat ridge
+      parts.push(
+        { geo: new THREE.TorusGeometry(4.4, 0.85, 6, 14), pos: [0, -4.6, 0], rot: [Math.PI / 2, 0, 0], scale: [1.15, 0.55, 1] },
+        { geo: new THREE.CylinderGeometry(1.1, 1.3, len - 12, 6), pos: [4.2, -len * 0.52, thick * 0.48] }
+      );
+    }
+    return mergeStaticGeometries(parts);
   }
-  const tealBasket = makeRoundedBasket(33, 23, 25, '#0d9488');
-  tealBasket.position.set(-28, 58, 331);
-  tealBasket.userData.interactable = 'closet_basket_teal';
-  const limeBasket = makeRoundedBasket(33, 21, 25, '#65a30d');
-  limeBasket.position.set(-28, 58, 216);
-  limeBasket.userData.interactable = 'closet_basket_lime';
-  closetProps.add(tealBasket, limeBasket);
+
+  const garmentGeos = {
+    hoodie: makeGarmentGeometry('hoodie'),
+    jacket: makeGarmentGeometry('jacket'),
+    tee: makeGarmentGeometry('tee')
+  };
+
+  const wardrobeSpecs = [
+    { kind: 'jacket', color: '#181a20' },
+    { kind: 'tee',    color: '#ebe7df' },
+    { kind: 'hoodie', color: '#7f1d1d' },
+    { kind: 'tee',    color: '#1e293b' },
+    { kind: 'jacket', color: '#3b4d63' },
+    { kind: 'tee',    color: '#d6c7b2' },
+    { kind: 'hoodie', color: '#1b1e25' },
+    { kind: 'tee',    color: '#f1f5f9' },
+    { kind: 'jacket', color: '#2f3e34' },
+    { kind: 'tee',    color: '#475569' },
+    { kind: 'hoodie', color: '#c8bdb0' },
+    { kind: 'tee',    color: '#14161b' },
+    { kind: 'jacket', color: '#5c4636' }
+  ];
+
+  const garmentPivots = [];
+  wardrobeSpecs.forEach((spec, idx) => {
+    const gz = 219 + idx * 9.8;
+    const pivot = new THREE.Group();
+    pivot.position.set(-27, 193, gz);
+
+    const hookMesh = new THREE.Mesh(hangerHookGeo, hangerMetalMat);
+    hookMesh.userData.skipMirror = true;
+    hookMesh.userData.skipReflectorLayer = true;
+    const armsMesh = new THREE.Mesh(hangerArmsGeo, woodHangerMat);
+    armsMesh.userData.skipMirror = true;
+    armsMesh.userData.skipReflectorLayer = true;
+
+    const clothMat = new THREE.MeshPhysicalMaterial({
+      color: spec.color,
+      normalMap: fabricNormal,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughness: 0.88,
+      sheen: 0.52,
+      sheenRoughness: 0.78
+    });
+    const clothMesh = new THREE.Mesh(garmentGeos[spec.kind], clothMat);
+    clothMesh.castShadow = true;
+    clothMesh.receiveShadow = true;
+    clothMesh.userData.interactable = 'closet_shirts';
+    clothMesh.userData.garmentIdx = idx;
+
+    // Slight natural hang angle variation
+    pivot.rotation.y = ((idx % 3) - 1) * 0.035;
+    pivot.add(hookMesh, armsMesh, clothMesh);
+    closetProps.add(pivot);
+    garmentPivots.push({ pivot, baseRotY: pivot.rotation.y, idx });
+  });
+
+  function setShirtSway(amplitude = 0, phase = 0, focusIdx = 6) {
+    for (let i = 0; i < garmentPivots.length; i++) {
+      const g = garmentPivots[i];
+      const distFactor = Math.exp(-Math.abs(i - focusIdx) * 0.22);
+      const sway = Math.sin(phase - Math.abs(i - focusIdx) * 0.45) * amplitude * (0.35 + 0.65 * distFactor);
+      g.pivot.rotation.z = sway;
+      g.pivot.rotation.x = sway * 0.22;
+    }
+  }
+
+  // Detailed Hollow Woven Linen Storage Boxes with Hinged Opening Lids, Label Frames & Contents
+  const brassLabelMat = new THREE.MeshStandardMaterial({ color: '#d4af37', roughness: 0.28, metalness: 0.84 });
+  const labelCardMat = new THREE.MeshStandardMaterial({ color: '#f5f0e6', roughness: 0.85 });
+  const boxInnerMat = new THREE.MeshStandardMaterial({ color: '#1b1f27', roughness: 0.92 });
+  const grommetMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.35, metalness: 0.72 });
+
+  function makeDetailedStorageBox({ w, h, d, color, interactId, contentCols }) {
+    const group = new THREE.Group();
+    const boxMat = new THREE.MeshPhysicalMaterial({
+      color,
+      normalMap: fabricNormal,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.84,
+      sheen: 0.35
+    });
+    const wallT = 1.3;
+    const bodyH = h - 2.4;
+
+    // Hollow 5-wall open box body
+    const bodyMesh = new THREE.Mesh(
+      mergeStaticGeometries([
+        // Bottom slab
+        { geo: new THREE.BoxGeometry(w, wallT, d), pos: [0, wallT * 0.5, 0] },
+        // Front (+X) & Back (-X) walls
+        { geo: new THREE.BoxGeometry(wallT, bodyH, d), pos: [w * 0.5 - wallT * 0.5, bodyH * 0.5, 0] },
+        { geo: new THREE.BoxGeometry(wallT, bodyH, d), pos: [-w * 0.5 + wallT * 0.5, bodyH * 0.5, 0] },
+        // Left (-Z) & Right (+Z) walls
+        { geo: new THREE.BoxGeometry(w - wallT * 2, bodyH, wallT), pos: [0, bodyH * 0.5, -d * 0.5 + wallT * 0.5] },
+        { geo: new THREE.BoxGeometry(w - wallT * 2, bodyH, wallT), pos: [0, bodyH * 0.5, d * 0.5 - wallT * 0.5] }
+      ]),
+      boxMat
+    );
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+
+    // Dark interior bottom pad
+    const innerPad = new THREE.Mesh(new THREE.BoxGeometry(w - wallT * 2.2, 0.5, d - wallT * 2.2), boxInnerMat);
+    innerPad.position.set(0, wallT + 0.2, 0);
+    innerPad.userData.skipMirror = true;
+    innerPad.userData.skipReflectorLayer = true;
+
+    // Visible folded/rolled items tucked neatly inside box (revealed when lid opens!)
+    const insideGroup = new THREE.Group();
+    contentCols.forEach((cHex, ci) => {
+      const roll = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.8, 3.8, w - 7, 12),
+        new THREE.MeshPhysicalMaterial({ color: cHex, normalMap: fabricNormal, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.9, sheen: 0.4 })
+      );
+      roll.rotation.z = Math.PI / 2;
+      roll.position.set(0, 6.2 + (ci === 2 ? 5.6 : 0), -5.2 + (ci % 2) * 10.4);
+      roll.userData.skipMirror = true;
+      roll.userData.skipReflectorLayer = true;
+      insideGroup.add(roll);
+    });
+
+    // Front brass label holder + paper card + metallic finger-pull grommet on +X face
+    const labelFrame = new THREE.Mesh(
+      mergeStaticGeometries([
+        { geo: new THREE.BoxGeometry(0.45, 0.45, 7.6), pos: [w * 0.5 + 0.2, bodyH * 0.68 + 2.0, 0] },
+        { geo: new THREE.BoxGeometry(0.45, 0.45, 7.6), pos: [w * 0.5 + 0.2, bodyH * 0.68 - 2.0, 0] },
+        { geo: new THREE.BoxGeometry(0.45, 4.4, 0.45), pos: [w * 0.5 + 0.2, bodyH * 0.68, -3.6] },
+        { geo: new THREE.BoxGeometry(0.45, 4.4, 0.45), pos: [w * 0.5 + 0.2, bodyH * 0.68, 3.6] }
+      ]),
+      brassLabelMat
+    );
+    const labelCard = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.6, 6.8), labelCardMat);
+    labelCard.position.set(w * 0.5 + 0.12, bodyH * 0.68, 0);
+    const pullRing = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.35, 8, 18), grommetMat);
+    pullRing.rotation.y = Math.PI / 2;
+    pullRing.position.set(w * 0.5 + 0.22, bodyH * 0.34, 0);
+    [labelFrame, labelCard, pullRing].forEach((m) => {
+      m.userData.skipMirror = true;
+      m.userData.skipReflectorLayer = true;
+    });
+
+    // Separate hinged overhanging beveled lid pivoted at rear top edge (-w/2)
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(-w * 0.5 - 0.5, bodyH, 0);
+    const lidMat = boxMat.clone();
+    lidMat.color.offsetHSL(0, 0, 0.04);
+    const lidMesh = new THREE.Mesh(
+      mergeStaticGeometries([
+        { geo: new THREE.BoxGeometry(w + 1.4, 1.3, d + 1.4), pos: [(w + 1.0) * 0.5, 2.0, 0] },
+        // Overhanging rim skirt around 4 sides
+        { geo: new THREE.BoxGeometry(0.85, 2.6, d + 1.4), pos: [w + 1.0, 0.9, 0] },
+        { geo: new THREE.BoxGeometry(0.85, 2.6, d + 1.4), pos: [0.0, 0.9, 0] },
+        { geo: new THREE.BoxGeometry(w + 1.4, 2.6, 0.85), pos: [(w + 1.0) * 0.5, 0.9, -(d + 1.0) * 0.5] },
+        { geo: new THREE.BoxGeometry(w + 1.4, 2.6, 0.85), pos: [(w + 1.0) * 0.5, 0.9, (d + 1.0) * 0.5] }
+      ]),
+      lidMat
+    );
+    lidMesh.castShadow = true;
+    lidMesh.receiveShadow = true;
+    lidPivot.add(lidMesh);
+
+    group.add(bodyMesh, innerPad, insideGroup, labelFrame, labelCard, pullRing, lidPivot);
+    group.traverse((c) => { if (c.isMesh) c.userData.interactable = interactId; });
+    return { group, lidPivot };
+  }
+
+  const tealBox = makeDetailedStorageBox({
+    w: 33, h: 22, d: 25, color: '#0f766e', interactId: 'closet_basket_teal',
+    contentCols: ['#e5dfd3', '#1e293b', '#94a3b8']
+  });
+  tealBox.group.position.set(-28, 58, 331);
+
+  const limeBox = makeDetailedStorageBox({
+    w: 33, h: 20, d: 25, color: '#4d7c0f', interactId: 'closet_basket_lime',
+    contentCols: ['#d6c7b2', '#334155', '#f1f5f9']
+  });
+  limeBox.group.position.set(-28, 58, 216);
+
+  // Sleek kraft/matte shoebox on upper-middle shelf (Y = 103.0) with opening lid!
+  const kraftBox = makeDetailedStorageBox({
+    w: 30, h: 13.5, d: 21, color: '#b08d67', interactId: 'closet_basket_kraft',
+    contentCols: ['#18181b', '#e2e8f0']
+  });
+  kraftBox.group.position.set(-28, 103.0, 326);
+  closetProps.add(tealBox.group, limeBox.group, kraftBox.group);
 
   function setBasketPull(which, t = 0) {
     const clamped = THREE.MathUtils.clamp(Number(t) || 0, 0, 1);
     const targetX = -28 + clamped * 22;
-    if (which === 'teal') tealBasket.position.x = targetX;
-    if (which === 'lime') limeBasket.position.x = targetX;
+    const lidAngle = Math.max(0, (clamped - 0.15) / 0.85) * 0.88;
+    if (which === 'teal') {
+      tealBox.group.position.x = targetX;
+      tealBox.lidPivot.rotation.z = lidAngle;
+    } else if (which === 'lime') {
+      limeBox.group.position.x = targetX;
+      limeBox.lidPivot.rotation.z = lidAngle;
+    } else if (which === 'kraft') {
+      kraftBox.group.position.x = targetX;
+      kraftBox.lidPivot.rotation.z = lidAngle;
+    }
   }
 
-  // Folded stacks (1 InstancedMesh for 5 stacks)
-  const foldShape = new THREE.Shape();
-  foldShape.moveTo(-13, -11);
-  foldShape.lineTo(13, -11);
-  foldShape.lineTo(13, 11);
-  foldShape.lineTo(-13, 11);
-  foldShape.closePath();
-  const foldGeo = new THREE.ExtrudeGeometry(foldShape, {
-    depth: 3.4,
+  // Detailed Folded Clothing Stacks (sculpted rounded-fold spines, collars & layered denim/sweaters!)
+  function makeFoldedGarmentGeo(w, thick, d) {
+    // Rounded folded front edge (+X) and layered back cuff (-X) with smooth non-intersecting profile
+    const geo = new THREE.BoxGeometry(w, thick, d, 12, 4, 10);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      let x = p.getX(i);
+      let y = p.getY(i);
+      let z = p.getZ(i);
+      const nx = x / (w * 0.5);
+      const nz = z / (d * 0.5);
+      const edge = Math.max(Math.abs(nx), Math.abs(nz));
+      const crownScale = 1.0 - Math.pow(Math.max(0, (edge - 0.62) / 0.38), 2.0) * 0.42;
+      const wave = Math.sin(x * 0.22 + z * 0.16) * 0.14;
+      y = y * crownScale + (y > 0.01 ? wave + (1 - nx * nx) * 0.22 : 0);
+      p.setXYZ(i, x, y, z);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  const foldedStacksGroup = new THREE.Group();
+  const foldGeoTee = makeFoldedGarmentGeo(25, 3.6, 21);
+  const foldGeoThick = makeFoldedGarmentGeo(26, 4.8, 22);
+  const foldSpecs = [
+    // Lower-middle shelf (Y = 58.0) — Stack A: tees/sweaters
+    { x: -27, y: 59.8,  z: 256, rot: 0.04,  color: '#1e293b', geo: foldGeoThick },
+    { x: -27, y: 64.2,  z: 256, rot: -0.05, color: '#64748b', geo: foldGeoTee },
+    { x: -27, y: 67.6,  z: 256, rot: 0.03,  color: '#f1f5f9', geo: foldGeoTee },
+    { x: -27, y: 71.0,  z: 256, rot: -0.07, color: '#334155', geo: foldGeoTee },
+    // Lower-middle shelf (Y = 58.0) — Stack B: folded denim & chinos
+    { x: -27, y: 60.2,  z: 292, rot: -0.03, color: '#263850', geo: foldGeoThick },
+    { x: -27, y: 64.8,  z: 292, rot: 0.06,  color: '#1c1f26', geo: foldGeoThick },
+    { x: -27, y: 69.3,  z: 292, rot: -0.04, color: '#c9bca6', geo: foldGeoThick },
+    // Upper-middle shelf (Y = 103.0) — Cozy knit sweaters stack
+    { x: -27, y: 105.2, z: 278, rot: 0.05,  color: '#d6c7b2', geo: foldGeoThick },
+    { x: -27, y: 109.8, z: 278, rot: -0.04, color: '#5c6b57', geo: foldGeoThick },
+    { x: -27, y: 114.2, z: 278, rot: 0.02,  color: '#7f1d1d', geo: foldGeoTee }
+  ];
+  foldSpecs.forEach((fs) => {
+    const fm = new THREE.Mesh(
+      fs.geo,
+      new THREE.MeshPhysicalMaterial({
+        color: fs.color,
+        normalMap: fabricNormal,
+        normalScale: new THREE.Vector2(0.48, 0.48),
+        roughness: 0.90,
+        sheen: 0.45
+      })
+    );
+    fm.position.set(fs.x, fs.y, fs.z);
+    fm.rotation.y = fs.rot;
+    fm.castShadow = true;
+    fm.receiveShadow = true;
+    fm.userData.interactable = 'closet_folded';
+    foldedStacksGroup.add(fm);
+  });
+  closetProps.add(foldedStacksGroup);
+
+  function setFoldedPat(t = 0) {
+    const squash = 1 - Math.sin(THREE.MathUtils.clamp(t, 0, 1) * Math.PI) * 0.07;
+    foldedStacksGroup.scale.set(1, squash, 1);
+    foldedStacksGroup.position.y = (1 - squash) * 58;
+  }
+
+  // Sculpted Realistic 3D Sneakers in Bottom Bay (Y = 12.0) — Individual interactive pairs!
+  const shoeInteriorMat = new THREE.MeshStandardMaterial({ color: '#14161b', roughness: 0.95 });
+  const sneakerSpecs = [
+    { upper: '#18181b', sole: '#f8fafc', accent: '#f8fafc', lace: '#f8fafc', high: false }, // Panda black/white
+    { upper: '#f8fafc', sole: '#e5e7eb', accent: '#cbd5e1', lace: '#ffffff', high: false }, // Triple-white runner
+    { upper: '#1e293b', sole: '#b68a5a', accent: '#f1f5f9', lace: '#f8fafc', high: false }, // Navy suede gum-sole
+    { upper: '#d6cdc0', sole: '#faf8f5', accent: '#78716c', lace: '#f5f5f4', high: false }, // Oatmeal trainers
+    { upper: '#22252d', sole: '#f1f5f9', accent: '#b91c1c', lace: '#e2e8f0', high: true  }, // Charcoal/Red high-top
+    { upper: '#f5f5f4', sole: '#e7e5e4', accent: '#2f5233', lace: '#ffffff', high: false }  // White/Green court
+  ];
+
+  // Build contoured outsole shape in XZ (length along +X pointing into room: heel=-11, toe=+13)
+  const soleShape = new THREE.Shape();
+  soleShape.moveTo(-11.0, -3.2);
+  soleShape.quadraticCurveTo(-12.2, 0, -11.0, 3.2);
+  soleShape.quadraticCurveTo(-4.0, 3.8, 2.5, 4.3);
+  soleShape.quadraticCurveTo(10.8, 4.5, 13.0, 0.8);
+  soleShape.quadraticCurveTo(13.4, -0.8, 12.6, -2.5);
+  soleShape.quadraticCurveTo(9.5, -4.3, 2.2, -4.1);
+  soleShape.quadraticCurveTo(-4.0, -3.5, -11.0, -3.2);
+  soleShape.closePath();
+
+  const soleGeoBase = new THREE.ExtrudeGeometry(soleShape, {
+    depth: 2.2,
     bevelEnabled: true,
     bevelSegments: 2,
     steps: 1,
-    bevelSize: 1.2,
-    bevelThickness: 1.2
+    bevelSize: 0.35,
+    bevelThickness: 0.35
   });
-  foldGeo.rotateX(Math.PI / 2);
+  soleGeoBase.rotateX(Math.PI / 2);
 
-  const foldCols = ['#60a5fa', '#1e293b', '#f1f5f9', '#334155', '#cbd5e1'];
-  const foldInstMat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.88, sheen: 0.4 });
-  const foldInst = new THREE.InstancedMesh(foldGeo, foldInstMat, foldCols.length);
-  foldInst.castShadow = true;
-  foldInst.receiveShadow = true;
-  foldCols.forEach((col, i) => {
-    dummy.position.set(-27, 61.5 + (i % 3) * 4.8, 260 + Math.floor(i / 3) * 32);
-    dummy.rotation.set(0, (i % 2) * 0.06, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    foldInst.setMatrixAt(i, dummy.matrix);
-    foldInst.setColorAt(i, tmpColor.set(col));
-  });
-  closetProps.add(foldInst);
+  function buildSingleSneaker(spec, mirrorSide = 1) {
+    const shoe = new THREE.Group();
+    const soleMat = new THREE.MeshStandardMaterial({ color: spec.sole, roughness: 0.52 });
+    const upperMat = new THREE.MeshPhysicalMaterial({
+      color: spec.upper,
+      normalMap: fabricNormal,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      roughness: 0.68,
+      sheen: 0.28
+    });
+    const accentMat = new THREE.MeshStandardMaterial({ color: spec.accent, roughness: 0.48 });
+    const laceMat = new THREE.MeshStandardMaterial({ color: spec.lace, roughness: 0.78 });
 
-  // Sculpted sneakers in bottom bay (12 shoes -> 3 InstancedMeshes instead of 36 draw calls!)
-  const sneakerPairs = [
-    ['#18181b', '#f8fafc'],
-    ['#f8fafc', '#e2e8f0'],
-    ['#1e293b', '#f8fafc'],
-    ['#d6d3d1', '#fafaf9'],
-    ['#0f172a', '#f8fafc'],
-    ['#e7e5e4', '#ffffff']
-  ];
-  const soleInst = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(4.0, 4.2, 23, 12),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.48 }),
-    12
-  );
-  const vampInst = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(4.1, 12, 10),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62 }),
-    12
-  );
-  const collarInst = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(3.5, 3.8, 5.5, 12),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62 }),
-    12
-  );
-  soleInst.castShadow = true;
-  vampInst.castShadow = true;
-  collarInst.castShadow = true;
-  [soleInst, vampInst, collarInst].forEach((m) => { m.userData.skipReflectorLayer = true; });
+    // 1. Midsole + rubber outsole
+    const sole = new THREE.Mesh(soleGeoBase, soleMat);
+    sole.position.y = 2.5;
+    sole.castShadow = true;
+    sole.receiveShadow = true;
 
-  const pairM = new THREE.Matrix4();
-  const partM = new THREE.Matrix4();
-  const qPart = new THREE.Quaternion();
-  const ePart = new THREE.Euler();
-  const pPart = new THREE.Vector3();
-  const sPart = new THREE.Vector3();
+    // 2. Sculpted upper: toe box + vamp + quarter + cushioned collar (higher for high-tops!)
+    const cuffH = spec.high ? 8.2 : 5.2;
+    const upperParts = [
+      // Rounded front toe box
+      { geo: new THREE.SphereGeometry(4.1, 14, 10), pos: [6.8, 3.6, 0], scale: [1.55, 0.68, 0.96] },
+      // Midfoot vamp body
+      { geo: new THREE.BoxGeometry(11.5, 4.4, 7.6), pos: [-1.2, 4.4, 0] },
+      // Curved heel counter + ankle collar
+      { geo: new THREE.CylinderGeometry(3.75, 4.0, cuffH, 14), pos: [-6.6, 2.4 + cuffH * 0.5, 0], scale: [1.15, 1, 0.96] },
+      // Padded tongue angled up from instep
+      { geo: new THREE.BoxGeometry(4.8, 1.3, 4.6), pos: [1.5, 6.9 + (spec.high ? 1.5 : 0), 0], rot: [0, 0, -0.58] }
+    ];
+    const upperMesh = new THREE.Mesh(mergeStaticGeometries(upperParts), upperMat);
+    upperMesh.castShadow = true;
+    upperMesh.receiveShadow = true;
 
-  let sIdx = 0;
-  sneakerPairs.forEach(([uCol, sCol], idx) => {
-    const sz = 212 + idx * 21.5;
-    const yaw = idx % 2 === 0 ? 0.04 : -0.05;
-    for (let side = 0; side < 2; side++) {
-      dummy.position.set(-25, 12.1, sz + side * 8.8);
-      dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      pairM.copy(dummy.matrix);
+    // 3. Dark recessed foot opening inside ankle collar (makes shoe genuinely hollow!)
+    const cavity = new THREE.Mesh(new THREE.CylinderGeometry(2.65, 2.4, 2.2, 12), shoeInteriorMat);
+    cavity.position.set(-6.4, 1.9 + cuffH, 0);
+    cavity.scale.set(1.22, 1, 0.92);
 
-      // Sole
-      ePart.set(0, 0, Math.PI / 2);
-      qPart.setFromEuler(ePart);
-      pPart.set(0, 1.4, 0);
-      sPart.set(0.28, 1, 0.92);
-      partM.compose(pPart, qPart, sPart).premultiply(pairM);
-      soleInst.setMatrixAt(sIdx, partM);
-      soleInst.setColorAt(sIdx, tmpColor.set(sCol));
+    // 4. Side stripe accent + heel counter tab
+    const accentParts = [
+      { geo: new THREE.BoxGeometry(8.5, 1.35, 0.45), pos: [0.2, 4.3, 3.85], rot: [0, 0, -0.14] },
+      { geo: new THREE.BoxGeometry(8.5, 1.35, 0.45), pos: [0.2, 4.3, -3.85], rot: [0, 0, -0.14] },
+      { geo: new THREE.BoxGeometry(1.1, 2.0, 3.2), pos: [-10.7, 2.4 + cuffH * 0.72, 0] }
+    ];
+    const accentMesh = new THREE.Mesh(mergeStaticGeometries(accentParts), accentMat);
 
-      // Vamp
-      qPart.identity();
-      pPart.set(-1.5, 3.6, 0);
-      sPart.set(2.5, 0.85, 0.88);
-      partM.compose(pPart, qPart, sPart).premultiply(pairM);
-      vampInst.setMatrixAt(sIdx, partM);
-      vampInst.setColorAt(sIdx, tmpColor.set(uCol));
-
-      // Collar
-      pPart.set(-5.8, 5.5, 0);
-      sPart.set(1, 1, 1);
-      partM.compose(pPart, qPart, sPart).premultiply(pairM);
-      collarInst.setMatrixAt(sIdx, partM);
-      collarInst.setColorAt(sIdx, tmpColor.set(uCol));
-
-      sIdx++;
+    // 5. Criss-cross shoelace bars across instep
+    const laceParts = [];
+    for (let li = 0; li < 4; li++) {
+      const lx = 4.6 - li * 1.65;
+      const ly = 5.45 + li * 0.58;
+      laceParts.push({
+        geo: new THREE.CylinderGeometry(0.24, 0.24, 4.1, 6),
+        pos: [lx, ly, 0],
+        rot: [Math.PI / 2, 0, 0.12 * (li % 2 === 0 ? 1 : -1)]
+      });
     }
+    const lacesMesh = new THREE.Mesh(mergeStaticGeometries(laceParts), laceMat);
+
+    [sole, upperMesh, cavity, accentMesh, lacesMesh].forEach((m) => {
+      m.userData.skipReflectorLayer = true;
+      m.userData.skipMirror = true;
+    });
+    shoe.add(sole, upperMesh, cavity, accentMesh, lacesMesh);
+    shoe.scale.z = mirrorSide; // Mirror left vs right foot naturally!
+    return shoe;
+  }
+
+  const sneakerPairGroups = [];
+  sneakerSpecs.forEach((spec, idx) => {
+    const pairGroup = new THREE.Group();
+    const baseZ = 212 + idx * 21.5;
+    const baseYaw = idx % 2 === 0 ? 0.05 : -0.06;
+    pairGroup.position.set(-25, 12.0, baseZ + 4.4);
+    pairGroup.rotation.y = baseYaw;
+
+    const shoeL = buildSingleSneaker(spec, 1);
+    shoeL.position.set(0, 0, -4.5);
+    const shoeR = buildSingleSneaker(spec, -1);
+    shoeR.position.set(idx % 2 === 0 ? 1.2 : -0.8, 0, 4.5);
+    shoeR.rotation.y = idx % 2 === 0 ? -0.06 : 0.05;
+
+    pairGroup.add(shoeL, shoeR);
+    pairGroup.traverse((c) => {
+      if (c.isMesh) {
+        c.userData.interactable = 'closet_shoes';
+        c.userData.shoePairIdx = idx;
+      }
+    });
+    closetProps.add(pairGroup);
+    sneakerPairGroups.push({ group: pairGroup, baseX: -25, baseYaw });
   });
-  closetProps.add(soleInst, vampInst, collarInst);
 
-  // Top loft instrument/luggage bags
-  const topCase = new THREE.Mesh(
-    new THREE.CylinderGeometry(8.5, 8.5, 118, 16),
-    new THREE.MeshStandardMaterial({ color: '#14161b', roughness: 0.72 })
+  function setShoeNudge(idx, t = 0) {
+    const rec = sneakerPairGroups[idx];
+    if (!rec) return;
+    const env = Math.sin(THREE.MathUtils.clamp(t, 0, 1) * Math.PI);
+    rec.group.position.x = rec.baseX + env * 7.5;
+    rec.group.position.y = 12.0 + Math.abs(Math.sin(t * Math.PI * 2)) * 1.4 * env;
+    rec.group.rotation.y = rec.baseYaw + env * 0.14;
+  }
+
+  // Top loft detailed travel duffel bag + stacked kraft box (Y = 208.5)
+  const duffelMat = new THREE.MeshPhysicalMaterial({
+    color: '#171920',
+    normalMap: fabricNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.78,
+    sheen: 0.3
+  });
+  const duffelStrapMat = new THREE.MeshStandardMaterial({ color: '#0b0c10', roughness: 0.62 });
+  const topDuffel = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(8.8, 8.8, 76, 16), pos: [-28, 216.2, 248], rot: [Math.PI / 2, 0, 0], scale: [1.4, 1, 0.72] },
+      { geo: new THREE.BoxGeometry(18, 8.5, 34), pos: [-16.2, 214.5, 248] }
+    ]),
+    duffelMat
   );
-  topCase.rotation.x = Math.PI / 2;
-  topCase.scale.set(1.5, 0.65, 1);
-  topCase.position.set(-28, 215.0, 276);
-  topCase.castShadow = true;
-  closetProps.add(topCase);
+  topDuffel.castShadow = true;
+  const topDuffelStraps = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.TorusGeometry(9.1, 0.85, 6, 20), pos: [-28, 216.2, 232], scale: [1.38, 0.72, 1] },
+      { geo: new THREE.TorusGeometry(9.1, 0.85, 6, 20), pos: [-28, 216.2, 264], scale: [1.38, 0.72, 1] }
+    ]),
+    duffelStrapMat
+  );
+  topDuffelStraps.userData.skipReflectorLayer = true;
+  const topKraftMat = new THREE.MeshStandardMaterial({ color: '#c4a47c', roughness: 0.86 });
+  const topLoftBox = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(30, 17, 42), pos: [-28, 217.0, 316] },
+      { geo: new THREE.BoxGeometry(31.4, 2.8, 43.4), pos: [-28, 224.8, 316] }
+    ]),
+    topKraftMat
+  );
+  topLoftBox.castShadow = true;
+  topLoftBox.receiveShadow = true;
+  closetProps.add(topDuffel, topDuffelStraps, topLoftBox);
 
-  // Unified cutaway segment for the entire built-in closet (walls, shelves, LEDs & contents)
+  // Unified cutaway segment for the entire built-in closet (walls, shelves, LEDs & all detailed contents)
   const closetSegMeshes = [
     ...closetBackRes.meshes,
     ...closetDividerFaceRes.meshes,
     ...closetDividerBackRes.meshes,
     ...closetSlabs,
     bullnosesMesh,
-    closetLedMesh,
-    rod,
-    wireInst,
-    shirtInst,
-    hookInst,
-    tealBasket,
-    limeBasket,
-    foldInst,
-    soleInst,
-    vampInst,
-    collarInst,
-    topCase
+    closetLedMesh
   ];
   const closetSegMats = [
     ...closetBackRes.mats,
@@ -1556,19 +1958,14 @@ export function buildRoomArchitecture(scene, camera) {
     ...closetDividerBackRes.mats,
     ...closetSlabs.map(() => matCeramic),
     closetDividerMat,
-    closetLedMat,
-    rodMat,
-    wireMat,
-    shirtInstMat,
-    hangerHookMat,
-    tealBasket.material,
-    limeBasket.material,
-    foldInstMat,
-    soleInst.material,
-    vampInst.material,
-    collarInst.material,
-    topCase.material
+    closetLedMat
   ];
+  closetProps.traverse((n) => {
+    if (n.isMesh) {
+      closetSegMeshes.push(n);
+      closetSegMats.push(Array.isArray(n.material) ? n.material[0] : n.material);
+    }
+  });
   closetSegMats.forEach((m) => {
     if (m && m.userData) m.userData.dynamicMaterial = true;
   });
@@ -1994,11 +2391,12 @@ export function buildRoomArchitecture(scene, camera) {
     acFrontPanel,
     acSlot,
     acFlap,
-    shirtInst,
-    rod,
-    closetSlabs[3],
-    tealBasket,
-    limeBasket
+    acDisplayMesh,
+    mirrorGlass,
+    lanyardPivot,
+    hwArtPivot,
+    closetProps,
+    closetSlabs[3]
   ];
 
   return {
@@ -2040,6 +2438,10 @@ export function buildRoomArchitecture(scene, camera) {
     setAcVisual,
     setShirtSway,
     setBasketPull,
+    setFoldedPat,
+    setShoeNudge,
+    setLanyardSwing,
+    setHallwayArtTilt,
     getSurfaceState,
     restoreSurfaceState,
     setRenderQualityMode,
