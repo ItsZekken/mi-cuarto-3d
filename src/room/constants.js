@@ -74,11 +74,81 @@ export const DOOR_GEOM = {
   dirZ: _doorDirZ,
   inNx: _doorInNx,
   inNz: _doorInNz,
+  outNx: -_doorInNx,
+  outNz: -_doorInNz,
   yaw: Math.atan2(_doorDirZ, _doorDirX),
   // Angles in XZ plane (Math.atan2(dz, dx)) from hinge -> closed leaf to hinge -> open leaf
   closedAngle: Math.atan2(_ptDoorL.z - _ptDoorR.z, _ptDoorL.x - _ptDoorR.x),
   openAngle: Math.atan2(_doorInNz, _doorInNx)
 };
+
+// Single rocker wall light switch between entrance column (140.5, 338.2) and door jamb at 1.50 m height
+export const LIGHT_SWITCH_GEOM = {
+  x: 140.5 + _doorDirX * 2.85 + _doorInNx * 0.45,
+  y: 150.0,
+  z: 338.2 + _doorDirZ * 2.85 + _doorInNz * 0.45,
+  rotY: -Math.atan2(_doorDirZ, _doorDirX)
+};
+
+// 1-meter wide exterior corridor running left-to-right perpendicular to doorway passage
+const _outNx = -_doorInNx;
+const _outNz = -_doorInNz;
+function _doorFramePt(u, outDist) {
+  return {
+    x: 140.5 + _doorDirX * u + _outNx * outDist,
+    z: 338.2 + _doorDirZ * u + _outNz * outDist
+  };
+}
+
+export const HALLWAY_GEOM = {
+  widthCm: 100.0,
+  uMin: -210.0,
+  uMax: 240.0,
+  nearOut: WALL_T,
+  farOut: WALL_T + 100.0,
+  doorULeft: 7.5,
+  doorURight: 84.5,
+  // Default spawn slightly down the 1m left-to-right hallway looking toward the black bedroom door
+  spawnPos: _doorFramePt(-12.0, WALL_T + 56.0),
+  spawnLookAt: {
+    x: (_ptDoorL.x + _ptDoorR.x) * 0.5,
+    y: 130.0,
+    z: (_ptDoorL.z + _ptDoorR.z) * 0.5
+  },
+  framePoint: _doorFramePt
+};
+
+export const HALLWAY_POLY = [
+  _doorFramePt(HALLWAY_GEOM.uMin, HALLWAY_GEOM.nearOut),
+  _doorFramePt(HALLWAY_GEOM.uMax, HALLWAY_GEOM.nearOut),
+  _doorFramePt(HALLWAY_GEOM.uMax, HALLWAY_GEOM.farOut),
+  _doorFramePt(HALLWAY_GEOM.uMin, HALLWAY_GEOM.farOut)
+];
+
+// Unified room + doorway throat + 1m hallway polygon used when entrance door is open
+export const WALKABLE_WITH_HALLWAY_POLY = [
+  { x: 83.0,  z: 0.0 },
+  { x: 230.0, z: 0.0 },
+  { x: 230.0, z: 330.4 },
+  _doorFramePt(HALLWAY_GEOM.doorURight, 0.0),
+  _doorFramePt(HALLWAY_GEOM.doorURight, HALLWAY_GEOM.nearOut),
+  _doorFramePt(HALLWAY_GEOM.uMax, HALLWAY_GEOM.nearOut),
+  _doorFramePt(HALLWAY_GEOM.uMax, HALLWAY_GEOM.farOut),
+  _doorFramePt(HALLWAY_GEOM.uMin, HALLWAY_GEOM.farOut),
+  _doorFramePt(HALLWAY_GEOM.uMin, HALLWAY_GEOM.nearOut),
+  _doorFramePt(HALLWAY_GEOM.doorULeft, HALLWAY_GEOM.nearOut),
+  _doorFramePt(HALLWAY_GEOM.doorULeft, 0.0),
+  { x: 140.5, z: 338.2 },
+  { x: 140.5, z: 304.2 },
+  { x: 93.0,  z: 296.9 },
+  { x: 93.0,  z: 342.4 },
+  { x: 0.0,   z: 350.5 },
+  { x: 0.0,   z: 30.0 },
+  { x: 83.0,  z: 30.0 }
+];
+
+// Classic local offset of the ergonomic rolling chair relative to the L-desk
+export const CHAIR_DEFAULT_OFFSET = { lx: 16.0, lz: 8.0, rotY: -0.28 };
 
 // Mabe Mini-Split AC physical bounding box & front airflow clearance zone (Right Wall X = 230)
 export const AC_FORBIDDEN_BOX = {

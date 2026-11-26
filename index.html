@@ -387,53 +387,210 @@
       text-overflow: ellipsis;
     }
 
-    /* First-Person Bar */
-    #fp-bar {
+    /* Ultra-Minimal First-Person Play Mode HUD (Zero boxes, zero cards, zero borders) */
+    #fp-hud {
       position: fixed;
-      top: 56px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 26;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      padding: 4px;
-      max-width: calc(100vw - 20px);
-      overflow-x: auto;
+      inset: 0;
+      z-index: 32;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-select: none;
     }
-    .fp-hint {
+    .fp-dot {
       position: fixed;
-      bottom: 72px;
+      top: 50%;
+      left: 50%;
+      width: 4px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.84);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.85), 0 0 1px rgba(0, 0, 0, 0.95);
+      transform: translate(-50%, -50%);
+      transition: width 0.14s ease, height 0.14s ease, opacity 0.14s ease;
+    }
+    .fp-dot.hot {
+      width: 6px;
+      height: 6px;
+      background: #ffffff;
+    }
+    .fp-dot.hidden-dot {
+      opacity: 0;
+    }
+    .fp-prompt {
+      position: fixed;
+      top: calc(50% + 16px);
       left: 50%;
       transform: translateX(-50%);
-      z-index: 22;
-      padding: 5px 12px;
-      font-size: 10.5px;
-      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      color: rgba(255, 255, 255, 0.94);
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92), 0 0 2px rgba(0, 0, 0, 0.9);
+      white-space: nowrap;
+      pointer-events: none;
+      transition: opacity 0.14s ease;
+    }
+    .fp-prompt:empty { opacity: 0; }
+    .fp-subprompt {
+      position: fixed;
+      top: calc(50% + 38px);
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0.05em;
+      color: rgba(255, 255, 255, 0.68);
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
+      white-space: nowrap;
       pointer-events: none;
     }
-    #fp-dpad {
-      position: fixed;
-      left: 16px;
-      bottom: 84px;
-      z-index: 24;
-      display: grid;
-      grid-template-columns: repeat(3, 38px);
-      grid-template-rows: repeat(3, 38px);
-      gap: 4px;
+    body.fp-touch .fp-prompt:not(:empty),
+    body.fp-touch .fp-subprompt:not(.hidden) {
+      pointer-events: auto;
+      padding: 6px 12px;
+      cursor: pointer;
     }
-    .dpad-btn {
-      border-radius: 10px;
-      background: var(--glass);
-      border: 1px solid var(--border);
-      color: #e2e8f0;
-      font-size: 14px;
+    .fp-exit-bare {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      left: max(16px, env(safe-area-inset-left));
+      z-index: 36;
+      background: transparent;
+      border: none;
+      padding: 4px 2px;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      color: rgba(255, 255, 255, 0.56);
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+    .fp-exit-bare:hover { color: rgba(255, 255, 255, 0.96); }
+    .fp-whisper {
+      position: fixed;
+      bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      color: rgba(255, 255, 255, 0.52);
+      text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9);
+      white-space: nowrap;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    .fp-whisper:empty { opacity: 0; }
+
+    /* Mobile Multi-Touch Layer (Invisible floating analog joystick + right lookpad) */
+    #fp-touch-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 31;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #fp-touch-layer.piano-mode {
+      pointer-events: none;
+    }
+    .fp-stick-ring {
+      position: fixed;
+      width: 92px;
+      height: 92px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      transform: translate(-50%, -50%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.14s ease;
+    }
+    .fp-stick-ring.active { opacity: 1; }
+    .fp-stick-dot {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      transform: translate(-50%, -50%);
+    }
+
+    /* Collapsible Multi-Touch Piano Strip (Shown ONLY when playing piano on touch) */
+    #fp-piano-touch {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 38;
+      padding: 6px max(8px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+      background: linear-gradient(180deg, rgba(10, 12, 18, 0.12) 0%, rgba(10, 12, 18, 0.86) 28%);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .fp-piano-mini-bar {
       display: flex;
       align-items: center;
-      justify-content: center;
-      backdrop-filter: blur(12px);
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 6px 6px;
+      font-size: 11px;
+      letter-spacing: 0.06em;
     }
-    .dpad-btn:active { background: var(--accent-bg); border-color: var(--accent-border); }
+    .fp-piano-meta {
+      color: rgba(255, 255, 255, 0.78);
+      font-family: monospace;
+    }
+    .fp-piano-txt-btn {
+      background: transparent;
+      border: none;
+      color: rgba(255, 255, 255, 0.66);
+      font-size: 11.5px;
+      letter-spacing: 0.05em;
+      padding: 4px 8px;
+      cursor: pointer;
+    }
+    .fp-piano-txt-btn.on { color: #7dd3fc; }
+    .fp-piano-txt-btn.exit { color: rgba(255, 255, 255, 0.92); margin-left: auto; }
+    .fp-piano-keys {
+      position: relative;
+      display: flex;
+      height: min(132px, 26dvh);
+      gap: 2px;
+      touch-action: none;
+    }
+    .fp-pkey.white {
+      flex: 1;
+      background: rgba(248, 250, 252, 0.92);
+      border-radius: 0 0 6px 6px;
+      transition: background 0.06s ease, transform 0.06s ease;
+    }
+    .fp-pkey.white.down {
+      background: #7dd3fc;
+      transform: translateY(2px);
+    }
+    .fp-pkey.black {
+      position: absolute;
+      top: 0;
+      width: 4.4%;
+      height: 58%;
+      transform: translateX(-50%);
+      background: #141720;
+      border-radius: 0 0 4px 4px;
+      z-index: 2;
+      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.55);
+      transition: background 0.06s ease, transform 0.06s ease;
+    }
+    .fp-pkey.black.down {
+      background: #f59e0b;
+      transform: translateX(-50%) translateY(2px);
+    }
 
     /* Modals above bottom dock */
     #modals-container {
@@ -901,10 +1058,17 @@
       pointer-events: none;
     }
 
+    body.fp-active .top-bar,
+    body.fp-active #bottom-dock,
+    body.fp-active #modals-container,
+    body.fp-active #labels-layer,
+    body.fp-active #toast {
+      display: none !important;
+    }
+
     @media (max-width: 680px) {
       .top-bar { gap: 5px; }
       #toast { top: 96px; }
-      #fp-bar { top: 96px; }
       .seg-btn { padding: 5px 8px; font-size: 10.5px; }
       .spawn-grid { grid-template-columns: repeat(3, 1fr); max-height: 29dvh; }
       .dock-btn { padding: 7px 9px; font-size: 10px; gap: 4px; }
@@ -1265,20 +1429,16 @@
     </div>
   </div>
 
-  <!-- First-Person Posture Bar (shown only in Habitar mode) -->
-  <div id="fp-bar" class="hidden hud-pill">
-    <button data-posture="entering" class="fp-posture-btn seg-btn btn-on">Entrando</button>
-    <button data-posture="desk_seat" class="fp-posture-btn seg-btn">En el PC</button>
-    <button data-posture="bed_tv" class="fp-posture-btn seg-btn">En la Cama</button>
-    <button data-posture="closet_view" class="fp-posture-btn seg-btn">Clóset</button>
-    <button id="btn-fp-exit" class="seg-btn" style="color:#fda4af">Salir ✕</button>
+  <!-- Ultra-Minimal First-Person Play Mode HUD -->
+  <div id="fp-hud" class="hidden">
+    <div id="fp-reticle" class="fp-dot"></div>
+    <div id="fp-prompt" class="fp-prompt fp-tappable"></div>
+    <div id="fp-subprompt" class="fp-subprompt fp-tappable hidden"></div>
+    <button id="btn-fp-exit" type="button" class="fp-exit-bare fp-tappable">salir</button>
+    <div id="fp-whisper" class="fp-whisper"></div>
   </div>
-  <div id="fp-hint" class="hidden hud-pill fp-hint">WASD / Flechas para caminar · Arrastra para mirar · Esc para salir</div>
-  <div id="fp-dpad" class="hidden">
-    <div></div><button data-dpad="0,1" class="dpad-btn">▲</button><div></div>
-    <button data-dpad="-1,0" class="dpad-btn">◀</button><button data-dpad="0,0" class="dpad-btn">●</button><button data-dpad="1,0" class="dpad-btn">▶</button>
-    <div></div><button data-dpad="0,-1" class="dpad-btn">▼</button><div></div>
-  </div>
+  <div id="fp-touch-layer" class="hidden"></div>
+  <div id="fp-piano-touch" class="hidden"></div>
 
   <div id="toast" class="hud-pill"></div>
 

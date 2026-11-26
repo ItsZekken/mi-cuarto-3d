@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { H, WALL_T, FULL_FLOOR_PTS, CEILING_LEDS, DOOR_GEOM } from './constants.js';
+import { H, WALL_T, FULL_FLOOR_PTS, CEILING_LEDS, DOOR_GEOM, LIGHT_SWITCH_GEOM, HALLWAY_GEOM } from './constants.js';
 import {
   makePorcelainTilePBR,
   makePlasterWallPBR,
@@ -624,9 +624,56 @@ export function buildRoomArchitecture(scene, camera) {
   const acFlapMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.28 });
   const acFlap = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.8, acWidth - 5), acFlapMat);
   acFlap.position.set(-19.0, -13.1, 0);
-  acFlap.rotation.z = 0.35;
+  acFlap.rotation.z = 0.08;
   acFlap.userData.skipReflectorLayer = true;
-  acAssembly.add(acSlot, acFlap);
+
+  // Subtle recessed LED temperature readout on right side of AC front panel (visible when AC is ON)
+  const acLedCanvas = document.createElement('canvas');
+  acLedCanvas.width = 128;
+  acLedCanvas.height = 64;
+  const acLedCtx = acLedCanvas.getContext('2d');
+  const acLedTex = new THREE.CanvasTexture(acLedCanvas);
+  acLedTex.colorSpace = THREE.SRGBColorSpace;
+  function drawAcLed(on, temp = 21) {
+    if (!acLedCtx) return;
+    acLedCtx.clearRect(0, 0, 128, 64);
+    if (on) {
+      acLedCtx.fillStyle = '#7dd3fc';
+      acLedCtx.font = 'bold 42px monospace';
+      acLedCtx.textAlign = 'center';
+      acLedCtx.textBaseline = 'middle';
+      acLedCtx.shadowColor = '#38bdf8';
+      acLedCtx.shadowBlur = 12;
+      acLedCtx.fillText(`${temp}°`, 64, 34);
+    }
+    acLedTex.needsUpdate = true;
+  }
+  drawAcLed(false, 21);
+  const acDisplayMat = new THREE.MeshBasicMaterial({
+    map: acLedTex,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false
+  });
+  acDisplayMat.userData.dynamicMaterial = true;
+  acDisplayMat.userData.noFidelitySwap = true;
+  const acDisplayMesh = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 5.2), acDisplayMat);
+  acDisplayMesh.rotation.y = -Math.PI / 2;
+  acDisplayMesh.position.set(-22.18, 2.2, 22);
+  acDisplayMesh.userData.skipReflectorLayer = true;
+  acDisplayMesh.userData.skipMirror = true;
+  acDisplayMesh.userData.cannotReceiveAO = true;
+
+  acAssembly.add(acSlot, acFlap, acDisplayMesh);
+
+  let acPowered = false;
+  function setAcVisual({ on = false, temp = 21, flapAngle = 0.08 } = {}) {
+    acPowered = !!on;
+    drawAcLed(acPowered, temp);
+    acDisplayMat.opacity = acPowered ? 0.95 : 0.0;
+    acDisplayMesh.visible = acPowered;
+    acFlap.rotation.z = acPowered ? flapAngle : 0.08;
+  }
 
   const highOutletMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.32 });
   const outletsMesh = new THREE.Mesh(
@@ -662,6 +709,10 @@ export function buildRoomArchitecture(scene, camera) {
   acPlugsCordMesh.userData.skipReflectorLayer = true;
   acPlugsCordMesh.userData.skipMirror = true;
   acAssembly.add(outletsMesh, acPlugsCordMesh, pipeMesh);
+
+  [acBodyMesh, acFrontPanel, acSlot, acFlap].forEach((m) => {
+    m.userData.interactable = 'ac_mabe';
+  });
 
   shellGroup.add(acAssembly);
   cutawaySegments[cutawaySegments.length - 1].meshes.push(
@@ -869,6 +920,7 @@ export function buildRoomArchitecture(scene, camera) {
   doorPanel.castShadow = true;
   doorPanel.receiveShadow = true;
   doorPanel.userData.skipMirror = true;
+  doorPanel.userData.interactable = 'room_door';
   registerSurface('door_panel', doorPanel, doorMat);
 
   const grooveMat = new THREE.MeshStandardMaterial({ color: '#0b0c0f', roughness: 0.65 });
@@ -881,34 +933,255 @@ export function buildRoomArchitecture(scene, camera) {
   );
   groovesMesh.userData.skipReflectorLayer = true;
   groovesMesh.userData.skipMirror = true;
+  groovesMesh.userData.interactable = 'room_door';
   doorPanel.add(groovesMesh);
 
   const brassMat = new THREE.MeshStandardMaterial({ color: '#d4af37', roughness: 0.20, metalness: 0.90 });
+  const doorKnobPivot = new THREE.Group();
+  doorKnobPivot.position.set(-32, -4, 0);
+  // Both interior (-Z) and exterior (+Z) brass rosettes + doorknobs so door feels real from hallway & inside
   const brassHardware = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.CylinderGeometry(3.3, 3.3, 0.8, 16), pos: [-32, -4, -2.5], rot: [Math.PI / 2, 0, 0] },
-      { geo: new THREE.SphereGeometry(2.5, 16, 14), pos: [-32, -4, -4.6] }
+      // Interior rosette, stem & knob
+      { geo: new THREE.CylinderGeometry(3.3, 3.3, 0.8, 16), pos: [0, 0, -2.5], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.CylinderGeometry(1.1, 1.1, 2.2, 12), pos: [0, 0, -3.4], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.SphereGeometry(2.5, 16, 14), pos: [0, 0, -4.8] },
+      // Exterior (hallway) rosette, stem & knob
+      { geo: new THREE.CylinderGeometry(3.3, 3.3, 0.8, 16), pos: [0, 0, 2.5], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.CylinderGeometry(1.1, 1.1, 2.2, 12), pos: [0, 0, 3.4], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.SphereGeometry(2.5, 16, 14), pos: [0, 0, 4.8] }
     ]),
     brassMat
   );
   brassHardware.userData.skipMirror = true;
-  doorPanel.add(brassHardware);
+  brassHardware.userData.interactable = 'room_door';
+  doorKnobPivot.add(brassHardware);
+  doorPanel.add(doorKnobPivot);
   doorLeafGroup.add(doorPanel);
   shellGroup.add(doorFrameGroup);
 
-  const lightSwitchMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28 });
-  const lightSwitch = new THREE.Mesh(new THREE.BoxGeometry(5.5, 10.5, 1.2), lightSwitchMat);
-  lightSwitch.position.set(140.5 + doorDirX * 3, 122, 338.2 + doorDirZ * 3 - 0.6);
-  lightSwitch.rotation.y = -doorYaw;
-  lightSwitch.userData.skipReflectorLayer = true;
-  lightSwitch.userData.skipMirror = true;
-  shellGroup.add(lightSwitch);
+  function setDoorKnobTurn(t = 0) {
+    doorKnobPivot.rotation.z = THREE.MathUtils.clamp(Number(t) || 0, 0, 1) * 0.55;
+  }
 
-  doorWallL.segment.meshes.push(lightSwitch);
-  doorWallL.segment.mats.push(lightSwitchMat);
+  // Single-Rocker Ceiling Light Switch at exact Y = 150 cm (1.5 m) between door frame & entrance column
+  const lightSwitchGroup = new THREE.Group();
+  lightSwitchGroup.position.set(LIGHT_SWITCH_GEOM.x, LIGHT_SWITCH_GEOM.y, LIGHT_SWITCH_GEOM.z);
+  lightSwitchGroup.rotation.y = LIGHT_SWITCH_GEOM.rotY;
+
+  const lightSwitchMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.26, metalness: 0.04 });
+  const lightSwitchRecessMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.55 });
+  const switchPlate = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(4.8, 11.2, 0.75), pos: [0, 0, -0.35] },
+      { geo: new THREE.BoxGeometry(2.6, 5.1, 0.16), pos: [0, 0, -0.74] }
+    ]),
+    lightSwitchMat
+  );
+  switchPlate.castShadow = true;
+  switchPlate.userData.skipReflectorLayer = true;
+  switchPlate.userData.skipMirror = true;
+  switchPlate.userData.interactable = 'light_switch';
+
+  const switchWell = new THREE.Mesh(new THREE.BoxGeometry(2.3, 4.8, 0.12), lightSwitchRecessMat);
+  switchWell.position.set(0, 0, -0.78);
+  switchWell.userData.skipReflectorLayer = true;
+  switchWell.userData.skipMirror = true;
+  switchWell.userData.interactable = 'light_switch';
+
+  const switchRockerPivot = new THREE.Group();
+  switchRockerPivot.position.set(0, 0, -0.72);
+  const switchRocker = new THREE.Mesh(new THREE.BoxGeometry(2.05, 4.4, 0.95), lightSwitchMat);
+  switchRocker.position.set(0, 0, -0.25);
+  switchRocker.userData.skipReflectorLayer = true;
+  switchRocker.userData.skipMirror = true;
+  switchRocker.userData.interactable = 'light_switch';
+
+  // Subtle warm-amber night locator micro-slit (glows softly only when ceiling lights are OFF)
+  const switchLocatorMat = new THREE.MeshStandardMaterial({
+    color: '#fde68a',
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.0,
+    roughness: 0.3
+  });
+  switchLocatorMat.userData.dynamicMaterial = true;
+  const switchLocator = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.22, 0.08), switchLocatorMat);
+  switchLocator.position.set(0, 1.35, -0.74);
+  switchLocator.userData.skipReflectorLayer = true;
+  switchLocator.userData.skipMirror = true;
+  switchLocator.userData.interactable = 'light_switch';
+  switchRockerPivot.add(switchRocker, switchLocator);
+  switchRockerPivot.rotation.x = 0.20; // Default ON tilt
+
+  // Invisible generous raycast hitbox around the slim switch for crisp aiming
+  const switchHitboxMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+  switchHitboxMat.userData.noFidelitySwap = true;
+  const switchHitbox = new THREE.Mesh(new THREE.BoxGeometry(11.0, 18.0, 5.0), switchHitboxMat);
+  switchHitbox.position.set(0, 0, -1.6);
+  switchHitbox.userData.skipReflectorLayer = true;
+  switchHitbox.userData.skipMirror = true;
+  switchHitbox.userData.cannotReceiveAO = true;
+  switchHitbox.userData.interactable = 'light_switch';
+
+  lightSwitchGroup.add(switchPlate, switchWell, switchRockerPivot, switchHitbox);
+  shellGroup.add(lightSwitchGroup);
+
+  function setLightSwitchVisual(isOn) {
+    const on = !!isOn;
+    switchRockerPivot.rotation.x = on ? 0.20 : -0.20;
+    switchLocatorMat.emissiveIntensity = on ? 0.0 : 1.45;
+  }
+
+  doorWallL.segment.meshes.push(switchPlate, switchWell, switchRocker, switchLocator);
+  doorWallL.segment.mats.push(lightSwitchMat, lightSwitchRecessMat, lightSwitchMat, switchLocatorMat);
 
   transomSeg.segment.meshes.push(doorPanel, jambsMesh, groovesMesh, brassHardware);
   transomSeg.segment.mats.push(doorMat, jambMat, grooveMat, brassMat);
+
+  // ---------------------------------------------------------------------------
+  // 5B. EXTERIOR 1-METER PERPENDICULAR HALLWAY (Visible only in First-Person Mode)
+  //     Runs left-to-right (u: -210..240) parallel to front_door wall, width = 100 cm
+  // ---------------------------------------------------------------------------
+  const hallwayGroup = new THREE.Group();
+  hallwayGroup.name = 'exterior_hallway';
+  hallwayGroup.position.set(140.5, 0, 338.2);
+  hallwayGroup.rotation.y = -doorYaw;
+  hallwayGroup.visible = false;
+  hallwayGroup.userData.skipMirror = true;
+  hallwayGroup.userData.skipReflectorLayer = true;
+
+  const hwLen = HALLWAY_GEOM.uMax - HALLWAY_GEOM.uMin; // 450 cm
+  const hwMidX = (HALLWAY_GEOM.uMin + HALLWAY_GEOM.uMax) * 0.5; // 15 cm
+  const hwNearZ = HALLWAY_GEOM.nearOut; // 11 cm
+  const hwFarZ = HALLWAY_GEOM.farOut;   // 111 cm (exact 100 cm wide!)
+  const hwMidZ = (hwNearZ + hwFarZ) * 0.5; // 61 cm
+
+  const hwWallMat = new THREE.MeshStandardMaterial({
+    color: '#e8e5df',
+    map: plasterClean.map,
+    normalMap: plasterClean.normalMap,
+    normalScale: new THREE.Vector2(0.24, 0.24),
+    roughness: 0.92,
+    metalness: 0.0
+  });
+  const hwCeilMat = new THREE.MeshStandardMaterial({ color: '#edeae4', roughness: 0.94 });
+  const hwFloorMat = new THREE.MeshPhysicalMaterial({
+    color: '#e5e2dc',
+    map: floorPBR.map,
+    normalMap: floorPBR.normalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 0.72,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.35
+  });
+  const hwTrimMat = new THREE.MeshStandardMaterial({ color: '#d8d3c9', roughness: 0.42 });
+  const hwDoorDarkMat = new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.46, metalness: 0.06 });
+
+  // Continuous hallway floor + doorway throat floor continuation (z = 0..11 under door)
+  const hwFloor = new THREE.Mesh(new THREE.PlaneGeometry(hwLen, HALLWAY_GEOM.widthCm + 2), hwFloorMat);
+  hwFloor.rotation.x = -Math.PI / 2;
+  hwFloor.position.set(hwMidX, 0.02, hwMidZ);
+  hwFloor.receiveShadow = true;
+
+  const throatFloor = new THREE.Mesh(new THREE.PlaneGeometry(82, WALL_T + 1.5), hwFloorMat);
+  throatFloor.rotation.x = -Math.PI / 2;
+  throatFloor.position.set(46, 0.03, WALL_T * 0.5);
+  throatFloor.receiveShadow = true;
+
+  // Sleek brushed-aluminum threshold strip right under the door leaf
+  const thresholdStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(79.2, 0.35, 4.2),
+    new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.32, metalness: 0.78 })
+  );
+  thresholdStrip.position.set(46, 0.18, 2.2);
+
+  // Hallway ceiling
+  const hwCeiling = new THREE.Mesh(new THREE.PlaneGeometry(hwLen, HALLWAY_GEOM.widthCm + 2), hwCeilMat);
+  hwCeiling.rotation.x = Math.PI / 2;
+  hwCeiling.position.set(hwMidX, H, hwMidZ);
+
+  // Opposite hallway wall (100 cm away from bedroom wall), end caps, and near-side corridor wall liners left/right of doorway
+  const hwWallParts = [
+    // Far opposite wall (z = 111)
+    { geo: new THREE.BoxGeometry(hwLen + 8, H, 6), pos: [hwMidX, H / 2, hwFarZ + 3] },
+    // Left corridor end wall (u = -210)
+    { geo: new THREE.BoxGeometry(6, H, HALLWAY_GEOM.widthCm + 12), pos: [HALLWAY_GEOM.uMin - 3, H / 2, hwMidZ] },
+    // Right corridor end wall (u = +240)
+    { geo: new THREE.BoxGeometry(6, H, HALLWAY_GEOM.widthCm + 12), pos: [HALLWAY_GEOM.uMax + 3, H / 2, hwMidZ] },
+    // Near wall left of doorway (u = -210..5.6, seamless exterior corridor face at z = 11)
+    { geo: new THREE.BoxGeometry(5.6 - HALLWAY_GEOM.uMin, H, 1.2), pos: [(HALLWAY_GEOM.uMin + 5.6) * 0.5, H / 2, hwNearZ - 0.3] },
+    // Near wall right of doorway (u = 86.4..240)
+    { geo: new THREE.BoxGeometry(HALLWAY_GEOM.uMax - 86.4, H, 1.2), pos: [(86.4 + HALLWAY_GEOM.uMax) * 0.5, H / 2, hwNearZ - 0.3] },
+    // Door transom exterior face (u = 5.6..86.4, y = 205..233)
+    { geo: new THREE.BoxGeometry(80.8, H - 205, 1.2), pos: [46, 205 + (H - 205) * 0.5, hwNearZ - 0.3] }
+  ];
+  const hwWallsMesh = new THREE.Mesh(mergeStaticGeometries(hwWallParts), hwWallMat);
+  hwWallsMesh.receiveShadow = true;
+
+  // Corridor baseboards
+  const hwBaseboards = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(hwLen, 8, 1.2), pos: [hwMidX, 4, hwFarZ - 0.6] },
+      { geo: new THREE.BoxGeometry(5.6 - HALLWAY_GEOM.uMin, 8, 1.2), pos: [(HALLWAY_GEOM.uMin + 5.6) * 0.5, 4, hwNearZ + 0.6] },
+      { geo: new THREE.BoxGeometry(HALLWAY_GEOM.uMax - 86.4, 8, 1.2), pos: [(86.4 + HALLWAY_GEOM.uMax) * 0.5, 4, hwNearZ + 0.6] }
+    ]),
+    hwTrimMat
+  );
+
+  // Subtle decorative details in the 1m corridor: neighbor closed door further down + minimalist framed art opposite bedroom door
+  const hwDecorMesh = new THREE.Mesh(
+    mergeStaticGeometries([
+      // Closed neighbor door on far left end of opposite wall
+      { geo: new THREE.BoxGeometry(80, 205, 2.2), pos: [-118, 102.5, hwFarZ - 0.8] },
+      // Minimalist frame opposite your bedroom door
+      { geo: new THREE.BoxGeometry(46, 62, 1.8), pos: [46, 146, hwFarZ - 0.9] }
+    ]),
+    hwDoorDarkMat
+  );
+  const hwArtCanvas = new THREE.Mesh(
+    new THREE.PlaneGeometry(41, 57),
+    new THREE.MeshStandardMaterial({ color: '#d6cfc2', roughness: 0.86 })
+  );
+  hwArtCanvas.rotation.y = Math.PI;
+  hwArtCanvas.position.set(46, 146, hwFarZ - 1.9);
+
+  // 3 recessed warm corridor ceiling downlights
+  const hwLedMat = new THREE.MeshStandardMaterial({
+    color: '#fff6e5',
+    emissive: '#ffd9a0',
+    emissiveIntensity: 2.2,
+    roughness: 0.25
+  });
+  const hwFixtures = new THREE.Mesh(
+    mergeStaticGeometries([-95, 46, 175].map((lx) => ({
+      geo: new THREE.CylinderGeometry(7.5, 7.5, 0.5, 24),
+      pos: [lx, H - 0.3, hwMidZ]
+    }))),
+    hwLedMat
+  );
+
+  // Warm corridor fill PointLight (stays invariant in scene with intensity 0 when hallway hidden -> 0 shader recompiles!)
+  const hallwayLight = new THREE.PointLight('#ffdcb0', 0, 320, 1.25);
+  hallwayLight.position.set(46, H - 16, hwMidZ);
+  hallwayGroup.add(
+    hwFloor,
+    throatFloor,
+    thresholdStrip,
+    hwCeiling,
+    hwWallsMesh,
+    hwBaseboards,
+    hwDecorMesh,
+    hwArtCanvas,
+    hwFixtures,
+    hallwayLight
+  );
+  scene.add(hallwayGroup);
+
+  function setHallwayVisible(visible) {
+    const show = !!visible;
+    hallwayGroup.visible = show;
+    hallwayLight.intensity = show ? 46 : 0;
+  }
 
   // ---------------------------------------------------------------------------
   // 6. BUILT-IN TRAVERTINE CEMENT CLOSET (GPU Instanced Props + Renovatable Finishes + LEDs)
@@ -1091,7 +1364,23 @@ export function buildRoomArchitecture(scene, camera) {
     dummy.updateMatrix();
     hookInst.setMatrixAt(i, dummy.matrix);
   }
+  shirtInst.userData.interactable = 'closet_shirts';
+  rod.userData.interactable = 'closet_led';
   closetProps.add(shirtInst, hookInst);
+
+  function setShirtSway(amplitude = 0, phase = 0) {
+    for (let i = 0; i < 14; i++) {
+      const gz = 216 + i * 9.2;
+      const scaleY = 0.88 + (i % 3) * 0.10;
+      const sway = Math.sin(phase + i * 0.55) * amplitude;
+      dummy.position.set(-27 + Math.sin(sway) * 2.2, 158, gz);
+      dummy.rotation.set(0, 0, sway);
+      dummy.scale.set(1, scaleY, 1);
+      dummy.updateMatrix();
+      shirtInst.setMatrixAt(i, dummy.matrix);
+    }
+    shirtInst.instanceMatrix.needsUpdate = true;
+  }
 
   // Teal & lime storage baskets (merged body + rim -> 1 mesh each)
   function makeRoundedBasket(w, h, d, color) {
@@ -1109,9 +1398,18 @@ export function buildRoomArchitecture(scene, camera) {
   }
   const tealBasket = makeRoundedBasket(33, 23, 25, '#0d9488');
   tealBasket.position.set(-28, 58, 331);
+  tealBasket.userData.interactable = 'closet_basket_teal';
   const limeBasket = makeRoundedBasket(33, 21, 25, '#65a30d');
   limeBasket.position.set(-28, 58, 216);
+  limeBasket.userData.interactable = 'closet_basket_lime';
   closetProps.add(tealBasket, limeBasket);
+
+  function setBasketPull(which, t = 0) {
+    const clamped = THREE.MathUtils.clamp(Number(t) || 0, 0, 1);
+    const targetX = -28 + clamped * 22;
+    if (which === 'teal') tealBasket.position.x = targetX;
+    if (which === 'lime') limeBasket.position.x = targetX;
+  }
 
   // Folded stacks (1 InstancedMesh for 5 stacks)
   const foldShape = new THREE.Shape();
@@ -1680,8 +1978,38 @@ export function buildRoomArchitecture(scene, camera) {
     floorReflDirty = true;
   }
 
+  // Tag closet upper divider shelf edge for convenient closet LED toggle when walking up to closet
+  closetSlabs[3].userData.interactable = 'closet_led';
+
+  const archInteractables = [
+    switchPlate,
+    switchWell,
+    switchRocker,
+    switchLocator,
+    switchHitbox,
+    doorPanel,
+    groovesMesh,
+    brassHardware,
+    acBodyMesh,
+    acFrontPanel,
+    acSlot,
+    acFlap,
+    shirtInst,
+    rod,
+    closetSlabs[3],
+    tealBasket,
+    limeBasket
+  ];
+
   return {
     shellGroup,
+    hallwayGroup,
+    hallwayLight,
+    lightSwitchGroup,
+    doorPanel,
+    doorPivot,
+    acAssembly,
+    archInteractables,
     floorReflector,
     mirrorGroup,
     mirrorGlass,
@@ -1695,6 +2023,8 @@ export function buildRoomArchitecture(scene, camera) {
     get cutawayMode() { return cutawayMode; },
     set cutawayMode(v) { cutawayMode = v; },
     get isClosetHidden() { return isClosetHidden; },
+    get doorOpen() { return surfaceState.doorOpen; },
+    get floorStyle() { return surfaceState.floorStyle; },
     updateSmartCutaway,
     setWallTint,
     setSurfaceFinish,
@@ -1703,7 +2033,13 @@ export function buildRoomArchitecture(scene, camera) {
     setClosetLed,
     getClosetExtraLights,
     setDoorOpen,
+    setDoorKnobTurn,
     setDoorColor,
+    setLightSwitchVisual,
+    setHallwayVisible,
+    setAcVisual,
+    setShirtSway,
+    setBasketPull,
     getSurfaceState,
     restoreSurfaceState,
     setRenderQualityMode,

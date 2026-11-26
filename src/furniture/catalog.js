@@ -98,6 +98,7 @@ export function createCatalogSpawner(registerMovable) {
 
     let leftLeafGroup = null;
     let rightLeafGroup = null;
+    let curtainMesh = null;
     let doorXL = 0;
     let doorXR = 0;
     let isClosetDoor = !!cfg.isClosetDoor;
@@ -660,6 +661,7 @@ export function createCatalogSpawner(registerMovable) {
       curtain.position.set(0, (h - 4) / 2 + 1, 0);
       curtain.castShadow = true;
       curtain.receiveShadow = true;
+      curtainMesh = curtain;
       g.add(curtain);
     } else if (type === 'closet_listones' || type === 'closet_vidrio' || type === 'closet_liso') {
       isClosetDoor = true;
@@ -1559,6 +1561,7 @@ export function createCatalogSpawner(registerMovable) {
       isRug: !!cfg.isRug,
       hasLight: effectiveHasLight,
       isClosetDoor,
+      isGuitar: type === 'guitar_tele' || type === 'guitar_fender_acustica' || type === 'guitar_acustica_pared',
       closetOnlySnap,
       isSurfaceSupport,
       customShape,
@@ -1605,7 +1608,29 @@ export function createCatalogSpawner(registerMovable) {
     if (surfaceTopOffset !== undefined) itemSpec.surfaceTopOffset = surfaceTopOffset;
     if (surfaceTopY !== undefined) itemSpec.surfaceTopY = surfaceTopY;
 
+    if (curtainMesh) {
+      itemSpec.isCurtain = true;
+      itemSpec.curtainOpen = 0;
+      itemSpec.setCurtainOpen = function setCurtainOpen(t) {
+        const clamped = Math.max(0, Math.min(1, Number(t) || 0));
+        this.curtainOpen = clamped;
+        const scaleX = 1 - clamped * 0.72;
+        curtainMesh.scale.x = scaleX;
+        curtainMesh.position.x = -w * 0.5 * (1 - scaleX);
+      };
+    }
+
     if (isClosetDoor) {
+      if (leftLeafGroup) {
+        leftLeafGroup.userData.closetLeaf = 'left';
+        leftLeafGroup.traverse((c) => { c.userData.closetLeaf = 'left'; });
+      }
+      if (rightLeafGroup) {
+        rightLeafGroup.userData.closetLeaf = 'right';
+        rightLeafGroup.traverse((c) => { c.userData.closetLeaf = 'right'; });
+      }
+      itemSpec.leftLeafGroup = leftLeafGroup;
+      itemSpec.rightLeafGroup = rightLeafGroup;
       itemSpec.doorOpenLeft = 0;
       itemSpec.doorOpenRight = 0;
       itemSpec.doorOpen = 0;

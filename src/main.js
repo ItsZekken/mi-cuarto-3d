@@ -13,6 +13,7 @@ import {
   CLOSET_SHELVES_Y,
   CLOSET_BOUNDS,
   WALL_SURFACES_META,
+  CHAIR_DEFAULT_OFFSET,
   clampToRoomPolygon,
   snapToNearestWall,
   findNearestWallSegment,
@@ -30,6 +31,9 @@ import {
 } from './room/optimizer.js';
 import { createSpatialOverlays } from './room/spatialOverlays.js';
 import { createFirstPersonController } from './room/firstPerson.js';
+import { createInteractiveAudio } from './room/interactiveAudio.js';
+import { createInteractablesSystem } from './room/interactables.js';
+import { createMobileTouchControls, isTouchDevice } from './room/mobileControls.js';
 import {
   createCeilingLightState,
   createSplitComparator,
@@ -377,7 +381,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     return cfg;
   }
 
-  const { deskItem, bedItem, pianoItem, tvItem, guitarItem } = createCoreFurniture(registerMovable);
+  const { deskItem, chairItem, bedItem, pianoItem, tvItem, guitarItem } = createCoreFurniture(registerMovable);
   const { spawnCatalogItem } = createCatalogSpawner(registerMovable);
 
   // External Custom Items Registry (Antigravity URL-scraped items via custom_items.js)
@@ -878,9 +882,22 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       }
     });
 
+    // Legacy saved layouts (pre-chair extraction) did not serialize id: 'chair' — place cleanly at desk offset
+    const hasSavedChair = list.some((s) => s && s.id === 'chair');
+    if (!hasSavedChair && chairItem && deskItem) {
+      deskItem.group.updateMatrixWorld(true);
+      const cWorld = new THREE.Vector3(CHAIR_DEFAULT_OFFSET.lx, 0, CHAIR_DEFAULT_OFFSET.lz).applyMatrix4(deskItem.group.matrixWorld);
+      chairItem.group.visible = deskItem.group.visible;
+      chairItem.group.position.set(cWorld.x, 0, cWorld.z);
+      chairItem.group.rotation.y = (deskItem.group.rotation.y || 0) + CHAIR_DEFAULT_OFFSET.rotY;
+      chairItem.setSwivel?.(0);
+      chairItem.setSeatCompression?.(0);
+    }
+
     syncCeilingLightUI();
     updateCeilingLightsIntensity();
     syncPaintStudioUI();
+    if (typeof interactables !== 'undefined') interactables.syncDoorGoal(arch.doorOpen || 0);
     syncDoorAndClosetUI();
     vault.syncLinkedMaterials();
     syncAllLights();
@@ -933,6 +950,11 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     deskItem.group.position.set(43.5, 0, 110.5);
     if (deskItem.setCustomImage) deskItem.setCustomImage(null);
 
+    chairItem.group.position.set(43.5 + CHAIR_DEFAULT_OFFSET.lx, 0, 110.5 + CHAIR_DEFAULT_OFFSET.lz);
+    chairItem.group.rotation.y = CHAIR_DEFAULT_OFFSET.rotY;
+    chairItem.setSwivel?.(0);
+    chairItem.setSeatCompression?.(0);
+
     pianoItem.group.rotation.y = Math.PI - FRONT_WALL_YAW;
     const pPos = clampToRoomPolygon(49, 322, pianoItem.w, pianoItem.d, pianoItem.group.rotation.y);
     pianoItem.group.position.set(pPos.x, 0, pPos.z);
@@ -961,6 +983,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     arch.setClosetLed(false);
     arch.setDoorColor('#1b1d22');
     arch.setDoorOpen(0);
+    if (typeof interactables !== 'undefined') interactables.syncDoorGoal(0);
     arch.setSurfaceFinish('ceiling', { style: 'solid', color: '#f2f4f7' });
 
     if (presetName === 'vacio') {
@@ -1963,44 +1986,218 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
   }
   applyCameraSpherical();
 
-  const fpCtrl = createFirstPersonController({
+  const fpHudEl = document.getElementById('fp-hud');
+  const fpReticleEl = document.getElementById('fp-reticle');
+  const fpPromptEl = document.getElementById('fp-prompt');
+  const fpSubpromptEl = document.getElementById('fp-subprompt');
+  const fpWhisperEl = document.getElementById('fp-whisper');
+  const fpExitBtn = document.getElementById('btn-fp-exit');
+  const fpTouchLayerEl = document.getElementById('fp-touch-layer');
+  const fpPianoTouchEl = document.getElementById('fp-piano-touch');
+
+  const interactiveAudio = createInteractiveAudio();
+  let chairShadowTick = 0;
+  let lastPromptMeta = null;
+
+  const interactables = createInteractablesSystem({
     camera,
-    domElement: renderer.domElement,
-    onUpdate: () => {
-      requestRender(4);
+    arch,
+    movableItems,
+    audio: interactiveAudio,
+    ceilingLightState,
+    onCeilingLightsChanged: () => {
+      syncCeilingLightUI();
+      updateCeilingLightsIntensity();
+      arch.markFloorReflectorDirty();
+      requestRender(6, true, true);
     },
-    onExit: () => {
-      document.getElementById('fp-bar').classList.add('hidden');
-      document.getElementById('fp-hint').classList.add('hidden');
-      document.getElementById('fp-dpad').classList.add('hidden');
-      document.querySelectorAll('.cam-btn').forEach((b) => b.classList.toggle('btn-on', b.dataset.cam === 'orbit'));
-      camCtrl.goalTarget = new THREE.Vector3(102, 88, 175);
-      camCtrl.goalSpherical = new THREE.Spherical(395, 1.02, 0.68);
-      requestRender(6);
-      showToast('Vista 3D libre');
+    onDoorChanged: () => {
+      syncDoorAndClosetUI();
+      arch.markFloorReflectorDirty();
+      requestRender(4, true, false);
+    },
+    onClosetChanged: () => {
+      syncDoorAndClosetUI();
+      arch.markFloorReflectorDirty();
+      requestRender(4, true, false);
+    },
+    onLightsPoolChanged: () => {
+      syncAllLights();
+      vault.syncLinkedMaterials();
+      arch.markFloorReflectorDirty();
+      requestRender(5, false, true);
+    },
+    onVisualChange: (dirtyShadow = false) => {
+      vault.syncLinkedMaterials();
+      requestRender(4, dirtyShadow, false);
     }
   });
 
-  // Wire First-Person posture buttons & mobile D-pad
-  document.querySelectorAll('.fp-posture-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.fp-posture-btn').forEach((b) => b.classList.remove('btn-on'));
-      btn.classList.add('btn-on');
-      fpCtrl.applyPosture(btn.dataset.posture);
-      requestRender(6);
-    });
+  function updateFpWhisper(locked, activeNow, postureNow) {
+    if (!fpWhisperEl) return;
+    if (!activeNow) {
+      fpWhisperEl.textContent = '';
+      return;
+    }
+    const touch = isTouchDevice();
+    if (postureNow === 'PLAYING_PIANO') {
+      fpWhisperEl.textContent = touch ? '' : 'a–l tocar · z/x octava · 1–4 sonido · espacio sustain · esc salir';
+    } else if (touch) {
+      fpWhisperEl.textContent = '';
+    } else if (!locked) {
+      fpWhisperEl.textContent = 'clic para mirar · wasd · E interactuar · tab salir';
+    } else {
+      fpWhisperEl.textContent = '';
+    }
+  }
+
+  let mobileControls = null;
+
+  const fpCtrl = createFirstPersonController({
+    camera,
+    domElement: renderer.domElement,
+    arch,
+    movableItems,
+    interactables,
+    audio: interactiveAudio,
+    onUpdate: () => {
+      requestRender(4);
+    },
+    onPromptChange: (info) => {
+      lastPromptMeta = info;
+      const touch = isTouchDevice();
+      if (fpReticleEl) {
+        fpReticleEl.classList.toggle('hot', !!info.hasTarget);
+        fpReticleEl.classList.toggle('hidden-dot', info.posture === 'PLAYING_PIANO');
+      }
+      if (fpPromptEl) {
+        fpPromptEl.textContent = touch ? (info.mobileText || '') : (info.text || '');
+      }
+      if (fpSubpromptEl) {
+        const showSub = !!info.secondary && (touch || info.posture === 'SEATED_CHAIR' || info.posture === 'LYING_BED');
+        fpSubpromptEl.textContent = showSub ? info.secondary : '';
+        fpSubpromptEl.classList.toggle('hidden', !showSub);
+      }
+    },
+    onPostureChange: (nextPosture, st) => {
+      const touch = isTouchDevice();
+      if (mobileControls) {
+        mobileControls.setPianoVisible(touch && nextPosture === 'PLAYING_PIANO', {
+          octave: interactables.getPianoOctave(),
+          voiceLabel: interactiveAudio.getVoice().label
+        });
+      }
+      if (fpReticleEl) {
+        fpReticleEl.classList.toggle('hidden-dot', nextPosture === 'PLAYING_PIANO');
+      }
+      updateFpWhisper(st.pointerLocked, st.active, nextPosture);
+      if (fpExitBtn) {
+        fpExitBtn.textContent = nextPosture === 'PLAYING_PIANO' && !touch ? 'salir piano' : 'salir';
+      }
+      requestRender(5);
+    },
+    onPointerLockChange: (locked, activeNow, postureNow) => {
+      updateFpWhisper(locked, activeNow, postureNow);
+    },
+    onChairMoved: () => {
+      chairShadowTick++;
+      arch.markFloorReflectorDirty();
+      requestRender(4, (chairShadowTick % 4) === 0, false);
+    },
+    onExit: () => {
+      document.body.classList.remove('fp-active', 'fp-touch');
+      fpHudEl.classList.add('hidden');
+      if (mobileControls) mobileControls.setEnabled(false);
+      mirrorPortal.updatePlayerAvatar({ visible: false });
+      arch.setHallwayVisible(false);
+      arch.cutawayMode = 'auto';
+      camera.near = 8;
+      camera.updateProjectionMatrix();
+      arch.updateSmartCutaway(true);
+      syncClosetDoorAutoHide();
+      syncDoorAndClosetUI();
+      syncCeilingLightUI();
+      refreshSpatialAnalytics();
+      document.querySelectorAll('.cam-btn').forEach((b) => b.classList.toggle('btn-on', b.dataset.cam === 'orbit'));
+      camCtrl.goalTarget = new THREE.Vector3(102, 88, 175);
+      camCtrl.goalSpherical = new THREE.Spherical(395, 1.02, 0.68);
+      requestRender(6, true, false);
+    }
   });
-  document.getElementById('btn-fp-exit').addEventListener('click', () => fpCtrl.exit());
-  document.querySelectorAll('.dpad-btn').forEach((btn) => {
-    const [vx, vz] = btn.dataset.dpad.split(',').map(Number);
-    btn.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      fpCtrl.setVirtualStick(vx, vz);
-    });
-    const stopStick = () => fpCtrl.setVirtualStick(0, 0);
-    btn.addEventListener('pointerup', stopStick);
-    btn.addEventListener('pointercancel', stopStick);
-    btn.addEventListener('pointerleave', stopStick);
+
+  mobileControls = createMobileTouchControls({
+    touchLayerEl: fpTouchLayerEl,
+    pianoDockEl: fpPianoTouchEl,
+    onStickChange: (vx, vz) => fpCtrl.setVirtualStick(vx, vz),
+    onLookDelta: (dx, dy) => fpCtrl.applyTouchLook(dx, dy),
+    onTapWorld: (cx, cy) => fpCtrl.interactAtScreenPoint(cx, cy),
+    onPianoNote: (midi, down) => interactables.playPianoNote(midi, down, 0.88),
+    onPianoOctaveStep: (delta) => interactables.setPianoOctave(interactables.getPianoOctave() + delta),
+    onPianoVoiceCycle: () => {
+      const nextIdx = (interactiveAudio.getVoice() ? ['piano', 'rhodes', 'synth', 'organ'].indexOf(interactiveAudio.getVoice().id) + 1 : 0) % 4;
+      return interactables.setPianoVoice(nextIdx);
+    },
+    onPianoSustainToggle: (on) => interactables.setPianoSustain(on),
+    onPianoExit: () => fpCtrl.exitPianoMode()
+  });
+
+  function enterPlayMode({ spawnOutside = true } = {}) {
+    selectItem(null);
+    setDockMode('move');
+    document.getElementById('pop-light').classList.add('hidden');
+    document.getElementById('pop-xray').classList.add('hidden');
+    camCtrl.goalTarget = null;
+    camCtrl.goalSpherical = null;
+
+    const touch = isTouchDevice();
+    document.body.classList.add('fp-active');
+    document.body.classList.toggle('fp-touch', touch);
+    fpHudEl.classList.remove('hidden');
+
+    arch.cutawayMode = 'cerrado';
+    arch.setHallwayVisible(true);
+    arch.updateSmartCutaway(true);
+    syncClosetDoorAutoHide();
+    interactables.syncDoorGoal(arch.doorOpen || 0);
+    interactables.syncSwitchFromCeilingState();
+
+    camera.near = 2.5;
+    camera.updateProjectionMatrix();
+
+    fpCtrl.enter({ spawnOutside, requestLock: !touch });
+    mobileControls.setEnabled(touch);
+    if (n8aoPass && renderQuality === 'photo') n8aoPass.firstFrame();
+    requestRender(6, true, false);
+  }
+
+  fpExitBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (fpCtrl.getState().posture === 'PLAYING_PIANO') {
+      fpCtrl.exitPianoMode();
+    } else {
+      fpCtrl.exit();
+    }
+  });
+
+  fpPromptEl.addEventListener('pointerdown', (e) => {
+    if (!fpCtrl.isActive()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    fpCtrl.triggerPrimaryInteract(null, { secondary: false });
+  });
+
+  fpSubpromptEl.addEventListener('pointerdown', (e) => {
+    if (!fpCtrl.isActive()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const st = fpCtrl.getState();
+    if (lastPromptMeta?.secondary === 'mover' && lastPromptMeta?.target) {
+      fpCtrl.triggerPrimaryInteract(lastPromptMeta.target, { secondary: true });
+    } else if (st.posture === 'SEATED_CHAIR') {
+      fpCtrl.standUpFromChair();
+    } else if (st.posture === 'LYING_BED') {
+      fpCtrl.getUpFromBed();
+    }
   });
 
   if (window.ResizeObserver) {
@@ -2656,6 +2853,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
   function setRoomDoorOpen(pct) {
     const t = Math.max(0, Math.min(1, pct / 100));
     arch.setDoorOpen(t);
+    interactables.syncDoorGoal(t);
     syncDoorAndClosetUI();
     arch.markFloorReflectorDirty();
     requestRender(6, true, false);
@@ -3000,17 +3198,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       const mode = btn.dataset.cam;
       if (mode === 'habitar') {
         document.querySelectorAll('.cam-btn').forEach((b) => b.classList.toggle('btn-on', b === btn));
-        selectItem(null);
-        setDockMode('move');
-        camCtrl.goalTarget = null;
-        camCtrl.goalSpherical = null;
-        fpCtrl.enter('entering');
-        document.getElementById('fp-bar').classList.remove('hidden');
-        document.getElementById('fp-hint').classList.remove('hidden');
-        if (isMobile) document.getElementById('fp-dpad').classList.remove('hidden');
-        document.querySelectorAll('.fp-posture-btn').forEach((b) => b.classList.toggle('btn-on', b.dataset.posture === 'entering'));
-        requestRender(6);
-        showToast('Modo Habitar · Camina dentro de tu cuarto');
+        enterPlayMode({ spawnOutside: true });
         return;
       }
 
@@ -3163,10 +3351,12 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
   // Lighting & Independent Kelvin + Dimmer Controls
   function updateCeilingLightsIntensity() {
     const isPhoto = renderQuality === 'photo';
+    let anyCeilingOn = false;
     ceilingLightsRig.forEach((rig) => {
       const fix = ceilingLightState.getFixture(rig.id);
       const effScale = ledScale * fix.intensity;
       const on = fix.enabled && effScale > 0.02;
+      if (on) anyCeilingOn = true;
       rig.enabled = fix.enabled;
       rig.spot.visible = isPhoto;
       rig.spot.color.set(fix.hex);
@@ -3179,9 +3369,22 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       rig.fixture.coreMat.emissiveIntensity = on ? (currentMood === 'noche' ? 1.4 : 3.2 * effScale) : 0.0;
       rig.fixture.halo.visible = on && isPhoto;
     });
+
+    // Modulate ambient room bounce realistically when the wall switch turns both ceiling LEDs OFF
+    const baseHemi = currentMood === 'noche' ? 0.14 : (currentMood === 'calido' ? 0.28 : (currentMood === 'rgb' ? 0.24 : 0.36));
+    const baseBounce = currentMood === 'noche' ? 0.04 : (currentMood === 'calido' ? 0.13 : (currentMood === 'rgb' ? 0.08 : 0.20));
+    const baseTransom = currentMood === 'noche' ? 0.04 : (currentMood === 'calido' ? 0.09 : (currentMood === 'rgb' ? 0.08 : 0.14));
+    const baseEnv = currentMood === 'noche' ? 0.20 : (currentMood === 'calido' ? 0.30 : (currentMood === 'rgb' ? 0.28 : 0.36));
+    const roomLightFactor = anyCeilingOn ? 1.0 : 0.22;
+    hemiLight.intensity = baseHemi * roomLightFactor;
+    floorBounceLight.intensity = baseBounce * roomLightFactor;
+    transomFill.intensity = baseTransom * roomLightFactor;
+    scene.environmentIntensity = baseEnv * (anyCeilingOn ? 1.0 : 0.32);
+
+    arch.setLightSwitchVisual(anyCeilingOn);
     syncLofiLights();
     if (typeof mirrorPortal !== 'undefined') {
-      mirrorPortal.setMood(currentMood, ledScale);
+      mirrorPortal.setMood(currentMood, anyCeilingOn ? ledScale : 0.16);
     }
   }
 
@@ -4062,8 +4265,12 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     analyzeRoom: () => spatialOverlays.analyzeRoom(movableItems),
     setXRay: (on) => { spatialOverlays.setXRayEnabled(on); refreshSpatialAnalytics(); requestRender(4); },
     setAcoustics: (on) => { spatialOverlays.setAcousticsEnabled(on); refreshSpatialAnalytics(); requestRender(4); },
-    enterFirstPerson: (posture = 'entering') => { fpCtrl.enter(posture); requestRender(4); },
+    enterFirstPerson: (opts = {}) => { enterPlayMode(typeof opts === 'object' ? opts : { spawnOutside: opts !== 'inside' }); },
     exitFirstPerson: () => { fpCtrl.exit(); requestRender(4); },
+    getFirstPersonState: () => fpCtrl.getState(),
+    triggerFirstPersonInteract: (secondary = false) => fpCtrl.triggerPrimaryInteract(null, { secondary }),
+    interactables,
+    fpCtrl,
     getShoppingList: () => buildShoppingList(movableItems, arch.getSurfaceState(), userBomMeta),
     toggleSplitAB: () => splitComparator.toggle(),
     setCameraView: (camMode, instant = false) => {
@@ -4169,10 +4376,12 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
 
     // Audio-Reactive Vibe modulation (only runs when user starts Lo-Fi or Mic!)
     let vibeRunning = false;
+    let audioEnergy = 0.25;
     if (audioVibe.getMode() !== 'off') {
       vibeRunning = true;
       const s = audioVibe.sample();
       if (s.active) {
+        audioEnergy = s.energy || 0.25;
         const boost = 0.72 + s.bass * 1.15 + s.energy * 0.45;
         movableItems.forEach((m) => {
           if (m.hasLight) m.audioBoost = boost;
@@ -4186,6 +4395,27 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
         }
         syncAllLights();
       }
+    }
+
+    // Interactive spring animations (door swing, closet slides, AC flap, PC/TV live screens, shirts/baskets)
+    const intMoving = interactables.update(dt, audioEnergy);
+
+    // Sync Radiohead Kid A Mnesia stylized mirror avatar during Play Mode (visible ONLY inside mirror!)
+    let mirrorAvatarActive = false;
+    if (fpCtrl.isActive()) {
+      const st = fpCtrl.getState();
+      mirrorPortal.updatePlayerAvatar({
+        visible: true,
+        x: st.pos.x,
+        y: st.eyeHeight,
+        z: st.pos.z,
+        yaw: st.yaw,
+        pitch: st.pitch,
+        posture: st.posture,
+        speed: Math.max(st.speed, st.chairSpeed),
+        timeSec: now * 0.001
+      });
+      mirrorAvatarActive = mirrorPortal.isMirrorVisible(camera);
     }
 
     const cutMoving = arch.updateSmartCutaway(false);
@@ -4207,7 +4437,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       spatialOverlays.updateLabels(camera, container.clientWidth, container.clientHeight);
     }
 
-    const needsRender = camMoving || !!camCtrl.action || cutMoving || vibeRunning || renderBudget > 0 || shadowDirty;
+    const needsRender = camMoving || intMoving || mirrorAvatarActive || !!camCtrl.action || cutMoving || vibeRunning || renderBudget > 0 || shadowDirty;
     if (!needsRender) return;
 
     if (renderBudget > 0) renderBudget--;

@@ -142,8 +142,24 @@ export function createCoreFurniture(registerMovable) {
     return m;
   }
 
+  // Helper to build a mathematically connected cylindrical segment between two 3D points
+  function makeRodPart(pA, pB, radiusTop, radiusBot = radiusTop, segs = 12) {
+    const a = new THREE.Vector3(...pA);
+    const b = new THREE.Vector3(...pB);
+    const diff = new THREE.Vector3().subVectors(b, a);
+    const len = diff.length();
+    const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+    const geo = new THREE.CylinderGeometry(radiusTop, radiusBot, len, segs);
+    const q = new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      diff.clone().normalize()
+    );
+    geo.applyQuaternion(q);
+    return { geo, pos: [mid.x, mid.y, mid.z] };
+  }
+
   // ---------------------------------------------------------------------------
-  // 1. FLOATING L-DESK (80 cm HEIGHT!) + PC SETUP + ERGONOMIC MESH CHAIR
+  // 1. FLOATING L-DESK (80 cm HEIGHT!) + PC SETUP
   // ---------------------------------------------------------------------------
   function createLDeskItem() {
     const g = new THREE.Group();
@@ -210,22 +226,6 @@ export function createCoreFurniture(registerMovable) {
     const darkMat = new THREE.MeshStandardMaterial({ color: '#181a20', roughness: 0.38, metalness: 0.28 });
     const mattePlasticMat = new THREE.MeshStandardMaterial({ color: '#22252d', roughness: 0.56, metalness: 0.10 });
     const brushedMetalMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.26, metalness: 0.82 });
-
-    // Helper to build a mathematically connected cylindrical segment between two 3D points
-    function makeRodPart(pA, pB, radiusTop, radiusBot = radiusTop, segs = 12) {
-      const a = new THREE.Vector3(...pA);
-      const b = new THREE.Vector3(...pB);
-      const diff = new THREE.Vector3().subVectors(b, a);
-      const len = diff.length();
-      const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
-      const geo = new THREE.CylinderGeometry(radiusTop, radiusBot, len, segs);
-      const q = new THREE.Quaternion().setFromUnitVectors(
-        new THREE.Vector3(0, 1, 0),
-        diff.clone().normalize()
-      );
-      geo.applyQuaternion(q);
-      return { geo, pos: [mid.x, mid.y, mid.z] };
-    }
 
     // PC Tower in L-Corner (Tempered-Glass Mid-Tower + Front Mesh + White Router)
     const pcGroup = new THREE.Group();
@@ -756,181 +756,14 @@ export function createCoreFurniture(registerMovable) {
 
     g.add(speakersMesh, speakerConesMesh, speakerRingsMesh, pad, keyboardBase, keyboardKeys, mouse, powerStrip, deskSmallDarkMesh, subwoofer);
 
-    // -------------------------------------------------------------------------
-    // ERGONOMIC OFFICE CHAIR WITH ARMRESTS (properly oriented facing -X desk)
-    // -------------------------------------------------------------------------
-    const chair = new THREE.Group();
-    chair.position.set(16, 0, 8);
-    chair.rotation.y = -0.28;
-    chair.add(makeContactShadow(60, 60, 0.40));
-
-    const chromeMat = new THREE.MeshStandardMaterial({ color: '#dbe2ea', roughness: 0.16, metalness: 0.92 });
-    const chairFrameMat = new THREE.MeshStandardMaterial({ color: '#1b1e26', roughness: 0.42, metalness: 0.18 });
-    const chairCushionMat = new THREE.MeshStandardMaterial({
-      color: '#252932',
-      map: chairMeshTex,
-      roughness: 0.84,
-      metalness: 0.02
+    // Interactive part tags for First-Person proximity raycasting
+    pcGroup.traverse((c) => { if (c.isMesh) c.userData.interactablePart = 'pc_tower'; });
+    [singleMonitorGroup, dualMonitorGroup, ultrawideMonitorGroup].forEach((mg) => {
+      mg.traverse((c) => { if (c.isMesh) c.userData.interactablePart = 'pc_monitor'; });
     });
-    const chairBackMeshMat = new THREE.MeshStandardMaterial({
-      color: '#232730',
-      map: chairMeshTex,
-      roughness: 0.86,
-      side: THREE.DoubleSide
-    });
-    const armPadMat = new THREE.MeshStandardMaterial({ color: '#1f222a', roughness: 0.52, metalness: 0.05 });
-
-    // 1. 5-Star Wheelbase + Gas Lift Cylinder + Dual Casters
-    const chromeParts = [
-      // Central pneumatic piston
-      { geo: new THREE.CylinderGeometry(2.0, 2.3, 33, 16), pos: [0, 26, 0] },
-      // Central hub cap
-      { geo: new THREE.CylinderGeometry(4.2, 4.8, 4.5, 18), pos: [0, 9.2, 0] }
-    ];
-    const wheelParts = [
-      // Telescoping gas-lift dust sleeve
-      { geo: new THREE.CylinderGeometry(2.8, 3.2, 14, 14), pos: [0, 17, 0] },
-      // Under-seat tilt control box + adjustment lever
-      { geo: new THREE.BoxGeometry(16, 4.2, 13), pos: [2, 41.2, 0] },
-      makeRodPart([2, 41.0, 6.5], [0, 39.5, 16.5], 0.55, 0.55, 8),
-      { geo: new THREE.BoxGeometry(3.8, 0.9, 2.2), pos: [0, 39.5, 17.5] }
-    ];
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      const cosA = Math.cos(a);
-      const sinA = Math.sin(a);
-      chromeParts.push(
-        makeRodPart([cosA * 3.5, 9.5, sinA * 3.5], [cosA * 26.5, 6.0, sinA * 26.5], 1.25, 1.55, 10)
-      );
-      wheelParts.push(
-        // Caster vertical stem + twin wheel housing
-        { geo: new THREE.CylinderGeometry(0.9, 1.1, 3.2, 10), pos: [cosA * 26.5, 4.6, sinA * 26.5] },
-        { geo: new THREE.CylinderGeometry(2.4, 2.4, 3.2, 14), pos: [cosA * 26.5, 2.4, sinA * 26.5], rot: [Math.PI / 2, 0, -a] }
-      );
-    }
-    const chairChromeBase = new THREE.Mesh(mergeStaticGeometries(chromeParts), chromeMat);
-    chairChromeBase.castShadow = true;
-    const chairWheelsMesh = new THREE.Mesh(mergeStaticGeometries(wheelParts), chairFrameMat);
-    chairWheelsMesh.castShadow = true;
-    chairWheelsMesh.userData.skipMirror = true;
-    chairWheelsMesh.userData.skipReflectorLayer = true;
-    chair.add(chairChromeBase, chairWheelsMesh);
-
-    // 2. Contoured Rounded-Square Cushioned Seat (46 x 46 cm, waterfall front)
-    const seatShape = makeRoundedRectShape(46, 46, 8);
-    const seatGeo = new THREE.ExtrudeGeometry(seatShape, {
-      depth: 5.5,
-      bevelEnabled: true,
-      bevelSegments: 4,
-      steps: 1,
-      bevelSize: 1.6,
-      bevelThickness: 1.5
-    });
-    seatGeo.rotateX(Math.PI / 2);
-    const seat = new THREE.Mesh(seatGeo, chairCushionMat);
-    seat.position.set(0, 49.0, 0);
-    seat.castShadow = true;
-    seat.receiveShadow = true;
-
-    const seatShell = new THREE.Mesh(
-      new THREE.BoxGeometry(42, 1.6, 42),
-      chairFrameMat
-    );
-    seatShell.position.set(0.5, 43.2, 0);
-    chair.add(seat, seatShell);
-
-    // 3. Ergonomic Backrest on +X (facing -X toward desk!) + Structural Spine & Outer Frame
-    const backTilt = -0.09; // Gentle ergonomic recline toward +X
-    const backGroup = new THREE.Group();
-    backGroup.position.set(20.5, 50.0, 0);
-    backGroup.rotation.z = backTilt;
-
-    // Breathable curved mesh panel (centered at +X via thetaStart = PI/2 - 0.58)
-    const backMeshGeo = new THREE.CylinderGeometry(36, 34, 52, 22, 1, true, Math.PI / 2 - 0.56, 1.12);
-    backMeshGeo.translate(-34.5, 29, 0);
-    const backMesh = new THREE.Mesh(backMeshGeo, chairBackMeshMat);
-    backMesh.castShadow = true;
-    backMesh.receiveShadow = true;
-    backGroup.add(backMesh);
-
-    // Molded perimeter frame (smooth curved top/bottom tubes + side rails + ergonomic lumbar + flush J-spine)
-    const topArcCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-3.5, 54.8, -18.2),
-      new THREE.Vector3(0.4, 55.3, -9.2),
-      new THREE.Vector3(1.5, 55.5, 0),
-      new THREE.Vector3(0.4, 55.3, 9.2),
-      new THREE.Vector3(-3.5, 54.8, 18.2)
-    ]);
-    const botArcCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-4.2, 3.0, -18.8),
-      new THREE.Vector3(-0.3, 3.0, -9.5),
-      new THREE.Vector3(0.8, 3.0, 0),
-      new THREE.Vector3(-0.3, 3.0, 9.5),
-      new THREE.Vector3(-4.2, 3.0, 18.8)
-    ]);
-    const spineCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-16.0, -8.5, 0),
-      new THREE.Vector3(-2.5, -8.2, 0),
-      new THREE.Vector3(2.2, -1.5, 0),
-      new THREE.Vector3(2.4, 17.5, 0)
-    ]);
-    const backFrameParts = [
-      // Left & right side vertical frame rails following the curved mesh edges
-      makeRodPart([-4.2, 3.0, -18.8], [-3.5, 54.8, -18.2], 1.4, 1.5, 10),
-      makeRodPart([-4.2, 3.0, 18.8], [-3.5, 54.8, 18.2], 1.4, 1.5, 10),
-      // Smooth curved top & bottom perimeter rails
-      { geo: new THREE.TubeGeometry(topArcCurve, 18, 1.45, 10, false) },
-      { geo: new THREE.TubeGeometry(botArcCurve, 18, 1.45, 10, false) },
-      // Rounded corner caps
-      { geo: new THREE.SphereGeometry(1.45, 10, 8), pos: [-3.5, 54.8, -18.2] },
-      { geo: new THREE.SphereGeometry(1.45, 10, 8), pos: [-3.5, 54.8, 18.2] },
-      { geo: new THREE.SphereGeometry(1.45, 10, 8), pos: [-4.2, 3.0, -18.8] },
-      { geo: new THREE.SphereGeometry(1.45, 10, 8), pos: [-4.2, 3.0, 18.8] },
-      // Horizontal lumbar support cushion/bar
-      { geo: new THREE.BoxGeometry(2.6, 7.2, 30.5), pos: [1.5, 17.5, 0] },
-      // Sleek curved J-spine terminating cleanly into the lumbar support
-      { geo: new THREE.TubeGeometry(spineCurve, 16, 2.2, 10, false) }
-    ];
-    const backFrameMesh = new THREE.Mesh(mergeStaticGeometries(backFrameParts), chairFrameMat);
-    backFrameMesh.castShadow = true;
-    backGroup.add(backFrameMesh);
-    chair.add(backGroup);
-
-    // 4. Normal Ergonomic Office Armrests (T-posts mounted under seat + contoured PU arm pads along X)
-    const armStructParts = [];
-    const armPadParts = [];
-    const padShape = makeRoundedRectShape(27, 7.2, 2.8);
-    const padGeoSrc = new THREE.ExtrudeGeometry(padShape, {
-      depth: 1.8,
-      bevelEnabled: true,
-      bevelSegments: 3,
-      steps: 1,
-      bevelSize: 0.6,
-      bevelThickness: 0.6
-    });
-    padGeoSrc.rotateX(Math.PI / 2);
-
-    [-25.5, 25.5].forEach((az) => {
-      const sign = az < 0 ? -1 : 1;
-      // Under-seat horizontal bracket out to side + vertical T-post up to elbow height (65 cm)
-      armStructParts.push(
-        makeRodPart([2, 43.2, sign * 15], [2, 43.8, az], 1.4, 1.4, 10),
-        makeRodPart([2, 43.8, az], [1, 64.5, az], 1.55, 1.8, 10)
-      );
-      armPadParts.push({
-        geo: padGeoSrc.clone(),
-        pos: [-0.5, 66.2, az]
-      });
-    });
-    padGeoSrc.dispose();
-
-    const chairArmStructMesh = new THREE.Mesh(mergeStaticGeometries(armStructParts), chairFrameMat);
-    chairArmStructMesh.castShadow = true;
-    const chairArmPadsMesh = new THREE.Mesh(mergeStaticGeometries(armPadParts), armPadMat);
-    chairArmPadsMesh.castShadow = true;
-    chair.add(chairArmStructMesh, chairArmPadsMesh);
-
-    g.add(chair);
+    lightBarGroup.traverse((c) => { if (c.isMesh) c.userData.interactablePart = 'pc_lightbar'; });
+    midi25Group.traverse((c) => { if (c.isMesh) c.userData.interactablePart = 'pc_midi'; });
+    [keyboardBase, keyboardKeys, mouse].forEach((m) => { m.userData.interactablePart = 'pc_monitor'; });
 
     const lShapePts = [
       { lx: -41, lz: -80 },
@@ -947,6 +780,137 @@ export function createCoreFurniture(registerMovable) {
       audioInterface: false,
       lightBar: false
     };
+
+    // Live Dynamic PC Screen Canvas (apps: 'default' | 'daw' | 'clock' | 'synth')
+    const PC_APPS = ['default', 'daw', 'clock', 'synth'];
+    const pcLiveCanvas = document.createElement('canvas');
+    pcLiveCanvas.width = 512;
+    pcLiveCanvas.height = 288;
+    const pcLiveCtx = pcLiveCanvas.getContext('2d');
+    const pcLiveTex = new THREE.CanvasTexture(pcLiveCanvas);
+    pcLiveTex.colorSpace = THREE.SRGBColorSpace;
+    let pcPowered = true;
+    let pcAppIdx = 0;
+    let pcLightBarOn = true;
+
+    function syncMonitorVaultProxy(tex) {
+      const link = monDisplayMat.userData._vaultLink;
+      if (link) {
+        [link.lofi, link.mirror].forEach((proxy) => {
+          if (!proxy) return;
+          proxy.emissiveMap = tex;
+          proxy.emissiveIntensity = monDisplayMat.emissiveIntensity;
+          proxy.needsUpdate = true;
+        });
+      }
+    }
+
+    function drawLivePcApp(appName, t = 0, audioLevel = 0.25) {
+      if (!pcLiveCtx) return;
+      const ctx = pcLiveCtx;
+      const W = 512, H = 288;
+      if (appName === 'daw') {
+        ctx.fillStyle = '#0d111a';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#161d2b';
+        ctx.fillRect(0, 0, W, 28);
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('ABLETON / STUDIO · 78 BPM · LIVE', 14, 18);
+        // Tracks
+        const cols = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#fb7185'];
+        for (let r = 0; r < 5; r++) {
+          const y = 40 + r * 30;
+          ctx.fillStyle = '#182030';
+          ctx.fillRect(14, y, 76, 22);
+          ctx.fillStyle = cols[r];
+          ctx.fillRect(14, y, 4, 22);
+          ctx.fillStyle = 'rgba(255,255,255,0.06)';
+          ctx.fillRect(96, y, 402, 22);
+          // Waveform clips
+          ctx.fillStyle = cols[r];
+          ctx.globalAlpha = 0.55;
+          for (let c = 0; c < 4; c++) {
+            const cx = 104 + ((c * 98 + r * 34) % 360);
+            ctx.fillRect(cx, y + 3, 72, 16);
+          }
+          ctx.globalAlpha = 1;
+        }
+        // Moving playhead
+        const ph = 96 + ((t * 44) % 402);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(ph, 36, 1.5, 152);
+        // Live EQ spectrum at bottom
+        const bars = 28;
+        for (let i = 0; i < bars; i++) {
+          const v = 0.22 + 0.78 * Math.abs(Math.sin(t * 3.8 + i * 0.48)) * (0.45 + audioLevel * 1.1);
+          const bh = Math.min(64, Math.max(4, v * 62));
+          ctx.fillStyle = i < 10 ? '#38bdf8' : (i < 20 ? '#818cf8' : '#f472b6');
+          ctx.fillRect(18 + i * 17.2, H - 14 - bh, 11, bh);
+        }
+      } else if (appName === 'clock') {
+        const grad = ctx.createLinearGradient(0, 0, W, H);
+        grad.addColorStop(0, '#090d16');
+        grad.addColorStop(1, '#1b1530');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const ss = String(now.getSeconds()).padStart(2, '0');
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '300 72px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${hh}:${mm}`, W / 2, 146);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '14px monospace';
+        ctx.fillText(`:${ss}  ·  MI CUARTO STUDIO`, W / 2, 180);
+        // Breathing ambient wave
+        ctx.strokeStyle = 'rgba(125,211,252,0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let x = 48; x <= W - 48; x += 6) {
+          const y = 224 + Math.sin(x * 0.032 + t * 2.4) * (7 + audioLevel * 16);
+          if (x === 48) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.textAlign = 'left';
+      } else if (appName === 'synth') {
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, '#0a0618');
+        grad.addColorStop(0.55, '#2b1055');
+        grad.addColorStop(1, '#090915');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+        // Sun
+        const sunGrad = ctx.createLinearGradient(0, 56, 0, 152);
+        sunGrad.addColorStop(0, '#fde047');
+        sunGrad.addColorStop(1, '#ec4899');
+        ctx.fillStyle = sunGrad;
+        ctx.beginPath();
+        ctx.arc(W / 2, 118, 48, 0, Math.PI * 2);
+        ctx.fill();
+        // Perspective neon grid
+        ctx.strokeStyle = 'rgba(56,189,248,0.55)';
+        ctx.lineWidth = 1.2;
+        for (let i = -8; i <= 8; i++) {
+          ctx.beginPath();
+          ctx.moveTo(W / 2 + i * 16, 156);
+          ctx.lineTo(W / 2 + i * 68, H);
+          ctx.stroke();
+        }
+        for (let r = 0; r < 7; r++) {
+          const frac = ((r / 7) + (t * 0.28)) % 1;
+          const y = 156 + frac * frac * (H - 156);
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(W, y);
+          ctx.stroke();
+        }
+      }
+      pcLiveTex.needsUpdate = true;
+    }
 
     function syncLightBarPosition() {
       if (deskSetup.monitors === 'dual') {
@@ -965,19 +929,40 @@ export function createCoreFurniture(registerMovable) {
     function syncDefaultMonitorTexture(customImageData) {
       const isUltra = deskSetup.monitors === 'ultrawide';
       monDisplayMat.userData.targetAspect = isUltra ? (77.6 / 31.6) : (52.0 / 29.2);
-      if (!customImageData) {
+      if (!pcPowered) {
+        monDisplayMat.map = null;
+        monDisplayMat.emissiveMap = null;
+        monDisplayMat.color.set('#0a0d13');
+        monDisplayMat.emissiveIntensity = 0.0;
+        monDisplayMat.needsUpdate = true;
+        monSecondaryDisplayMat.emissiveIntensity = 0.0;
+        monSecondaryDisplayMat.color.set('#0a0d13');
+        syncMonitorVaultProxy(null);
+        return;
+      }
+      monDisplayMat.color.set('#ffffff');
+      monDisplayMat.emissiveIntensity = 0.62;
+      monSecondaryDisplayMat.color.set('#ffffff');
+      monSecondaryDisplayMat.emissiveIntensity = 0.58;
+
+      if (customImageData && monDisplayMat.userData._customUserTex && pcAppIdx === 0) {
+        const tex = monDisplayMat.userData._customUserTex;
+        monDisplayMat.map = tex;
+        monDisplayMat.emissiveMap = tex;
+        monDisplayMat.needsUpdate = true;
+        syncMonitorVaultProxy(tex);
+      } else if (pcAppIdx === 0) {
         const defaultTex = isUltra ? monitorUltrawideTex : monitorTex;
         monDisplayMat.map = defaultTex;
         monDisplayMat.emissiveMap = defaultTex;
         monDisplayMat.needsUpdate = true;
-        const link = monDisplayMat.userData._vaultLink;
-        if (link) {
-          [link.lofi, link.mirror].forEach((proxy) => {
-            if (!proxy) return;
-            proxy.emissiveMap = defaultTex;
-            proxy.needsUpdate = true;
-          });
-        }
+        syncMonitorVaultProxy(defaultTex);
+      } else {
+        drawLivePcApp(PC_APPS[pcAppIdx], performance.now() * 0.001, 0.25);
+        monDisplayMat.map = pcLiveTex;
+        monDisplayMat.emissiveMap = pcLiveTex;
+        monDisplayMat.needsUpdate = true;
+        syncMonitorVaultProxy(pcLiveTex);
       }
     }
 
@@ -995,8 +980,54 @@ export function createCoreFurniture(registerMovable) {
       customizableFinish: true,
       customImageData: null,
       deskSetup,
+      get pcPowered() { return pcPowered; },
+      get pcApp() { return PC_APPS[pcAppIdx]; },
       setFinish(hex) {
         melamineMat.color.set(hex);
+      },
+      setPcPower(on) {
+        pcPowered = !!on;
+        pcGlowMat.emissiveIntensity = pcPowered ? 1.35 : 0.0;
+        pcGlowMat.color.set(pcPowered ? '#38bdf8' : '#1e293b');
+        deskGlowLight.userData.nominalIntensity = pcPowered ? 44 : 0;
+        deskGlowLight.intensity = pcPowered ? 44 : 0;
+        syncDefaultMonitorTexture(this.customImageData);
+      },
+      cyclePcApp() {
+        if (!pcPowered) {
+          this.setPcPower(true);
+          return PC_APPS[pcAppIdx];
+        }
+        pcAppIdx = (pcAppIdx + 1) % PC_APPS.length;
+        syncDefaultMonitorTexture(this.customImageData);
+        return PC_APPS[pcAppIdx];
+      },
+      updatePcScreen(t, audioLevel = 0.25) {
+        if (!pcPowered || pcAppIdx === 0) return false;
+        drawLivePcApp(PC_APPS[pcAppIdx], t, audioLevel);
+        return true;
+      },
+      toggleLightBarPower() {
+        if (!deskSetup.lightBar) return false;
+        pcLightBarOn = !pcLightBarOn;
+        lightBarStrip.material.emissiveIntensity = pcLightBarOn ? 1.55 : 0.0;
+        lightBarStrip.material.color.set(pcLightBarOn ? '#fff9eb' : '#262a33');
+        return pcLightBarOn;
+      },
+      getDeskSitAnchor() {
+        g.updateMatrixWorld(true);
+        const seatLocal = new THREE.Vector3(16, 0, 8);
+        const monLocal = new THREE.Vector3(-28, topY + 27, 5);
+        const seatWorld = seatLocal.applyMatrix4(g.matrixWorld);
+        const monWorld = monLocal.applyMatrix4(g.matrixWorld);
+        const dx = monWorld.x - seatWorld.x;
+        const dz = monWorld.z - seatWorld.z;
+        return {
+          chairPos: seatWorld,
+          chairRotY: g.rotation.y,
+          lookAt: monWorld,
+          yaw: Math.atan2(-dx, -dz)
+        };
       },
       setDeskSetup(patch = {}) {
         if (patch && typeof patch === 'object') {
@@ -1019,6 +1050,8 @@ export function createCoreFurniture(registerMovable) {
       setCustomImage(dataUrl, onLoaded) {
         if (dataUrl) {
           this.customImageData = dataUrl;
+          pcAppIdx = 0;
+          pcPowered = true;
           applyDataUrlTexture(dataUrl, monDisplayMat, onLoaded);
         } else {
           this.customImageData = null;
@@ -1033,6 +1066,234 @@ export function createCoreFurniture(registerMovable) {
     });
     item.accentLights = [deskGlowLight];
     return item;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1B. STANDALONE ROLLING ERGONOMIC OFFICE CHAIR (articulated swivel + casters)
+  // ---------------------------------------------------------------------------
+  function createChairItem() {
+    const chair = new THREE.Group();
+    chair.add(makeContactShadow(60, 60, 0.40));
+
+    const chromeMat = new THREE.MeshStandardMaterial({ color: '#dbe2ea', roughness: 0.16, metalness: 0.92 });
+    const chairFrameMat = new THREE.MeshStandardMaterial({ color: '#1b1e26', roughness: 0.42, metalness: 0.18 });
+    const chairCushionMat = new THREE.MeshStandardMaterial({
+      color: '#252932',
+      map: chairMeshTex,
+      roughness: 0.84,
+      metalness: 0.02
+    });
+    const chairBackMeshMat = new THREE.MeshStandardMaterial({
+      color: '#232730',
+      map: chairMeshTex,
+      roughness: 0.86,
+      side: THREE.DoubleSide
+    });
+    const armPadMat = new THREE.MeshStandardMaterial({ color: '#1f222a', roughness: 0.52, metalness: 0.05 });
+
+    // 1. 5-Star Wheelbase + Gas Lift Cylinder + Articulated Twin Casters
+    const baseGroup = new THREE.Group();
+    const chromeParts = [
+      { geo: new THREE.CylinderGeometry(2.0, 2.3, 33, 16), pos: [0, 26, 0] },
+      { geo: new THREE.CylinderGeometry(4.2, 4.8, 4.5, 18), pos: [0, 9.2, 0] }
+    ];
+    const dustSleeve = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.2, 14, 14), chairFrameMat);
+    dustSleeve.position.set(0, 17, 0);
+    dustSleeve.castShadow = true;
+    dustSleeve.userData.skipMirror = true;
+    dustSleeve.userData.skipReflectorLayer = true;
+    baseGroup.add(dustSleeve);
+
+    const casterPivots = [];
+    const casterWheels = [];
+    const stemGeo = new THREE.CylinderGeometry(0.9, 1.1, 3.2, 10);
+    const wheelGeo = new THREE.CylinderGeometry(2.4, 2.4, 3.2, 14);
+    wheelGeo.rotateX(Math.PI / 2);
+
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const cosA = Math.cos(a);
+      const sinA = Math.sin(a);
+      chromeParts.push(
+        makeRodPart([cosA * 3.5, 9.5, sinA * 3.5], [cosA * 26.5, 6.0, sinA * 26.5], 1.25, 1.55, 10)
+      );
+      const cPivot = new THREE.Group();
+      cPivot.position.set(cosA * 26.5, 0, sinA * 26.5);
+      cPivot.rotation.y = -a;
+      const stem = new THREE.Mesh(stemGeo, chairFrameMat);
+      stem.position.set(0, 4.6, 0);
+      stem.userData.skipMirror = true;
+      stem.userData.skipReflectorLayer = true;
+      const wheel = new THREE.Mesh(wheelGeo, chairFrameMat);
+      wheel.position.set(0, 2.4, 0);
+      wheel.castShadow = true;
+      wheel.userData.skipMirror = true;
+      wheel.userData.skipReflectorLayer = true;
+      cPivot.add(stem, wheel);
+      baseGroup.add(cPivot);
+      casterPivots.push(cPivot);
+      casterWheels.push(wheel);
+    }
+
+    const chairChromeBase = new THREE.Mesh(mergeStaticGeometries(chromeParts), chromeMat);
+    chairChromeBase.castShadow = true;
+    baseGroup.add(chairChromeBase);
+    chair.add(baseGroup);
+
+    // 2. Articulated Upper Seat Assembly (swivels freely + pneumatic sit bounce)
+    const seatSwivelGroup = new THREE.Group();
+    const tiltBoxMesh = new THREE.Mesh(
+      mergeStaticGeometries([
+        { geo: new THREE.BoxGeometry(16, 4.2, 13), pos: [2, 41.2, 0] },
+        makeRodPart([2, 41.0, 6.5], [0, 39.5, 16.5], 0.55, 0.55, 8),
+        { geo: new THREE.BoxGeometry(3.8, 0.9, 2.2), pos: [0, 39.5, 17.5] }
+      ]),
+      chairFrameMat
+    );
+    tiltBoxMesh.castShadow = true;
+    tiltBoxMesh.userData.skipMirror = true;
+    tiltBoxMesh.userData.skipReflectorLayer = true;
+    seatSwivelGroup.add(tiltBoxMesh);
+
+    const seatShape = makeRoundedRectShape(46, 46, 8);
+    const seatGeo = new THREE.ExtrudeGeometry(seatShape, {
+      depth: 5.5,
+      bevelEnabled: true,
+      bevelSegments: 4,
+      steps: 1,
+      bevelSize: 1.6,
+      bevelThickness: 1.5
+    });
+    seatGeo.rotateX(Math.PI / 2);
+    const seat = new THREE.Mesh(seatGeo, chairCushionMat);
+    seat.position.set(0, 49.0, 0);
+    seat.castShadow = true;
+    seat.receiveShadow = true;
+
+    const seatShell = new THREE.Mesh(
+      new THREE.BoxGeometry(42, 1.6, 42),
+      chairFrameMat
+    );
+    seatShell.position.set(0.5, 43.2, 0);
+    seatSwivelGroup.add(seat, seatShell);
+
+    // 3. Ergonomic Backrest on +X (facing -X forward!)
+    const backTilt = -0.09;
+    const backGroup = new THREE.Group();
+    backGroup.position.set(20.5, 50.0, 0);
+    backGroup.rotation.z = backTilt;
+
+    const backMeshGeo = new THREE.CylinderGeometry(36, 34, 52, 22, 1, true, Math.PI / 2 - 0.56, 1.12);
+    backMeshGeo.translate(-34.5, 29, 0);
+    const backMesh = new THREE.Mesh(backMeshGeo, chairBackMeshMat);
+    backMesh.castShadow = true;
+    backMesh.receiveShadow = true;
+    backGroup.add(backMesh);
+
+    const topArcCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-3.5, 54.8, -18.2),
+      new THREE.Vector3(0.4, 55.3, -9.2),
+      new THREE.Vector3(1.5, 55.5, 0),
+      new THREE.Vector3(0.4, 55.3, 9.2),
+      new THREE.Vector3(-3.5, 54.8, 18.2)
+    ]);
+    const botArcCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-4.2, 3.0, -18.8),
+      new THREE.Vector3(-0.3, 3.0, -9.5),
+      new THREE.Vector3(0.8, 3.0, 0),
+      new THREE.Vector3(-0.3, 3.0, 9.5),
+      new THREE.Vector3(-4.2, 3.0, 18.8)
+    ]);
+    const spineCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-16.0, -8.5, 0),
+      new THREE.Vector3(-2.5, -8.2, 0),
+      new THREE.Vector3(2.2, -1.5, 0),
+      new THREE.Vector3(2.4, 17.5, 0)
+    ]);
+    const backFrameParts = [
+      makeRodPart([-4.2, 3.0, -18.8], [-3.5, 54.8, -18.2], 1.4, 1.5, 10),
+      makeRodPart([-4.2, 3.0, 18.8], [-3.5, 54.8, 18.2], 1.4, 1.5, 10),
+      { geo: new THREE.TubeGeometry(topArcCurve, 18, 1.45, 10, false) },
+      { geo: new THREE.TubeGeometry(botArcCurve, 18, 1.45, 10, false) },
+      { geo: new THREE.SphereGeometry(1.45, 10, 8), pos: [-3.5, 54.8, -18.2] },
+      { geo: new THREE.SphereGeometry(1.45, 10, 8), pos: [-3.5, 54.8, 18.2] },
+      { geo: new THREE.SphereGeometry(1.45, 10, 8), pos: [-4.2, 3.0, -18.8] },
+      { geo: new THREE.SphereGeometry(1.45, 10, 8), pos: [-4.2, 3.0, 18.8] },
+      { geo: new THREE.BoxGeometry(2.6, 7.2, 30.5), pos: [1.5, 17.5, 0] },
+      { geo: new THREE.TubeGeometry(spineCurve, 16, 2.2, 10, false) }
+    ];
+    const backFrameMesh = new THREE.Mesh(mergeStaticGeometries(backFrameParts), chairFrameMat);
+    backFrameMesh.castShadow = true;
+    backGroup.add(backFrameMesh);
+    seatSwivelGroup.add(backGroup);
+
+    // 4. Armrests
+    const armStructParts = [];
+    const armPadParts = [];
+    const padShape = makeRoundedRectShape(27, 7.2, 2.8);
+    const padGeoSrc = new THREE.ExtrudeGeometry(padShape, {
+      depth: 1.8,
+      bevelEnabled: true,
+      bevelSegments: 3,
+      steps: 1,
+      bevelSize: 0.6,
+      bevelThickness: 0.6
+    });
+    padGeoSrc.rotateX(Math.PI / 2);
+
+    [-25.5, 25.5].forEach((az) => {
+      const sign = az < 0 ? -1 : 1;
+      armStructParts.push(
+        makeRodPart([2, 43.2, sign * 15], [2, 43.8, az], 1.4, 1.4, 10),
+        makeRodPart([2, 43.8, az], [1, 64.5, az], 1.55, 1.8, 10)
+      );
+      armPadParts.push({
+        geo: padGeoSrc.clone(),
+        pos: [-0.5, 66.2, az]
+      });
+    });
+    padGeoSrc.dispose();
+
+    const chairArmStructMesh = new THREE.Mesh(mergeStaticGeometries(armStructParts), chairFrameMat);
+    chairArmStructMesh.castShadow = true;
+    const chairArmPadsMesh = new THREE.Mesh(mergeStaticGeometries(armPadParts), armPadMat);
+    chairArmPadsMesh.castShadow = true;
+    seatSwivelGroup.add(chairArmStructMesh, chairArmPadsMesh);
+    chair.add(seatSwivelGroup);
+
+    let casterRollRad = 0;
+
+    return registerMovable({
+      id: 'chair',
+      name: 'Silla Ergonómica',
+      group: chair,
+      w: 58,
+      d: 58,
+      h: 108,
+      isCore: true,
+      isChair: true,
+      seatSwivelGroup,
+      baseGroup,
+      setSwivel(rad = 0) {
+        seatSwivelGroup.rotation.y = rad;
+      },
+      setSeatCompression(cm = 0) {
+        seatSwivelGroup.position.y = -THREE.MathUtils.clamp(Number(cm) || 0, 0, 3.0);
+      },
+      spinCasters(distCm = 0, worldMoveYaw = null) {
+        casterRollRad += distCm / 2.4;
+        for (let i = 0; i < casterWheels.length; i++) {
+          casterWheels[i].rotation.z = casterRollRad;
+          if (worldMoveYaw !== null) {
+            const targetLocal = worldMoveYaw - chair.rotation.y;
+            let diff = targetLocal - casterPivots[i].rotation.y;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            casterPivots[i].rotation.y += diff * 0.22;
+          }
+        }
+      }
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -1433,6 +1694,39 @@ export function createCoreFurniture(registerMovable) {
       }
     }
 
+    function getBedAnchors() {
+      g.updateMatrixWorld(true);
+      // Determine which side (-X or +X in bed local space) is closer to room center (115, 175) so entry always picks the open side!
+      const sideL = new THREE.Vector3(-W / 2 - 28, 0, 0).applyMatrix4(g.matrixWorld);
+      const sideR = new THREE.Vector3(W / 2 + 28, 0, 0).applyMatrix4(g.matrixWorld);
+      const center = new THREE.Vector3(115, 0, 175);
+      const openSign = sideL.distanceToSquared(center) <= sideR.distanceToSquared(center) ? -1 : 1;
+
+      const standPos = new THREE.Vector3(openSign * (W / 2 + 26), 0, -14).applyMatrix4(g.matrixWorld);
+      const edgeSitPos = new THREE.Vector3(openSign * (W / 2 - 14), 0, -14).applyMatrix4(g.matrixWorld);
+      const pillowPos = new THREE.Vector3(openSign * 14, 0, -D / 2 + 30).applyMatrix4(g.matrixWorld);
+      const footPos = new THREE.Vector3(0, 0, D / 2 + 60).applyMatrix4(g.matrixWorld);
+      const headForward = new THREE.Vector3().subVectors(footPos, pillowPos).normalize();
+      const baseYaw = Math.atan2(-headForward.x, -headForward.z);
+      return {
+        standPos,
+        edgeSitPos,
+        pillowPos,
+        footPos,
+        baseYaw,
+        edgeYaw: Math.atan2(-(standPos.x - edgeSitPos.x), -(standPos.z - edgeSitPos.z)),
+        sitEyeY: 112,
+        proppedEyeY: 88,
+        flatEyeY: 74
+      };
+    }
+
+    function setDuvetTuck(t = 0) {
+      const clamped = THREE.MathUtils.clamp(Number(t) || 0, 0, 1);
+      duvetGroup.position.z = -clamped * 12;
+      duvetGroup.position.y = clamped * 1.6;
+    }
+
     return registerMovable({
       id: 'bed',
       name: 'Cama Doble (190×120)',
@@ -1448,12 +1742,14 @@ export function createCoreFurniture(registerMovable) {
       setBedsheetStyle,
       setDuvetStyle,
       setPillowStyle,
-      setBlanketStyle
+      setBlanketStyle,
+      getBedAnchors,
+      setDuvetTuck
     });
   }
 
   // ---------------------------------------------------------------------------
-  // 3. RED 61-KEY PIANO ON BLACK X-STAND (82 cm)
+  // 3. RED 61-KEY PIANO ON BLACK X-STAND (82 cm) — PLAYABLE 3D KEYBED + LIVE LCD
   // ---------------------------------------------------------------------------
   function createPianoItem() {
     const g = new THREE.Group();
@@ -1497,34 +1793,176 @@ export function createCoreFurniture(registerMovable) {
     bodyMesh.castShadow = true;
     bodyMesh.receiveShadow = true;
 
+    const keybedW = W - 7; // 75 cm
+    const keybedD = 13.5;
+    const keybedY = standH + 7.85;
+    const keybedZ = 5.2;
     const keybed = new THREE.Mesh(
-      new THREE.PlaneGeometry(W - 7, 13.5),
+      new THREE.PlaneGeometry(keybedW, keybedD),
       new THREE.MeshStandardMaterial({ map: keysTex, roughness: 0.20 })
     );
     keybed.rotation.x = -Math.PI / 2;
-    keybed.position.set(0, standH + 7.85, 5.2);
+    keybed.position.set(0, keybedY, keybedZ);
+    keybed.userData.interactablePart = 'piano_keybed';
 
-    // Subtle control panel & backlit mini LCD on top panel
+    // 3D Live Pressed-Key Visual Overlay (pooled meshes for glowing depressed keys!)
+    const WHITE_SEMITONES = new Set([0, 2, 4, 5, 7, 9, 11]);
+    const WHITE_COUNT = 36; // C2 (36) .. C7 (96)
+    const whiteW = keybedW / WHITE_COUNT;
+    const keyMetaByMidi = new Map();
+    let whiteIdx = 0;
+    for (let midi = 36; midi <= 96; midi++) {
+      const semi = midi % 12;
+      if (WHITE_SEMITONES.has(semi)) {
+        const kx = -keybedW / 2 + (whiteIdx + 0.5) * whiteW;
+        keyMetaByMidi.set(midi, { isBlack: false, x: kx, w: whiteW * 0.88, d: keybedD * 0.42, z: keybedZ + keybedD * 0.27 });
+        whiteIdx++;
+      } else {
+        const kx = -keybedW / 2 + whiteIdx * whiteW;
+        keyMetaByMidi.set(midi, { isBlack: true, x: kx, w: whiteW * 0.62, d: keybedD * 0.58, z: keybedZ - keybedD * 0.20 });
+      }
+    }
+
+    const activeKeyMeshes = new Map();
+    const pressedWhiteMat = new THREE.MeshStandardMaterial({
+      color: '#e0f2fe',
+      emissive: '#38bdf8',
+      emissiveIntensity: 1.25,
+      roughness: 0.2
+    });
+    const pressedBlackMat = new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      emissive: '#f59e0b',
+      emissiveIntensity: 1.55,
+      roughness: 0.25
+    });
+    const keyHighlightGroup = new THREE.Group();
+    g.add(keyHighlightGroup);
+
+    function pressKey3D(midi, down) {
+      const meta = keyMetaByMidi.get(midi);
+      if (!meta) return;
+      let mesh = activeKeyMeshes.get(midi);
+      if (down) {
+        if (!mesh) {
+          const geo = new THREE.BoxGeometry(meta.w, meta.isBlack ? 0.55 : 0.28, meta.d);
+          mesh = new THREE.Mesh(geo, meta.isBlack ? pressedBlackMat : pressedWhiteMat);
+          mesh.userData.skipMirror = true;
+          mesh.userData.skipReflectorLayer = true;
+          mesh.userData.cannotReceiveAO = true;
+          keyHighlightGroup.add(mesh);
+          activeKeyMeshes.set(midi, mesh);
+        }
+        mesh.position.set(meta.x, keybedY + (meta.isBlack ? 0.26 : 0.10), meta.z);
+        mesh.visible = true;
+      } else if (mesh) {
+        mesh.visible = false;
+      }
+    }
+
+    function getMidiFromWorldHit(worldPoint) {
+      g.updateMatrixWorld(true);
+      const local = g.worldToLocal(worldPoint.clone());
+      const normX = THREE.MathUtils.clamp((local.x + keybedW / 2) / keybedW, 0, 0.9999);
+      const normZ = THREE.MathUtils.clamp((local.z - (keybedZ - keybedD / 2)) / keybedD, 0, 1);
+      // Upper 58% of keybed can hit black keys
+      if (normZ < 0.58) {
+        let bestBlack = null;
+        let bestDist = whiteW * 0.42;
+        keyMetaByMidi.forEach((meta, midi) => {
+          if (!meta.isBlack) return;
+          const dist = Math.abs(local.x - meta.x);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestBlack = midi;
+          }
+        });
+        if (bestBlack !== null) return bestBlack;
+      }
+      const wIdx = Math.min(WHITE_COUNT - 1, Math.floor(normX * WHITE_COUNT));
+      const oct = Math.floor(wIdx / 7);
+      const whiteSteps = [0, 2, 4, 5, 7, 9, 11];
+      return Math.min(96, 36 + oct * 12 + whiteSteps[wIdx % 7]);
+    }
+
+    // Subtle control panel & LIVE backlit mini LCD on top panel
     const panelStrip = new THREE.Mesh(
       new THREE.BoxGeometry(W - 14, 0.4, 6.2),
       new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.4 })
     );
     panelStrip.position.set(0, standH + 7.85, -6.5);
     panelStrip.userData.skipReflectorLayer = true;
-    const lcd = new THREE.Mesh(
-      new THREE.PlaneGeometry(9, 3.2),
-      new THREE.MeshStandardMaterial({ color: '#0284c7', emissive: '#38bdf8', emissiveIntensity: 0.65 })
-    );
+
+    const lcdCanvas = document.createElement('canvas');
+    lcdCanvas.width = 256;
+    lcdCanvas.height = 96;
+    const lcdCtx = lcdCanvas.getContext('2d');
+    const lcdTex = new THREE.CanvasTexture(lcdCanvas);
+    lcdTex.colorSpace = THREE.SRGBColorSpace;
+
+    function updateLcd(noteLabel = 'READY', voiceLabel = 'PIANO', octave = 4) {
+      if (!lcdCtx) return;
+      lcdCtx.fillStyle = '#072a44';
+      lcdCtx.fillRect(0, 0, 256, 96);
+      lcdCtx.strokeStyle = '#38bdf8';
+      lcdCtx.lineWidth = 3;
+      lcdCtx.strokeRect(4, 4, 248, 88);
+      lcdCtx.fillStyle = '#bae6fd';
+      lcdCtx.font = 'bold 34px monospace';
+      lcdCtx.textAlign = 'left';
+      lcdCtx.fillText(noteLabel.slice(0, 8), 16, 48);
+      lcdCtx.fillStyle = '#7dd3fc';
+      lcdCtx.font = 'bold 17px monospace';
+      lcdCtx.fillText(`${voiceLabel} · OCT ${octave}`, 16, 78);
+      lcdTex.needsUpdate = true;
+    }
+    updateLcd('C4', 'PIANO', 4);
+
+    const lcdMat = new THREE.MeshStandardMaterial({
+      map: lcdTex,
+      emissiveMap: lcdTex,
+      color: '#ffffff',
+      emissive: '#38bdf8',
+      emissiveIntensity: 0.72,
+      roughness: 0.3
+    });
+    lcdMat.userData.dynamicMaterial = true;
+    const lcd = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 3.6), lcdMat);
     lcd.rotation.x = -Math.PI / 2;
-    lcd.position.set(0, standH + 8.1, -6.5);
+    lcd.position.set(0, standH + 8.12, -6.5);
     lcd.userData.skipReflectorLayer = true;
 
+    const pedalPivot = new THREE.Group();
+    pedalPivot.position.set(7, 1.1, 11);
     const pedal = new THREE.Mesh(new THREE.BoxGeometry(7.5, 2.2, 11), blackMetal);
-    pedal.position.set(7, 1.1, 11);
     pedal.userData.skipMirror = true;
     pedal.userData.skipReflectorLayer = true;
+    pedalPivot.add(pedal);
 
-    g.add(standMesh, bodyMesh, keybed, panelStrip, lcd, pedal);
+    function setPedalDown(down) {
+      pedalPivot.rotation.x = down ? 0.14 : 0.0;
+    }
+
+    function getPianoPlayAnchor() {
+      g.updateMatrixWorld(true);
+      const seatWorld = new THREE.Vector3(0, 0, 52).applyMatrix4(g.matrixWorld);
+      const standWorld = new THREE.Vector3(0, 0, 56).applyMatrix4(g.matrixWorld);
+      const keysCenter = new THREE.Vector3(0, keybedY, keybedZ).applyMatrix4(g.matrixWorld);
+      const dx = keysCenter.x - seatWorld.x;
+      const dz = keysCenter.z - seatWorld.z;
+      const facingYaw = Math.atan2(-dx, -dz);
+      // Chair local forward is -X -> under Three.js rotY, (-1,0,0) maps to (-cos, 0, +sin)
+      const chairRotY = Math.atan2(dz, -dx);
+      return {
+        chairPos: seatWorld,
+        chairRotY,
+        standPos: standWorld,
+        keysCenter,
+        facingYaw
+      };
+    }
+
+    g.add(standMesh, bodyMesh, keybed, panelStrip, lcd, pedalPivot);
     return registerMovable({
       id: 'piano',
       name: 'Piano 61 teclas (82 cm)',
@@ -1532,12 +1970,18 @@ export function createCoreFurniture(registerMovable) {
       w: W,
       d: 42,
       h: 95,
-      isCore: true
+      isCore: true,
+      isPiano: true,
+      pressKey3D,
+      getMidiFromWorldHit,
+      updateLcd,
+      setPedalDown,
+      getPianoPlayAnchor
     });
   }
 
   // ---------------------------------------------------------------------------
-  // 4. WALL-MOUNTED 32" FLAT TV
+  // 4. WALL-MOUNTED 32" FLAT TV — INTERACTIVE LIVE CHANNELS + SCREEN GLOW
   // ---------------------------------------------------------------------------
   function createTVItem() {
     const g = new THREE.Group();
@@ -1576,7 +2020,131 @@ export function createCoreFurniture(registerMovable) {
     raceway.userData.skipReflectorLayer = true;
     g.add(frame, screen, raceway);
 
-    return registerMovable({
+    // Live TV Canvas Renderer (channels: 'off' | 'cinema' | 'lofi' | 'visualizer' | 'clock')
+    const TV_CHANNELS = ['off', 'cinema', 'lofi', 'visualizer', 'clock'];
+    const tvCanvas = document.createElement('canvas');
+    tvCanvas.width = 512;
+    tvCanvas.height = 288;
+    const tvCtx = tvCanvas.getContext('2d');
+    const tvTex = new THREE.CanvasTexture(tvCanvas);
+    tvTex.colorSpace = THREE.SRGBColorSpace;
+    let tvChannelIdx = 0;
+
+    function syncTvVaultProxy(tex) {
+      const link = tvScreenMat.userData._vaultLink;
+      if (link) {
+        [link.lofi, link.mirror].forEach((proxy) => {
+          if (!proxy) return;
+          proxy.emissiveMap = tex;
+          proxy.emissiveIntensity = tvScreenMat.emissiveIntensity;
+          proxy.needsUpdate = true;
+        });
+      }
+    }
+
+    function drawTvFrame(channel, t = 0, audioLevel = 0.25) {
+      if (!tvCtx) return;
+      const ctx = tvCtx;
+      const W = 512, H = 288;
+      if (channel === 'cinema') {
+        // Warm moody sci-fi/indie cinema shot with animated clouds & letterbox bars
+        const grad = ctx.createLinearGradient(0, 34, 0, H - 34);
+        grad.addColorStop(0, '#0f172a');
+        grad.addColorStop(0.5, '#7c2d12');
+        grad.addColorStop(0.72, '#ea580c');
+        grad.addColorStop(1, '#1e1b4b');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+        // Drifting horizon glow
+        const cx = W * 0.5 + Math.sin(t * 0.25) * 45;
+        const sun = ctx.createRadialGradient(cx, 172, 6, cx, 172, 110);
+        sun.addColorStop(0, 'rgba(254,240,138,0.92)');
+        sun.addColorStop(0.45, 'rgba(251,146,60,0.45)');
+        sun.addColorStop(1, 'rgba(15,23,42,0)');
+        ctx.fillStyle = sun;
+        ctx.fillRect(0, 34, W, H - 68);
+        // Silhouetted skyline hills
+        ctx.fillStyle = '#090d16';
+        ctx.beginPath();
+        ctx.moveTo(0, H - 34);
+        for (let x = 0; x <= W; x += 32) {
+          const y = 186 + Math.sin(x * 0.015 + t * 0.12) * 14 + Math.cos(x * 0.04) * 8;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(W, H - 34);
+        ctx.closePath();
+        ctx.fill();
+        // Letterbox bars
+        ctx.fillStyle = '#040507';
+        ctx.fillRect(0, 0, W, 34);
+        ctx.fillRect(0, H - 34, W, 34);
+      } else if (channel === 'lofi') {
+        // Rainy midnight window lo-fi vibe
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, '#0c1426');
+        grad.addColorStop(1, '#1e293b');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+        // Distant warm bokeh city lights
+        for (let i = 0; i < 18; i++) {
+          const bx = (i * 53 + 29) % W;
+          const by = 155 + (i * 31) % 95;
+          const pulse = 0.45 + 0.35 * Math.sin(t * 1.4 + i);
+          ctx.fillStyle = i % 3 === 0 ? `rgba(251,191,36,${pulse})` : (i % 3 === 1 ? `rgba(56,189,248,${pulse})` : `rgba(244,114,182,${pulse})`);
+          ctx.beginPath();
+          ctx.arc(bx, by, 5 + (i % 4) * 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Falling diagonal raindrops
+        ctx.strokeStyle = 'rgba(186,230,253,0.34)';
+        ctx.lineWidth = 1.4;
+        for (let r = 0; r < 34; r++) {
+          const rx = ((r * 37 + t * 24) % (W + 40)) - 20;
+          const ry = ((r * 71 + t * 185) % (H + 40)) - 20;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 4, ry + 16);
+          ctx.stroke();
+        }
+        // Window mullions
+        ctx.fillStyle = '#090d14';
+        ctx.fillRect(W / 2 - 4, 0, 8, H);
+        ctx.fillRect(0, H * 0.62, W, 8);
+      } else if (channel === 'visualizer') {
+        ctx.fillStyle = '#070a12';
+        ctx.fillRect(0, 0, W, H);
+        const bars = 32;
+        for (let i = 0; i < bars; i++) {
+          const wave = Math.abs(Math.sin(t * 3.2 + i * 0.38) * Math.cos(t * 1.5 - i * 0.21));
+          const bh = 16 + wave * (115 + audioLevel * 110);
+          const hue = (195 + i * 5 + t * 16) % 360;
+          ctx.fillStyle = `hsl(${hue}, 82%, 62%)`;
+          ctx.fillRect(24 + i * 14.5, (H - bh) * 0.5, 9, bh);
+        }
+      } else if (channel === 'clock') {
+        ctx.fillStyle = '#080b12';
+        ctx.fillRect(0, 0, W, H);
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        ctx.fillStyle = '#f1f5f9';
+        ctx.font = '200 94px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${hh}:${mm}`, W / 2, 168);
+        ctx.textAlign = 'left';
+      }
+      tvTex.needsUpdate = true;
+    }
+
+    const tvLightColors = {
+      off: '#000000',
+      cinema: '#fb923c',
+      lofi: '#38bdf8',
+      visualizer: '#a78bfa',
+      clock: '#cbd5e1'
+    };
+
+    const tvItem = registerMovable({
       id: 'tv',
       name: 'TV 32" Pared',
       group: g,
@@ -1586,10 +2154,72 @@ export function createCoreFurniture(registerMovable) {
       elevatable: true,
       wallMount: true,
       isCore: true,
+      hasLight: true,
+      lightEnabled: false,
+      lightConfig: {
+        color: '#38bdf8',
+        intensity: 26,
+        distance: 220,
+        decay: 1.35,
+        offset: [0, 22, 14]
+      },
       customImageData: null,
+      get tvChannel() { return TV_CHANNELS[tvChannelIdx]; },
+      setTvChannel(channelName) {
+        const idx = TV_CHANNELS.indexOf(channelName);
+        tvChannelIdx = idx >= 0 ? idx : 0;
+        const ch = TV_CHANNELS[tvChannelIdx];
+        if (ch === 'off') {
+          this.lightEnabled = false;
+          if (this.customImageData && tvScreenMat.userData._customUserTex) {
+            const tex = tvScreenMat.userData._customUserTex;
+            tvScreenMat.map = tex;
+            tvScreenMat.emissiveMap = tex;
+            tvScreenMat.color.set('#ffffff');
+            tvScreenMat.emissive.set('#ffffff');
+            tvScreenMat.emissiveIntensity = 0.52;
+            syncTvVaultProxy(tex);
+          } else {
+            tvScreenMat.map = null;
+            tvScreenMat.emissiveMap = null;
+            tvScreenMat.color.set('#0e1118');
+            tvScreenMat.emissive.set('#000000');
+            tvScreenMat.emissiveIntensity = 0.0;
+            tvScreenMat.roughness = 0.06;
+            syncTvVaultProxy(null);
+          }
+          tvScreenMat.needsUpdate = true;
+        } else {
+          drawTvFrame(ch, performance.now() * 0.001, 0.25);
+          tvScreenMat.map = tvTex;
+          tvScreenMat.emissiveMap = tvTex;
+          tvScreenMat.color.set('#ffffff');
+          tvScreenMat.emissive.set('#ffffff');
+          tvScreenMat.emissiveIntensity = ch === 'clock' ? 0.42 : 0.78;
+          tvScreenMat.roughness = 0.16;
+          tvScreenMat.needsUpdate = true;
+          this.lightEnabled = true;
+          this.lightConfig.color = tvLightColors[ch] || '#38bdf8';
+          this.lightConfig.intensity = ch === 'clock' ? 10 : 26;
+          syncTvVaultProxy(tvTex);
+        }
+        return ch;
+      },
+      cycleTvChannel() {
+        const nextIdx = (tvChannelIdx + 1) % TV_CHANNELS.length;
+        return this.setTvChannel(TV_CHANNELS[nextIdx]);
+      },
+      updateTvScreen(t, audioLevel = 0.25) {
+        const ch = TV_CHANNELS[tvChannelIdx];
+        if (ch === 'off') return false;
+        drawTvFrame(ch, t, audioLevel);
+        return true;
+      },
       setCustomImage(dataUrl, onLoaded) {
         if (dataUrl) {
           this.customImageData = dataUrl;
+          tvChannelIdx = 0;
+          this.lightEnabled = false;
           applyDataUrlTexture(dataUrl, tvScreenMat, () => {
             tvScreenMat.color.set('#ffffff');
             tvScreenMat.emissive.set('#ffffff');
@@ -1601,6 +2231,8 @@ export function createCoreFurniture(registerMovable) {
           });
         } else {
           this.customImageData = null;
+          tvChannelIdx = 0;
+          this.lightEnabled = false;
           tvScreenMat.userData._customTexReqId = (tvScreenMat.userData._customTexReqId || 0) + 1;
           const prevTex = tvScreenMat.userData._customUserTex;
           tvScreenMat.userData._customUserTex = null;
@@ -1612,19 +2244,13 @@ export function createCoreFurniture(registerMovable) {
           tvScreenMat.roughness = 0.06;
           tvScreenMat.metalness = 0.25;
           tvScreenMat.needsUpdate = true;
-          const link = tvScreenMat.userData._vaultLink;
-          if (link) {
-            [link.lofi, link.mirror].forEach((proxy) => {
-              if (!proxy) return;
-              proxy.emissiveMap = null;
-              proxy.needsUpdate = true;
-            });
-          }
+          syncTvVaultProxy(null);
           if (prevTex && !prevTex.userData?.shared) prevTex.dispose();
           onLoaded?.();
         }
       }
     });
+    return tvItem;
   }
 
   // ---------------------------------------------------------------------------
@@ -1680,12 +2306,14 @@ export function createCoreFurniture(registerMovable) {
       w: 28,
       d: 42,
       h: 102,
-      isCore: true
+      isCore: true,
+      isGuitar: true
     });
   }
 
   return {
     deskItem: createLDeskItem(),
+    chairItem: createChairItem(),
     bedItem: createBedItem(),
     pianoItem: createPianoItem(),
     tvItem: createTVItem(),

@@ -521,6 +521,12 @@ export function createSpatialOverlays(scene, { labelsLayer } = {}) {
         const b = entries[j];
         if (b.item.isRug) continue;
 
+        // Rolling chair naturally tucks into the concave L-desk cutout and under the piano keybed
+        const chairWithDeskOrPiano =
+          (a.item.isChair && (b.item.id === 'desk' || b.item.id === 'piano')) ||
+          (b.item.isChair && (a.item.id === 'desk' || a.item.id === 'piano'));
+        if (chairWithDeskOrPiano) continue;
+
         const ox = Math.min(a.box.max.x, b.box.max.x) - Math.max(a.box.min.x, b.box.min.x);
         if (ox <= 2.0) continue;
         const oz = Math.min(a.box.max.z, b.box.max.z) - Math.max(a.box.min.z, b.box.min.z);
