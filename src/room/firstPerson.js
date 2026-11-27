@@ -323,6 +323,7 @@ export function createFirstPersonController({
   const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
   let rockerPhase = 0;
+  let currentRockAng = 0;
 
   function getItemById(id) {
     return movableItems.find((m) => m && m.id === id) || null;
@@ -1391,6 +1392,11 @@ export function createFirstPersonController({
       pitch,
       eyeHeight,
       speed: Math.hypot(velX, velZ),
+      velX,
+      velZ,
+      headBobPhase,
+      rockAng: posture === 'SEATED_ROCKER' ? currentRockAng : 0,
+      chairYaw: activeChair ? activeChair.group.rotation.y + Math.PI / 2 : null,
       chairSpeed: Math.hypot(chairVelX, chairVelZ),
       target: currentTarget
     };
@@ -1622,22 +1628,28 @@ export function createFirstPersonController({
       moved = true;
     }
 
-    // 4B. Seated in Mecedora Costeña — gentle hypnotic rocking until click/WASD!
+    // 4B. Seated in Mecedora Costeña — gentle hypnotic rocking in locked rigid-body arc until click/WASD!
     if (posture === 'SEATED_ROCKER') {
       if (Math.abs(stickZ) > 0.25 || Math.abs(stickX) > 0.25) {
+        currentRockAng = 0;
         standUpFromRocker();
       } else {
-        rockerPhase += cdt * 2.05;
-        const rockAng = Math.sin(rockerPhase) * 0.056;
+        rockerPhase += cdt * 1.95;
+        const rockAng = Math.sin(rockerPhase) * 0.052;
+        currentRockAng = rockAng;
         arch?.house?.setRockerAngle(rockAng);
-        extraPitch = -rockAng * 0.58;
-        extraDz = rockAng * 48.0;
-        bobY = Math.abs(rockAng) * 4.5;
+        // Rigid-body rotation of eye offset (0, eyeHeight, +4) around floor contact pivot (0, 0, 0):
+        // Positive rockAng tilts chair forward (-Z), pitching camera slightly down & shifting eye cleanly along arc!
+        extraPitch = rockAng * 0.55;
+        extraDz = Math.sin(rockAng) * eyeHeight * 0.42;
+        bobY = (Math.cos(rockAng) - 1.0) * eyeHeight * 0.4;
         if (Math.abs(Math.cos(rockerPhase)) > 0.96) {
-          audio?.playRockerMotion?.(0.32);
+          audio?.playRockerMotion?.(0.28);
         }
         moved = true;
       }
+    } else {
+      currentRockAng = 0;
     }
 
     // 5. Camera look changes

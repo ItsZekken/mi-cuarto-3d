@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createArticulatedKidAvatar } from './playerBody.js';
 
 // -----------------------------------------------------------------------------
 // 1. SHARED GEOMETRY & MATERIAL VAULT + RECURSIVE FIDELITY & MERGE HELPERS
@@ -48,7 +49,8 @@ function getMatKey(m, tag) {
   const em = m.emissive ? m.emissive.getHexString() : '000000';
   const mapId = m.map ? m.map.id : 0;
   const emMapId = m.emissiveMap ? m.emissiveMap.id : 0;
-  return `${tag}|${col}|${em}|${m.emissiveIntensity || 0}|${mapId}|${emMapId}|${m.side}|${m.transparent ? 1 : 0}|${m.opacity}|${m.depthWrite ? 1 : 0}`;
+  const alphaId = m.alphaMap ? m.alphaMap.id : 0;
+  return `${tag}|${col}|${em}|${m.emissiveIntensity || 0}|${mapId}|${emMapId}|${alphaId}|${m.alphaTest || 0}|${m.side}|${m.transparent ? 1 : 0}|${m.opacity}|${m.depthWrite ? 1 : 0}`;
 }
 
 export function createMaterialVault() {
@@ -81,6 +83,8 @@ export function createMaterialVault() {
       lofiMat = new THREE.MeshLambertMaterial({
         color: srcMat.color ? srcMat.color.clone() : new THREE.Color('#ffffff'),
         map: srcMat.map || null,
+        alphaMap: srcMat.alphaMap || null,
+        alphaTest: srcMat.alphaTest || 0,
         emissive: srcMat.emissive ? srcMat.emissive.clone() : new THREE.Color(0x000000),
         emissiveMap: srcMat.emissiveMap || null,
         emissiveIntensity: srcMat.emissiveIntensity || 0,
@@ -644,305 +648,13 @@ export function createMirrorPortalSystem({
   }
 
   // ---------------------------------------------------------------------------
-  // RADIOHEAD "KID A MNESIA" STYLIZED MIRROR AVATAR (Visible ONLY in reflection)
+  // RADIOHEAD "KID A MNESIA" STYLIZED MIRROR AVATAR (Full articulated body + glowing blinking eyes!)
   // ---------------------------------------------------------------------------
-  function buildKidAmnesiaAvatar() {
-    const root = new THREE.Group();
-    root.visible = false;
-
-    const toMirrorMat = (m) => vault.getMirrorMaterial(m, mirrorBehindPlane);
-
-    // Linocut / Stanley Donwood style face texture (high-contrast ink + chalk + crimson)
-    const faceCanvas = document.createElement('canvas');
-    faceCanvas.width = 256;
-    faceCanvas.height = 256;
-    const fCtx = faceCanvas.getContext('2d');
-    if (fCtx) {
-      fCtx.fillStyle = '#0d0f15';
-      fCtx.fillRect(0, 0, 256, 256);
-      // Hand-cut chalk paper mask silhouette
-      fCtx.fillStyle = '#ece8df';
-      fCtx.beginPath();
-      fCtx.moveTo(42, 46);
-      fCtx.lineTo(212, 38);
-      fCtx.lineTo(224, 152);
-      fCtx.lineTo(192, 224);
-      fCtx.lineTo(66, 220);
-      fCtx.lineTo(30, 146);
-      fCtx.closePath();
-      fCtx.fill();
-      // Subtle ink scratch lines across mask
-      fCtx.strokeStyle = 'rgba(13,15,21,0.16)';
-      fCtx.lineWidth = 2;
-      for (let i = 0; i < 14; i++) {
-        fCtx.beginPath();
-        fCtx.moveTo(32 + i * 14, 34);
-        fCtx.lineTo(26 + i * 15, 226);
-        fCtx.stroke();
-      }
-      // Iconic Modified-Bear / Kid A Mnesia asymmetric jagged grin
-      fCtx.fillStyle = '#0b0d12';
-      fCtx.beginPath();
-      fCtx.moveTo(56, 150);
-      fCtx.quadraticCurveTo(128, 174, 200, 144);
-      fCtx.lineTo(192, 198);
-      fCtx.quadraticCurveTo(128, 218, 64, 196);
-      fCtx.closePath();
-      fCtx.fill();
-      // Stark triangular paper-cut teeth
-      fCtx.fillStyle = '#ece8df';
-      const teethX = [72, 92, 114, 136, 158, 180];
-      teethX.forEach((tx, idx) => {
-        fCtx.beginPath();
-        fCtx.moveTo(tx - 8, 157 + (idx % 2) * 3);
-        fCtx.lineTo(tx, 180 + (idx % 3) * 4);
-        fCtx.lineTo(tx + 8, 157 + (idx % 2) * 3);
-        fCtx.closePath();
-        fCtx.fill();
-      });
-      // Slight crimson ink smudge under left eye
-      fCtx.fillStyle = 'rgba(185, 28, 28, 0.72)';
-      fCtx.fillRect(68, 126, 24, 5);
-    }
-    const faceTex = new THREE.CanvasTexture(faceCanvas);
-    faceTex.colorSpace = THREE.SRGBColorSpace;
-
-    // Etched charcoal cloak texture
-    const cloakCanvas = document.createElement('canvas');
-    cloakCanvas.width = 128;
-    cloakCanvas.height = 256;
-    const cCtx = cloakCanvas.getContext('2d');
-    if (cCtx) {
-      cCtx.fillStyle = '#101218';
-      cCtx.fillRect(0, 0, 128, 256);
-      cCtx.strokeStyle = 'rgba(236,232,223,0.18)';
-      cCtx.lineWidth = 2;
-      for (let i = 0; i < 16; i++) {
-        cCtx.beginPath();
-        cCtx.moveTo(0, i * 16 + 4);
-        cCtx.lineTo(128, i * 16 + (i % 2 ? 12 : -2));
-        cCtx.stroke();
-      }
-      // Subtle Kid A red peak stripe across chest
-      cCtx.fillStyle = '#b91c1c';
-      cCtx.beginPath();
-      cCtx.moveTo(0, 86);
-      cCtx.lineTo(38, 66);
-      cCtx.lineTo(68, 84);
-      cCtx.lineTo(98, 60);
-      cCtx.lineTo(128, 82);
-      cCtx.lineTo(128, 96);
-      cCtx.lineTo(0, 96);
-      cCtx.closePath();
-      cCtx.fill();
-    }
-    const cloakTex = new THREE.CanvasTexture(cloakCanvas);
-    cloakTex.colorSpace = THREE.SRGBColorSpace;
-
-    const inkMat = toMirrorMat(new THREE.MeshStandardMaterial({ color: '#101218', roughness: 0.92 }));
-    const cloakMat = toMirrorMat(new THREE.MeshStandardMaterial({ map: cloakTex, color: '#ffffff', roughness: 0.9 }));
-    const chalkMat = toMirrorMat(new THREE.MeshStandardMaterial({ color: '#ece8df', roughness: 0.85 }));
-    const redMat = toMirrorMat(new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.72 }));
-    const eyeGlowMat = toMirrorMat(new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      emissive: '#f8fafc',
-      emissiveIntensity: 1.65,
-      roughness: 0.2
-    }));
-    const faceMat = toMirrorMat(new THREE.MeshStandardMaterial({ map: faceTex, color: '#ffffff', roughness: 0.88 }));
-
-    const bodyPivot = new THREE.Group();
-    bodyPivot.scale.set(0.90, 0.87, 0.90);
-    root.add(bodyPivot);
-
-    // Tapered angular paper-cut tunic / torso (slightly asymmetric surreal proportions)
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 17.5, 66, 6), cloakMat);
-    torso.position.set(0, 108, 0);
-    torso.scale.set(1.22, 1, 0.68);
-    bodyPivot.add(torso);
-
-    // Jagged sculptural collar & shoulder mantle
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(15.5, 12.0, 9, 5), inkMat);
-    collar.position.set(0, 140, 0);
-    collar.scale.set(1.25, 1, 0.75);
-    collar.rotation.y = 0.18;
-    bodyPivot.add(collar);
-
-    // Thin crimson scarf / neck accent
-    const scarf = new THREE.Mesh(new THREE.BoxGeometry(10, 4.5, 10), redMat);
-    scarf.position.set(0, 146, 0);
-    scarf.rotation.y = 0.35;
-    bodyPivot.add(scarf);
-
-    // Spindly crooked neck + articulated Kid A Mnesia head pivot
-    const headPivot = new THREE.Group();
-    headPivot.position.set(0, 152, 0);
-    bodyPivot.add(headPivot);
-
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.6, 12, 6), inkMat);
-    neck.position.set(0, -2, 0);
-    neck.rotation.z = 0.08;
-    headPivot.add(neck);
-
-    // Angular sculpted Modified-Bear / Minotaur head block (facing -Z!)
-    const headBox = new THREE.Mesh(new THREE.BoxGeometry(19.5, 18.5, 15.5), [
-      inkMat, inkMat, inkMat, inkMat, inkMat, faceMat // -Z is material index 5!
-    ]);
-    headBox.position.set(0, 12.5, -0.5);
-    headBox.rotation.z = -0.04;
-    headPivot.add(headBox);
-
-    // Two sharp asymmetric pointy bear/spirit ear-horns
-    const earL = new THREE.Mesh(new THREE.ConeGeometry(4.2, 13.5, 4), inkMat);
-    earL.position.set(-7.6, 26.5, -0.8);
-    earL.rotation.z = 0.24;
-    earL.rotation.y = 0.3;
-    const earR = new THREE.Mesh(new THREE.ConeGeometry(4.0, 15.0, 4), inkMat);
-    earR.position.set(7.4, 27.2, -0.5);
-    earR.rotation.z = -0.32;
-    earR.rotation.y = -0.25;
-    // Inner chalk ear slashes
-    const earInnerL = new THREE.Mesh(new THREE.ConeGeometry(1.8, 7.5, 3), chalkMat);
-    earInnerL.position.set(-7.3, 25.0, -3.2);
-    earInnerL.rotation.z = 0.24;
-    const earInnerR = new THREE.Mesh(new THREE.ConeGeometry(1.7, 8.2, 3), chalkMat);
-    earInnerR.position.set(7.1, 25.5, -3.0);
-    earInnerR.rotation.z = -0.32;
-    headPivot.add(earL, earR, earInnerL, earInnerR);
-
-    // Surreal uneven glowing eyes on -Z face (blinkable via scale.y!)
-    const eyeL = new THREE.Mesh(new THREE.CircleGeometry(2.4, 8), eyeGlowMat);
-    eyeL.position.set(-4.3, 14.5, -8.5);
-    eyeL.rotation.y = Math.PI;
-    const eyeR = new THREE.Mesh(new THREE.CircleGeometry(1.85, 8), eyeGlowMat);
-    eyeR.position.set(4.5, 15.2, -8.5);
-    eyeR.rotation.y = Math.PI;
-    // Tiny dark ink pupils
-    const pupilL = new THREE.Mesh(new THREE.CircleGeometry(0.75, 6), inkMat);
-    pupilL.position.set(-4.2, 14.4, -8.65);
-    pupilL.rotation.y = Math.PI;
-    const pupilR = new THREE.Mesh(new THREE.CircleGeometry(0.62, 6), inkMat);
-    pupilR.position.set(4.4, 15.1, -8.65);
-    pupilR.rotation.y = Math.PI;
-    headPivot.add(eyeL, eyeR, pupilL, pupilR);
-
-    // Long spindly articulated arms
-    const makeArm = (side) => {
-      const shoulder = new THREE.Group();
-      shoulder.position.set(side * 16.5, 138, 0);
-      const upper = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 1.5, 58, 6), inkMat);
-      upper.position.set(side * 1.5, -28, 0);
-      upper.rotation.z = side * 0.08;
-      // Stylized chalk-white claw/mitten hand
-      const hand = new THREE.Mesh(new THREE.OctahedronGeometry(3.4, 0), chalkMat);
-      hand.position.set(side * 3.8, -58, -1.5);
-      hand.scale.set(0.85, 1.35, 0.7);
-      shoulder.add(upper, hand);
-      bodyPivot.add(shoulder);
-      return shoulder;
-    };
-    const armL = makeArm(-1);
-    const armR = makeArm(1);
-
-    // Spindly ink-stick legs
-    const makeLeg = (side) => {
-      const hip = new THREE.Group();
-      hip.position.set(side * 6.8, 76, 0);
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 1.6, 74, 6), inkMat);
-      leg.position.set(0, -37, 0);
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.6, 13.5), inkMat);
-      foot.position.set(0, -74, -3.5);
-      hip.add(leg, foot);
-      bodyPivot.add(hip);
-      return hip;
-    };
-    const legL = makeLeg(-1);
-    const legR = makeLeg(1);
-
-    let stridePhase = 0;
-    let quirkUntil = 0;
-    let quirkSign = 1;
-
-    function triggerQuirk() {
-      quirkUntil = performance.now() * 0.001 + 1.65;
-      quirkSign = -quirkSign;
-    }
-
-    function update({ visible = false, x = 0, y = 154, z = 0, yaw = 0, pitch = 0, posture = 'STANDING', speed = 0, timeSec = 0 } = {}) {
-      root.visible = !!visible;
-      if (!visible) return;
-
-      const isSeated = posture === 'SEATED_CHAIR' || posture === 'USING_PC' || posture === 'PLAYING_PIANO';
-      const isLying = posture === 'LYING_BED' || posture === 'SITTING_BED_EDGE';
-      const isCrouch = posture === 'CROUCHING';
-
-      // Position slightly offset backward from camera eye plane so face sits at natural body center
-      const fwdX = -Math.sin(yaw);
-      const fwdZ = -Math.cos(yaw);
-      const backShift = isLying ? 0 : 9.0;
-      root.position.set(x - fwdX * backShift, 0, z - fwdZ * backShift);
-      root.rotation.set(0, yaw, 0);
-
-      // Subtle uncanny breathing + Kid A Mnesia head curiosity tilt (+ interactive mirror tap quirk!)
-      const nowSec = performance.now() * 0.001;
-      const quirkRem = Math.max(0, quirkUntil - nowSec);
-      const quirkEnv = quirkRem > 0 ? Math.sin((quirkRem / 1.65) * Math.PI) : 0;
-
-      const breathe = Math.sin(timeSec * 1.9) * 0.85;
-      const weirdTilt = Math.sin(timeSec * 0.85) * 0.065 + quirkEnv * 0.30 * quirkSign;
-      const blinkCycle = timeSec % 4.7;
-      const quirkBlink = quirkRem > 1.25 && quirkRem < 1.38;
-      const eyeScaleY = ((blinkCycle > 4.52 && blinkCycle < 4.66) || quirkBlink) ? 0.08 : 1.0;
-      eyeL.scale.y = eyeScaleY;
-      eyeR.scale.y = eyeScaleY;
-      pupilL.scale.y = eyeScaleY;
-      pupilR.scale.y = eyeScaleY;
-
-      if (posture === 'LYING_BED') {
-        bodyPivot.position.set(0, 62, 0);
-        bodyPivot.rotation.set(Math.PI * 0.44, 0, 0);
-        headPivot.rotation.set(-0.35 + pitch * 0.4, 0, weirdTilt);
-        armL.rotation.set(-0.2, 0, -0.15);
-        armR.rotation.set(-0.2, 0, 0.15);
-        legL.rotation.set(0.08, 0, 0);
-        legR.rotation.set(0.05, 0, 0);
-      } else if (isSeated || posture === 'SITTING_BED_EDGE') {
-        bodyPivot.position.set(0, Math.max(-44, y - 154) + breathe * 0.4, 0);
-        bodyPivot.rotation.set(0.05, 0, 0);
-        headPivot.rotation.set(THREE.MathUtils.clamp(pitch, -0.6, 0.6), 0, weirdTilt);
-        const reach = (posture === 'USING_PC' || posture === 'PLAYING_PIANO') ? 0.72 : 0.35;
-        const playWiggle = posture === 'PLAYING_PIANO' ? Math.sin(timeSec * 8.0) * 0.08 : 0;
-        armL.rotation.set(reach + playWiggle, 0, -0.12);
-        armR.rotation.set(reach - playWiggle, 0, 0.12);
-        legL.rotation.set(1.25, 0, 0);
-        legR.rotation.set(1.25, 0, 0);
-      } else {
-        const heightOffset = isCrouch ? (y - 154) : breathe;
-        bodyPivot.position.set(0, heightOffset, 0);
-        bodyPivot.rotation.set(isCrouch ? 0.24 : 0, 0, Math.sin(timeSec * 0.7) * 0.015);
-        headPivot.rotation.set(THREE.MathUtils.clamp(pitch, -0.65, 0.65), 0, weirdTilt);
-
-        if (speed > 4) {
-          stridePhase += 0.15 * Math.min(2, speed / 75);
-        } else {
-          stridePhase *= 0.88;
-        }
-        const swing = Math.sin(stridePhase) * Math.min(0.42, speed * 0.0048);
-        const pushing = posture === 'DRAGGING_CHAIR' ? 0.85 : 0;
-        const waveArm = quirkEnv > 0.01 ? (1.45 * quirkEnv) : 0;
-        const waveWiggle = quirkEnv > 0.01 ? Math.sin(timeSec * 12) * 0.16 * quirkEnv : 0;
-        armL.rotation.set(pushing ? pushing : -swing * 0.8, 0, -0.05);
-        armR.rotation.set(pushing ? pushing : (waveArm || swing * 0.8), 0, 0.05 + waveWiggle);
-        legL.rotation.set(isCrouch ? 0.58 : swing, 0, 0);
-        legR.rotation.set(isCrouch ? 0.58 : -swing, 0, 0);
-      }
-    }
-
-    mirrorRoot.add(root);
-    return { root, update, triggerQuirk };
-  }
-
-  const mirrorAvatar = buildKidAmnesiaAvatar();
+  const mirrorAvatar = createArticulatedKidAvatar({
+    parent: mirrorRoot,
+    mode: 'mirror',
+    wrapMaterial: (m) => vault.getMirrorMaterial(m, mirrorBehindPlane)
+  });
 
   return {
     mirrorScene,

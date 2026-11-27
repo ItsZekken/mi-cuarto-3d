@@ -7,26 +7,29 @@ import {
   makeGoldenShagRugPBR,
   makeWovenCostenaFiberTex,
   makeSunflowersPaintingTex,
+  makeModernAbstractPaintingTex,
   makeTranslucentCurtainTex,
+  makeReindeerPillowTex,
+  makeContactShadowTex,
   getFabricWeaveNormalMap
 } from './textures.js';
 import { mergeStaticGeometries } from './optimizer.js';
 
 // =============================================================================
 // LIMINAL OVERCAST-AFTERNOON HOUSE EXTENSION (Visible ONLY in Play Mode "Habitar")
-// Models the complete house around the existing bedroom (X: 0..230, Z: 0..351):
-//   - Sala/Comedor (X: -775..-470) bathed in melancholic orange daylight from the
-//     sole yellow-orange curtained window, with white aluminum front door, blue
-//     2-piece L-sectional, golden shag rug, 2-ellipse glass coffee table, black
-//     wood+glass dining set, classic coastal wooden rocking chair (mecedora costeña),
-//     and antique filigree-framed sunflowers-on-blue painting.
-//   - 30 cm matte Venetian-plaster orange divider wall with pass-through opening.
-//   - Vertical-tiled (25x40 cm) + 7x30 cm decorative cenefa kitchen with opening
-//     fridge, 4-burner stove, working sink, and microwave.
-//   - Crackable Cuarto 2 (big bedroom next door).
-//   - Walkable ceramic-tiled Bathroom (working sink, dripping/working shower,
-//     flushable toilet, mirror) + Black-aluminum-door Patio (batea + 2 laundry
-//     poles under overcast grey sky) + Yellow-curtained Cuarto 3 at corridor end.
+// Photorealistically calibrated to the user's real reference photos:
+//   - Sala/Comedor: off-white plaster walls, 60x60 glossy ivory porcelain tiles,
+//     muted golden-ochre damask curtains, royal-cobalt channel-tufted chaise
+//     sectional with mustard & reindeer pillows + plush puppy + pet doghouse +
+//     boombox side table, antique-bronze golden shag rug, 4-leg twin-lobe black
+//     & clear glass coffee table with gold ornaments, modern 3-panel abstract
+//     painting behind the sofa, vertical portrait sunflowers painting on the
+//     opposite parallel wall (Z = 462), espresso wood + glossy glass dining set,
+//     and structurally exact coastal wooden rocking chair (mecedora costeña).
+//   - 30 cm matte aged golden-ochre Venetian-plaster divider wall with pass-through.
+//   - Kitchen: pale warm-grey 25x40 vertical tiles + terracotta/espresso square
+//     cenefa, Haceb matte-black top-freezer fridge with chrome vertical handle
+//     bars & water dispenser, 4-burner stove, sink, microwave, air fryers & blender.
 // =============================================================================
 
 export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
@@ -52,55 +55,72 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   }
 
   // ---------------------------------------------------------------------------
-  // 1. SHARED PROCEDURAL MATERIALS (All matte/authentic domestic finishes)
+  // 1. SHARED PHOTOREALISTIC PROCEDURAL MATERIALS (Desaturated real-world PBR)
   // ---------------------------------------------------------------------------
   const fabricNormal = getFabricWeaveNormalMap();
-  const venetianOrange = makeVenetianPlasterOrangePBR(2.2, 1.5);
+  const venetianOchre = makeVenetianPlasterOrangePBR(2.0, 1.5);
   const kitchenTile = makeKitchenTilePBR(4.0, 2.8);
   const kitchenCenefaTex = makeKitchenCenefaTex(6.0);
   const goldenRugPBR = makeGoldenShagRugPBR();
   const wovenFiber = makeWovenCostenaFiberTex();
   const sunflowersTex = makeSunflowersPaintingTex();
+  const modernAbstractTex = makeModernAbstractPaintingTex();
   const curtainTex = makeTranslucentCurtainTex();
+  const reindeerTex = makeReindeerPillowTex();
+  const contactShadowTex = makeContactShadowTex();
+
+  const contactShadowMat = new THREE.MeshBasicMaterial({
+    map: contactShadowTex,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false
+  });
+  function addContactShadow(cx, cz, w, d, opacity = 0.52, rotY = 0) {
+    const mat = opacity === 0.52 ? contactShadowMat : contactShadowMat.clone();
+    if (opacity !== 0.52) mat.opacity = opacity;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+    m.rotation.set(-Math.PI / 2, rotY, 0, 'YXZ');
+    m.position.set(cx, 0.08, cz);
+    houseGroup.add(m);
+    return m;
+  }
 
   const whiteWallMat = new THREE.MeshStandardMaterial({
-    color: '#eae8e3',
+    color: '#e5e3de',
     map: plasterClean.map,
     normalMap: plasterClean.normalMap,
-    normalScale: new THREE.Vector2(0.24, 0.24),
-    roughness: 0.92,
+    normalScale: new THREE.Vector2(0.18, 0.18),
+    roughness: 0.94,
     metalness: 0.0
   });
-  const ceilMat = new THREE.MeshStandardMaterial({ color: '#eceae5', roughness: 0.94 });
-  const baseboardMat = new THREE.MeshStandardMaterial({ color: '#dbd6cc', roughness: 0.45 });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: '#e6e5e0', roughness: 0.96 });
+  const baseboardMat = new THREE.MeshStandardMaterial({ color: '#d4d0c7', roughness: 0.42 });
+  // Exact same large-format square porcelain floor tiles as the bedroom (world-space X,Z UVs = seamless grout continuity across the entire house!)
   const floorTileMat = new THREE.MeshPhysicalMaterial({
-    color: '#e8e5df',
+    color: '#ffffff',
     map: floorPBR.map,
     normalMap: floorPBR.normalMap,
-    normalScale: new THREE.Vector2(0.36, 0.36),
-    roughness: 0.68,
-    clearcoat: 0.24,
-    clearcoatRoughness: 0.32
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: floorPBR.roughnessMap || null,
+    roughness: 0.85,
+    metalness: 0.02,
+    clearcoat: 0.34,
+    clearcoatRoughness: 0.32,
+    envMapIntensity: 0.48
   });
-  const bathFloorMat = new THREE.MeshPhysicalMaterial({
-    color: '#dfe5e8',
-    map: floorPBR.map,
-    normalMap: floorPBR.normalMap,
-    normalScale: new THREE.Vector2(0.32, 0.32),
-    roughness: 0.56,
-    clearcoat: 0.32,
-    clearcoatRoughness: 0.28
-  });
+  const bathFloorMat = floorTileMat;
   const patioFloorMat = new THREE.MeshStandardMaterial({
-    color: '#b7b4ad',
-    roughness: 0.88
+    color: '#a8a59e',
+    roughness: 0.90
   });
 
-  // Matte Venetian plaster orange (lost gloss -> high roughness, subtle 2-tone trowel visual texture)
+  // Matte aged golden-ochre Venetian plaster (lost gloss -> high roughness, subtle 2-tone trowel visual texture)
   const venetianOrangeMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    map: venetianOrange.map,
-    roughness: 0.82,
+    map: venetianOchre.map,
+    normalMap: venetianOchre.normalMap,
+    normalScale: new THREE.Vector2(0.18, 0.18),
+    roughness: 0.86,
     metalness: 0.0
   });
 
@@ -109,101 +129,128 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
     color: '#ffffff',
     map: kitchenTile.map,
     normalMap: kitchenTile.normalMap,
-    normalScale: new THREE.Vector2(0.45, 0.45),
-    roughness: 0.26,
-    clearcoat: 0.38,
-    clearcoatRoughness: 0.22
+    normalScale: new THREE.Vector2(0.38, 0.38),
+    roughness: 0.28,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.20
   });
   const cenefaMat = new THREE.MeshPhysicalMaterial({
     color: '#ffffff',
     map: kitchenCenefaTex,
-    roughness: 0.28,
-    clearcoat: 0.35
+    roughness: 0.26,
+    clearcoat: 0.42
   });
 
   const bathTileMat = new THREE.MeshPhysicalMaterial({
-    color: '#edf2f5',
+    color: '#e2e7ea',
     map: kitchenTile.map,
     normalMap: kitchenTile.normalMap,
-    normalScale: new THREE.Vector2(0.35, 0.35),
+    normalScale: new THREE.Vector2(0.32, 0.32),
     roughness: 0.28,
-    clearcoat: 0.36
+    clearcoat: 0.40
   });
 
+  // Deep royal-cobalt velvet microfiber sofa (desaturated photographic tone from photos 1, 2, 4)
   const blueSofaMat = new THREE.MeshPhysicalMaterial({
-    color: '#174b8c',
+    color: '#194173',
     normalMap: fabricNormal,
-    normalScale: new THREE.Vector2(0.48, 0.48),
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 0.88,
+    sheen: 0.65,
+    sheenColor: new THREE.Color('#3b6fa8'),
+    sheenRoughness: 0.68
+  });
+  const petrolChairCushionMat = new THREE.MeshPhysicalMaterial({
+    color: '#1a496f',
+    normalMap: fabricNormal,
+    normalScale: new THREE.Vector2(0.42, 0.42),
     roughness: 0.86,
-    sheen: 0.45,
-    sheenRoughness: 0.72
+    sheen: 0.55,
+    sheenColor: new THREE.Color('#3c789e'),
+    sheenRoughness: 0.70
   });
   const blackWoodMat = new THREE.MeshStandardMaterial({
-    color: '#17181c',
-    roughness: 0.36,
+    color: '#1e1a18',
+    roughness: 0.38,
     metalness: 0.04
   });
   const steelMat = new THREE.MeshStandardMaterial({
-    color: '#cfd6df',
-    roughness: 0.22,
+    color: '#cfd5dc',
+    roughness: 0.20,
     metalness: 0.88
   });
   const chromeMat = new THREE.MeshStandardMaterial({
-    color: '#e2e8f0',
-    roughness: 0.14,
+    color: '#dfe5ec',
+    roughness: 0.12,
     metalness: 0.94
   });
+  const antiqueGoldMat = new THREE.MeshStandardMaterial({
+    color: '#b49244',
+    roughness: 0.30,
+    metalness: 0.78
+  });
   const whiteAlumMat = new THREE.MeshStandardMaterial({
-    color: '#eef1f4',
-    roughness: 0.34,
-    metalness: 0.48
+    color: '#e5e8eb',
+    roughness: 0.36,
+    metalness: 0.42
   });
   const blackAlumMat = new THREE.MeshStandardMaterial({
-    color: '#181a1f',
-    roughness: 0.38,
-    metalness: 0.52
+    color: '#1a1c20',
+    roughness: 0.40,
+    metalness: 0.48
   });
   const frostedGlassMat = new THREE.MeshPhysicalMaterial({
-    color: '#cfd8e2',
-    emissive: '#aeb9c7',
-    emissiveIntensity: 0.26,
-    roughness: 0.42,
+    color: '#c9d2dc',
+    emissive: '#a6b0bc',
+    emissiveIntensity: 0.18,
+    roughness: 0.44,
     transparent: true,
-    opacity: 0.72
+    opacity: 0.74
   });
   const clearGlassMat = new THREE.MeshPhysicalMaterial({
-    color: '#dfecee',
-    roughness: 0.06,
-    metalness: 0.04,
+    color: '#d4e4e2',
+    roughness: 0.05,
+    metalness: 0.05,
     clearcoat: 1.0,
     transparent: true,
-    opacity: 0.30,
+    opacity: 0.26,
     depthWrite: false
   });
   const blackOpaqueGlassMat = new THREE.MeshPhysicalMaterial({
-    color: '#090b0f',
-    roughness: 0.07,
-    metalness: 0.14,
+    color: '#0b0d10',
+    roughness: 0.06,
+    metalness: 0.16,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.08
+    clearcoatRoughness: 0.06
   });
   const porcelainMat = new THREE.MeshPhysicalMaterial({
-    color: '#f4f6f8',
-    roughness: 0.16,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.12
+    color: '#eceee9',
+    roughness: 0.18,
+    clearcoat: 0.60,
+    clearcoatRoughness: 0.14
   });
   const waterMat = new THREE.MeshPhysicalMaterial({
-    color: '#c8e6f5',
+    color: '#c4e0ee',
     roughness: 0.08,
     transparent: true,
-    opacity: 0.56,
+    opacity: 0.54,
     depthWrite: false
   });
 
   // ---------------------------------------------------------------------------
   // 2. FLOORS, CEILINGS & WHITE STRUCTURAL ENVELOPE
   // ---------------------------------------------------------------------------
+  function applyWorldXZFloorUVs(geo) {
+    const posAttr = geo.attributes.position;
+    const uvAttr = geo.attributes.uv;
+    if (!posAttr || !uvAttr) return geo;
+    for (let i = 0; i < posAttr.count; i++) {
+      uvAttr.setXY(i, posAttr.getX(i), posAttr.getZ(i));
+    }
+    uvAttr.needsUpdate = true;
+    return geo;
+  }
+
   const floorParts = [
     // Main corridor (X = -775..385, Z = 361.8..462)
     { geo: new THREE.PlaneGeometry(1160, 100.4), pos: [-195, 0.02, 411.9], rot: [-Math.PI / 2, 0, 0] },
@@ -216,22 +263,14 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
     // Bedroom doorway throat continuation (X = 143..225, Z = 350.8..362.5)
     { geo: new THREE.PlaneGeometry(82, 12.2), pos: [184, 0.03, 356.5], rot: [-Math.PI / 2, 0, 0] },
     // Cuarto 3 dim floor (X = 385..545, Z = 0..462)
-    { geo: new THREE.PlaneGeometry(160, 462), pos: [465, 0.01, 231], rot: [-Math.PI / 2, 0, 0] }
+    { geo: new THREE.PlaneGeometry(160, 462), pos: [465, 0.01, 231], rot: [-Math.PI / 2, 0, 0] },
+    // Bathroom + vestibule floor (same large-format square porcelain tiles throughout the entire house!)
+    { geo: new THREE.PlaneGeometry(144, 235), pos: [313, 0.03, 117.5], rot: [-Math.PI / 2, 0, 0] },
+    { geo: new THREE.PlaneGeometry(75, 127), pos: [347.5, 0.03, 298.5], rot: [-Math.PI / 2, 0, 0] }
   ];
-  const mainFloorMesh = new THREE.Mesh(mergeStaticGeometries(floorParts), floorTileMat);
+  const mainFloorMesh = new THREE.Mesh(applyWorldXZFloorUVs(mergeStaticGeometries(floorParts)), floorTileMat);
   mainFloorMesh.receiveShadow = true;
   houseGroup.add(mainFloorMesh);
-
-  // Bathroom + vestibule tiled floor (starts at X = 241 outside bedroom's 11 cm right wall)
-  const bathFloorMesh = new THREE.Mesh(
-    mergeStaticGeometries([
-      { geo: new THREE.PlaneGeometry(144, 235), pos: [313, 0.03, 117.5], rot: [-Math.PI / 2, 0, 0] },
-      { geo: new THREE.PlaneGeometry(75, 127), pos: [347.5, 0.03, 298.5], rot: [-Math.PI / 2, 0, 0] }
-    ]),
-    bathFloorMat
-  );
-  bathFloorMesh.receiveShadow = true;
-  houseGroup.add(bathFloorMesh);
 
   // Patio concrete floor (X = 241..310, Z = 235..351)
   const patioFloor = new THREE.Mesh(new THREE.PlaneGeometry(69, 116), patioFloorMat);
@@ -466,11 +505,11 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   }
 
   const salaCurtainMat = new THREE.MeshStandardMaterial({
-    color: '#f0b248',
+    color: '#d4bd86',
     map: curtainTex,
-    emissive: '#e8982c',
-    emissiveIntensity: 0.72,
-    roughness: 0.88,
+    emissive: '#b88e42',
+    emissiveIntensity: 0.24,
+    roughness: 0.92,
     side: THREE.DoubleSide
   });
   const salaCurtainGroup = new THREE.Group();
@@ -484,54 +523,176 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   tagInteract(salaCurtainGroup, 'house_curtain_sala');
   houseGroup.add(salaCurtainGroup);
 
-  // 4C. Golden Long-Pile Shag Rug (Alfombra dorada de pelos largos)
+  // 4C. Antique Olive-Bronze Golden Long-Pile Shag Rug (Matched to photos 1 & 2)
   const shagRugMat = new THREE.MeshPhysicalMaterial({
-    color: '#d8ae4e',
+    color: '#b09658',
     map: goldenRugPBR.map,
     normalMap: goldenRugPBR.normalMap,
-    normalScale: new THREE.Vector2(1.4, 1.4),
-    roughness: 0.94,
-    sheen: 0.55,
-    sheenColor: new THREE.Color('#f0d486')
+    normalScale: new THREE.Vector2(1.5, 1.5),
+    roughness: 0.96,
+    sheen: 0.42,
+    sheenColor: new THREE.Color('#c8ae6c')
   });
-  const shagRug = new THREE.Mesh(new THREE.BoxGeometry(224, 1.8, 176), shagRugMat);
-  shagRug.position.set(-626, 0.9, 126);
+  const shagRug = new THREE.Mesh(new THREE.BoxGeometry(218, 2.2, 168), shagRugMat);
+  shagRug.position.set(-624, 1.1, 134);
   shagRug.receiveShadow = true;
   houseGroup.add(shagRug);
+  addContactShadow(-624, 134, 228, 178, 0.28);
 
-  // 4D. Blue 2-Piece L-Sectional Sofa (Muebles azules formando una L)
+  // 4D. Blue Velvet Chaise L-Sectional Sofa (Matched to Photo 1: vertical channel-tufted back, left 2-seat + right chaise!)
   const sofaParts = [
-    // Piece 1 (along back wall Z = 0, facing +Z): X = -742..-522, Z = 8..86
-    { geo: new THREE.BoxGeometry(218, 22, 76), pos: [-632, 16, 47] },       // base deck
-    { geo: new THREE.BoxGeometry(70, 14, 62), pos: [-702, 34, 52] },        // cushion 1
-    { geo: new THREE.BoxGeometry(70, 14, 62), pos: [-630, 34, 52] },        // cushion 2
-    { geo: new THREE.BoxGeometry(70, 14, 62), pos: [-558, 34, 52] },        // cushion 3
-    { geo: new THREE.BoxGeometry(218, 44, 18), pos: [-632, 48, 18] },       // rear backrest frame
-    { geo: new THREE.BoxGeometry(68, 36, 15), pos: [-702, 56, 29], rot: [-0.14, 0, 0] },
-    { geo: new THREE.BoxGeometry(68, 36, 15), pos: [-630, 56, 29], rot: [-0.14, 0, 0] },
-    { geo: new THREE.BoxGeometry(68, 36, 15), pos: [-558, 56, 29], rot: [-0.14, 0, 0] },
-    { geo: new THREE.BoxGeometry(16, 38, 76), pos: [-734, 38, 47] },        // left armrest
+    // Left 2-seat bench (X = -720..-606, Z = 12..90)
+    { geo: new THREE.BoxGeometry(114, 20, 74), pos: [-663, 18, 51] },       // base frame
+    { geo: new THREE.BoxGeometry(110, 13, 64), pos: [-663, 34.5, 56] },     // plush seat cushion
+    { geo: new THREE.BoxGeometry(16, 44, 76), pos: [-716, 36, 51], rot: [0, 0, 0.06] }, // slightly flared left arm
 
-    // Piece 2 (along divider side X = -476, facing -X): X = -558..-478, Z = 86..190
-    { geo: new THREE.BoxGeometry(78, 22, 104), pos: [-518, 16, 138] },      // base deck
-    { geo: new THREE.BoxGeometry(62, 14, 50), pos: [-524, 34, 112] },       // cushion 4
-    { geo: new THREE.BoxGeometry(62, 14, 50), pos: [-524, 34, 163] },       // cushion 5
-    { geo: new THREE.BoxGeometry(18, 44, 104), pos: [-487, 48, 138] },      // side backrest frame
-    { geo: new THREE.BoxGeometry(15, 36, 48), pos: [-498, 56, 112], rot: [0, 0, 0.14] },
-    { geo: new THREE.BoxGeometry(15, 36, 48), pos: [-498, 56, 163], rot: [0, 0, 0.14] },
-    { geo: new THREE.BoxGeometry(78, 38, 16), pos: [-518, 38, 184] }        // front armrest
+    // Right forward-extending chaise longue (X = -606..-530, Z = 12..166)
+    { geo: new THREE.BoxGeometry(74, 20, 152), pos: [-568, 18, 90] },       // chaise base deck
+    { geo: new THREE.BoxGeometry(72, 13, 146), pos: [-568, 34.5, 92] },     // plush chaise cushion
+    { geo: new THREE.BoxGeometry(16, 44, 78), pos: [-526, 36, 52], rot: [0, 0, -0.06] }, // right armrest
+
+    // Vertical channel-tufted backrest cushions (5 vertical ribs on main sofa + 3 on chaise, exact Photo 1 detail!)
+    { geo: new THREE.BoxGeometry(188, 42, 14), pos: [-624, 52, 19] }        // solid rear back shell
   ];
+  // 8 individual sculpted vertical channel ribs across backrest (creating real soft vertical creases!)
+  for (let i = 0; i < 8; i++) {
+    const rx = -700 + i * 21.6 + (i >= 5 ? 2.5 : 0);
+    sofaParts.push({
+      geo: new THREE.BoxGeometry(19.4, 42, 11.5),
+      pos: [rx, 56, 28],
+      rot: [-0.09, 0, 0]
+    });
+  }
   const sofaMesh = new THREE.Mesh(mergeStaticGeometries(sofaParts), blueSofaMat);
+  sofaMesh.castShadow = true;
   sofaMesh.receiveShadow = true;
   houseGroup.add(sofaMesh);
+  addContactShadow(-626, 56, 206, 94, 0.56);
+  addContactShadow(-568, 108, 90, 156, 0.54);
 
-  // Sofa dark feet
+  // Tapered angled dark espresso sofa feet
   const sofaFeetParts = [
-    [-736, 3, 14], [-736, 3, 80], [-528, 3, 14], [-486, 3, 92], [-486, 3, 184], [-552, 3, 184]
-  ].map((p) => ({ geo: new THREE.CylinderGeometry(2.4, 1.8, 6, 8), pos: p }));
+    [-718, 4, 18], [-718, 4, 84], [-610, 4, 84],
+    [-532, 4, 18], [-534, 4, 160], [-600, 4, 160]
+  ].map((p) => ({ geo: new THREE.CylinderGeometry(2.6, 1.7, 9, 8), pos: p }));
   houseGroup.add(new THREE.Mesh(mergeStaticGeometries(sofaFeetParts), blackWoodMat));
 
-  // 4E. Two-Ellipse Glass Coffee Table (Bottom: opaque black glass; Top: clear glass at offset angle; 2 silver steel legs piercing lower ellipse)
+  // Photo 1 Sofa Accessories: 2 Mustard-Gold Velvet Pillows + 1 White/Red Reindeer Pillow + Cream Plush Puppy in Pink Vest!
+  const mustardPillowMat = new THREE.MeshPhysicalMaterial({
+    color: '#9e7216',
+    normalMap: fabricNormal,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughness: 0.86,
+    sheen: 0.55,
+    sheenColor: new THREE.Color('#c89c36')
+  });
+  const reindeerPillowMat = new THREE.MeshStandardMaterial({
+    map: reindeerTex,
+    roughness: 0.88
+  });
+  const pillowGeo = new THREE.BoxGeometry(34, 32, 10);
+  const pMustard1 = new THREE.Mesh(pillowGeo, mustardPillowMat);
+  pMustard1.position.set(-694, 54, 40);
+  pMustard1.rotation.set(-0.22, 0.36, 0.14);
+  const pMustard2 = new THREE.Mesh(pillowGeo, mustardPillowMat);
+  pMustard2.position.set(-672, 53, 44);
+  pMustard2.rotation.set(-0.20, 0.22, 0.08);
+  const pReindeer = new THREE.Mesh(new THREE.BoxGeometry(33, 31, 10), reindeerPillowMat);
+  pReindeer.position.set(-645, 53, 46);
+  pReindeer.rotation.set(-0.18, -0.06, 0.12);
+  houseGroup.add(pMustard1, pMustard2, pReindeer);
+
+  // Cute cream plush puppy with brown floppy ears & pink vest sitting on the chaise (Photo 1!)
+  const puppyGroup = new THREE.Group();
+  puppyGroup.position.set(-560, 41, 46);
+  puppyGroup.rotation.y = -0.14;
+  const plushCreamMat = new THREE.MeshStandardMaterial({ color: '#ddd5c7', roughness: 0.95 });
+  const plushBrownMat = new THREE.MeshStandardMaterial({ color: '#4c2f1d', roughness: 0.92 });
+  const plushPinkMat = new THREE.MeshStandardMaterial({ color: '#be4f7e', roughness: 0.88 });
+  puppyGroup.add(
+    new THREE.Mesh(
+      mergeStaticGeometries([
+        { geo: new THREE.SphereGeometry(9.2, 12, 10), pos: [0, 21, 1] },            // head
+        { geo: new THREE.SphereGeometry(4.4, 10, 8), pos: [0, 18.5, 9.2], scale: [1.15, 0.82, 0.9] }, // muzzle
+        { geo: new THREE.SphereGeometry(5.2, 10, 8), pos: [-8.2, 4.5, 7.5], scale: [0.9, 0.75, 1.35] }, // paw L
+        { geo: new THREE.SphereGeometry(5.2, 10, 8), pos: [8.2, 4.5, 7.5], scale: [0.9, 0.75, 1.35] },  // paw R
+        { geo: new THREE.SphereGeometry(3.8, 10, 8), pos: [-9.2, 12, 3.2] },        // arm L
+        { geo: new THREE.SphereGeometry(3.8, 10, 8), pos: [9.2, 12, 3.2] }          // arm R
+      ]),
+      plushCreamMat
+    ),
+    new THREE.Mesh(
+      mergeStaticGeometries([
+        { geo: new THREE.SphereGeometry(4.6, 10, 8), pos: [-9.2, 20.5, 0.5], scale: [0.55, 1.45, 0.85], rot: [0, 0, 0.28] },
+        { geo: new THREE.SphereGeometry(4.6, 10, 8), pos: [9.2, 20.5, 0.5], scale: [0.55, 1.45, 0.85], rot: [0, 0, -0.28] },
+        { geo: new THREE.SphereGeometry(2.1, 8, 8), pos: [0, 19.6, 13.0], scale: [1.2, 0.8, 0.8] } // nose
+      ]),
+      plushBrownMat
+    ),
+    new THREE.Mesh(new THREE.CylinderGeometry(7.8, 9.6, 14, 12), plushPinkMat).translateY(9.2)
+  );
+  houseGroup.add(puppyGroup);
+
+  // White/grey plastic pet doghouse tucked left of the blue sofa (Photo 1!)
+  const doghouseGroup = new THREE.Group();
+  doghouseGroup.position.set(-751, 0, 58);
+  const dogPlasticMat = new THREE.MeshStandardMaterial({ color: '#c4c7cb', roughness: 0.62 });
+  const dogRoofMat = new THREE.MeshStandardMaterial({ color: '#a8acb2', roughness: 0.58 });
+  doghouseGroup.add(
+    new THREE.Mesh(
+      mergeStaticGeometries([
+        { geo: new THREE.BoxGeometry(42, 40, 52), pos: [0, 20, -2] },
+        { geo: new THREE.BoxGeometry(10, 36, 4), pos: [-16, 18, 25] },
+        { geo: new THREE.BoxGeometry(10, 36, 4), pos: [16, 18, 25] },
+        { geo: new THREE.BoxGeometry(42, 10, 4), pos: [0, 35, 25] }
+      ]),
+      dogPlasticMat
+    ),
+    new THREE.Mesh(
+      mergeStaticGeometries([
+        { geo: new THREE.BoxGeometry(27, 2.8, 58), pos: [-11.5, 45, 0], rot: [0, 0, 0.44] },
+        { geo: new THREE.BoxGeometry(27, 2.8, 58), pos: [11.5, 45, 0], rot: [0, 0, -0.44] }
+      ]),
+      dogRoofMat
+    ),
+    // Soft pink pet cushion inside opening
+    new THREE.Mesh(
+      new THREE.BoxGeometry(26, 4.5, 36),
+      new THREE.MeshStandardMaterial({ color: '#b44878', roughness: 0.94 })
+    ).translateY(3.2).translateZ(8)
+  );
+  houseGroup.add(doghouseGroup);
+  addContactShadow(-751, 58, 50, 64, 0.48);
+
+  // Small dark espresso round side table + black stereo boombox right of the chaise (Photo 1 & 2!)
+  const stereoGroup = new THREE.Group();
+  stereoGroup.position.set(-498, 0, 46);
+  stereoGroup.add(
+    new THREE.Mesh(
+      mergeStaticGeometries([
+        { geo: new THREE.CylinderGeometry(23, 23, 2.6, 20), pos: [0, 47, 0] },
+        { geo: new THREE.CylinderGeometry(1.8, 1.2, 46, 8), pos: [-13, 23, -10] },
+        { geo: new THREE.CylinderGeometry(1.8, 1.2, 46, 8), pos: [13, 23, -10] },
+        { geo: new THREE.CylinderGeometry(1.8, 1.2, 46, 8), pos: [-13, 23, 10] },
+        { geo: new THREE.CylinderGeometry(1.8, 1.2, 46, 8), pos: [13, 23, 10] }
+      ]),
+      blackWoodMat
+    ),
+    // Black stereo boombox
+    new THREE.Mesh(
+      new THREE.BoxGeometry(32, 20, 18),
+      new THREE.MeshStandardMaterial({ color: '#181a1e', roughness: 0.48, metalness: 0.2 })
+    ).translateY(58.5),
+    new THREE.Mesh(
+      new THREE.TorusGeometry(6.2, 0.45, 8, 20),
+      new THREE.MeshStandardMaterial({ color: '#8f2424', roughness: 0.4 })
+    ).translateY(57).translateZ(9.2)
+  );
+  houseGroup.add(stereoGroup);
+  addContactShadow(-498, 46, 52, 52, 0.44);
+
+  // 4E. Two-Tier Glass Coffee Table (Matched directly to Photos 1, 2, 4:
+  //     Large clear glass top oval + 4 brushed steel cylindrical legs + 2 overlapping offset opaque black glass lower ellipses + Photo 1 gold ornaments!)
   function makeEllipseSlabGeo(rx, rz, thickness) {
     const s = new THREE.Shape();
     s.absellipse(0, 0, rx, rz, 0, Math.PI * 2, false, 0);
@@ -548,140 +709,211 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   }
 
   const coffeeTableGroup = new THREE.Group();
-  coffeeTableGroup.position.set(-644, 1.8, 150);
+  coffeeTableGroup.position.set(-658, 2.2, 146);
 
-  const lowerEllipse = new THREE.Mesh(makeEllipseSlabGeo(41, 24, 1.4), blackOpaqueGlassMat);
-  lowerEllipse.position.y = 17.0;
-  lowerEllipse.rotation.y = -0.18;
+  // Two overlapping offset opaque black glass ellipses forming the signature double-lobe lower tier!
+  const lowerEllipseL = new THREE.Mesh(makeEllipseSlabGeo(28, 18.5, 1.2), blackOpaqueGlassMat);
+  lowerEllipseL.position.set(-14, 17.0, 4.5);
+  lowerEllipseL.rotation.y = 0.08;
+  const lowerEllipseR = new THREE.Mesh(makeEllipseSlabGeo(28, 18.5, 1.2), blackOpaqueGlassMat);
+  lowerEllipseR.position.set(14, 15.6, -4.5);
+  lowerEllipseR.rotation.y = -0.08;
 
-  const upperEllipse = new THREE.Mesh(makeEllipseSlabGeo(41, 24, 1.1), clearGlassMat);
-  upperEllipse.position.y = 42.0;
-  upperEllipse.rotation.y = 0.11;
+  const upperEllipse = new THREE.Mesh(makeEllipseSlabGeo(44, 26, 1.1), clearGlassMat);
+  upperEllipse.position.y = 41.5;
 
-  // Subtle green-tinted polished edge ring on the clear upper glass ellipse so its silhouette reads sharply!
+  // Subtle green tempered-glass edge rim on upper clear glass ellipse
   const upperRimPts = [];
-  for (let i = 0; i <= 48; i++) {
-    const a = (i / 48) * Math.PI * 2;
-    upperRimPts.push(new THREE.Vector3(Math.cos(a) * 41.2, 41.4, Math.sin(a) * 24.2));
+  for (let i = 0; i <= 52; i++) {
+    const a = (i / 52) * Math.PI * 2;
+    upperRimPts.push(new THREE.Vector3(Math.cos(a) * 44.2, 40.9, Math.sin(a) * 26.2));
   }
   const upperRim = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(upperRimPts),
-    new THREE.LineBasicMaterial({ color: '#9cc2c4', transparent: true, opacity: 0.65 })
+    new THREE.LineBasicMaterial({ color: '#8ab0ae', transparent: true, opacity: 0.58 })
   );
-  upperRim.rotation.y = 0.11;
 
-  // Two brushed silver steel/aluminum cylindrical legs piercing straight through the black ellipse up to the clear top
-  const tableLegs = new THREE.Mesh(
+  // 4 brushed silver chrome cylindrical legs piercing the 2 overlapping black glass shelves up to stainless steel pucks
+  const legCoords = [
+    [-33, 5], [-4, 14], [4, -14], [33, -5]
+  ];
+  const legParts = [];
+  legCoords.forEach(([lx, lz]) => {
+    legParts.push(
+      { geo: new THREE.CylinderGeometry(2.1, 2.1, 40.8, 16), pos: [lx, 20.4, lz] },
+      { geo: new THREE.CylinderGeometry(3.2, 3.2, 1.8, 16), pos: [lx, 16.3, lz] },
+      { geo: new THREE.CylinderGeometry(3.4, 3.4, 0.9, 16), pos: [lx, 41.3, lz] }
+    );
+  });
+  const tableLegs = new THREE.Mesh(mergeStaticGeometries(legParts), chromeMat);
+
+  // Photo 1 Coffee Table Ornaments: Golden Yoga Figurine (left), Speckled Pink Vase + Peach-Gold Florals (center), Golden Elephant (right), White Bunny & Trinket Box (lower shelf)
+  const goldOrnaments = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.CylinderGeometry(2.5, 2.5, 41.0, 16), pos: [-17.5, 20.5, 3.0] },
-      { geo: new THREE.CylinderGeometry(2.5, 2.5, 41.0, 16), pos: [17.5, 20.5, -3.0] },
-      // Collars at lower black ellipse pass-through & support discs under top glass
-      { geo: new THREE.CylinderGeometry(3.8, 3.8, 2.2, 16), pos: [-17.5, 16.3, 3.0] },
-      { geo: new THREE.CylinderGeometry(3.8, 3.8, 2.2, 16), pos: [17.5, 16.3, -3.0] },
-      { geo: new THREE.CylinderGeometry(4.4, 4.4, 1.0, 16), pos: [-17.5, 40.7, 3.0] },
-      { geo: new THREE.CylinderGeometry(4.4, 4.4, 1.0, 16), pos: [17.5, 40.7, -3.0] },
-      { geo: new THREE.CylinderGeometry(4.0, 4.5, 1.2, 16), pos: [-17.5, 0.6, 3.0] },
-      { geo: new THREE.CylinderGeometry(4.0, 4.5, 1.2, 16), pos: [17.5, 0.6, -3.0] }
+      // Golden meditating yoga figurine (left)
+      { geo: new THREE.CylinderGeometry(5.5, 6.2, 3.0, 12), pos: [-22, 43.0, 1] },
+      { geo: new THREE.CylinderGeometry(2.0, 3.2, 9.5, 10), pos: [-22, 49.0, 1] },
+      { geo: new THREE.SphereGeometry(2.2, 10, 8), pos: [-22, 55.6, 1] },
+      // Golden ornate elephant figurine (right)
+      { geo: new THREE.SphereGeometry(5.4, 12, 10), pos: [16, 48.0, 2], scale: [1.3, 0.95, 0.78] },
+      { geo: new THREE.SphereGeometry(3.6, 10, 8), pos: [10.5, 51.0, 2] },
+      { geo: new THREE.CylinderGeometry(1.1, 0.8, 7.5, 8), pos: [6.8, 54.0, 2], rot: [0, 0, 0.55] }, // raised trunk
+      { geo: new THREE.CylinderGeometry(1.2, 1.1, 6.5, 8), pos: [12, 44.5, 0.2] },
+      { geo: new THREE.CylinderGeometry(1.2, 1.1, 6.5, 8), pos: [19.5, 44.5, 0.2] },
+      { geo: new THREE.CylinderGeometry(1.2, 1.1, 6.5, 8), pos: [12, 44.5, 3.8] },
+      { geo: new THREE.CylinderGeometry(1.2, 1.1, 6.5, 8), pos: [19.5, 44.5, 3.8] }
     ]),
-    steelMat
+    antiqueGoldMat
   );
-  coffeeTableGroup.add(lowerEllipse, upperEllipse, upperRim, tableLegs);
+  const vaseMat = new THREE.MeshStandardMaterial({ color: '#c49da0', roughness: 0.44 });
+  const blossomMat = new THREE.MeshStandardMaterial({ color: '#dec08e', roughness: 0.82 });
+  const centerVase = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(3.2, 4.4, 15, 14), pos: [-3, 49.2, -1] },
+      { geo: new THREE.SphereGeometry(5.4, 12, 10), pos: [-3, 46.5, -1], scale: [1, 1.15, 1] }
+    ]),
+    vaseMat
+  );
+  const floralTwigs = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.DodecahedronGeometry(4.5, 0), pos: [-6, 63, -2] },
+      { geo: new THREE.DodecahedronGeometry(4.2, 0), pos: [1, 65, -1] },
+      { geo: new THREE.DodecahedronGeometry(3.8, 0), pos: [-2, 68, 2] },
+      { geo: new THREE.DodecahedronGeometry(3.4, 0), pos: [-9, 66, 1] },
+      { geo: new THREE.DodecahedronGeometry(3.2, 0), pos: [5, 62, 1] }
+    ]),
+    blossomMat
+  );
+  // Lower black glass shelf ornaments: tiny white porcelain bunny + small blue-gold trinket box
+  const whiteBunny = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.SphereGeometry(3.2, 10, 8), pos: [-21, 20.5, 8], scale: [0.9, 1.25, 1.1] },
+      { geo: new THREE.SphereGeometry(2.3, 10, 8), pos: [-21, 25.0, 9.5] },
+      { geo: new THREE.CylinderGeometry(0.6, 0.7, 3.8, 6), pos: [-22.1, 28.0, 9.2], rot: [0, 0, 0.15] },
+      { geo: new THREE.CylinderGeometry(0.6, 0.7, 3.8, 6), pos: [-19.9, 28.0, 9.2], rot: [0, 0, -0.15] }
+    ]),
+    porcelainMat
+  );
+  const trinketBox = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.6, 3.6, 4.2, 12),
+    new THREE.MeshStandardMaterial({ color: '#4c7596', roughness: 0.36, metalness: 0.25 })
+  );
+  trinketBox.position.set(12, 18.6, 2);
+
+  coffeeTableGroup.add(lowerEllipseL, lowerEllipseR, upperEllipse, upperRim, tableLegs, goldOrnaments, centerVase, floralTwigs, whiteBunny, trinketBox);
   tagInteract(coffeeTableGroup, 'house_coffee_table');
   houseGroup.add(coffeeTableGroup);
+  addContactShadow(-658, 146, 98, 62, 0.42);
 
-  // 4F. Sunflowers on Blue Painting in Antique Ornate Filigree Wooden Frame (on Z = 0 wall behind sectional!)
+  // 4F-1. MODERN 3-PANEL ABSTRACT CURVED PAINTING (Matched to Photo 1 — Mounted on Z = 0 wall behind the blue sofa!)
+  const modernPaintingGroup = new THREE.Group();
+  modernPaintingGroup.position.set(-624, 152, 2.2);
+  const espressoFrameMat = new THREE.MeshStandardMaterial({ color: '#241b16', roughness: 0.52, metalness: 0.04 });
+  const mw = 116;
+  const mh = 80;
+  const modernFrame = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(mw + 16, 7.5, 4.0), pos: [0, mh / 2 + 3.75, 0] },
+      { geo: new THREE.BoxGeometry(mw + 16, 7.5, 4.0), pos: [0, -mh / 2 - 3.75, 0] },
+      { geo: new THREE.BoxGeometry(7.5, mh + 16, 4.0), pos: [-mw / 2 - 3.75, 0, 0] },
+      { geo: new THREE.BoxGeometry(7.5, mh + 16, 4.0), pos: [mw / 2 + 3.75, 0, 0] },
+      // Two vertical espresso inner mullion bars creating the signature 3-panel triptych frame from Photo 1!
+      { geo: new THREE.BoxGeometry(2.6, mh + 1, 2.8), pos: [-mw / 6, 0, 1.1] },
+      { geo: new THREE.BoxGeometry(2.6, mh + 1, 2.8), pos: [mw / 6, 0, 1.1] }
+    ]),
+    espressoFrameMat
+  );
+  const modernCanvas = new THREE.Mesh(
+    new THREE.PlaneGeometry(mw, mh),
+    new THREE.MeshStandardMaterial({ map: modernAbstractTex, roughness: 0.78 })
+  );
+  modernCanvas.position.z = 1.0;
+  modernPaintingGroup.add(modernFrame, modernCanvas);
+  houseGroup.add(modernPaintingGroup);
+
+  // 4F-2. VERTICAL PORTRAIT SUNFLOWERS ON BLUE PAINTING (Matched to Photo 2 — Mounted on the OPPOSITE PARALLEL WALL Z = 460.2 facing -Z, cleanly centered right of Pilaster 1!)
   const paintingPivot = new THREE.Group();
-  paintingPivot.position.set(-632, 148, 2.2);
-  const antiqueWoodMat = new THREE.MeshStandardMaterial({ color: '#3b2414', roughness: 0.56, metalness: 0.08 });
-  const filigreeGoldMat = new THREE.MeshStandardMaterial({ color: '#9c7c3e', roughness: 0.42, metalness: 0.62 });
+  paintingPivot.position.set(-562, 148, 460.2);
+  paintingPivot.rotation.y = Math.PI; // Faces -Z directly across the Sala toward the blue sofa!
+  const antiqueWoodMat = new THREE.MeshStandardMaterial({ color: '#422a17', roughness: 0.54, metalness: 0.08 });
+  const filigreeGoldMat = new THREE.MeshStandardMaterial({ color: '#8f7238', roughness: 0.44, metalness: 0.58 });
 
-  const pw = 92;
-  const ph = 70;
+  const pw = 66;
+  const ph = 90;
   const frameOuter = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(pw + 12, 6.2, 4.2), pos: [0, ph / 2 + 3.1, 0] },
-      { geo: new THREE.BoxGeometry(pw + 12, 6.2, 4.2), pos: [0, -ph / 2 - 3.1, 0] },
-      { geo: new THREE.BoxGeometry(6.2, ph + 12, 4.2), pos: [-pw / 2 - 3.1, 0, 0] },
-      { geo: new THREE.BoxGeometry(6.2, ph + 12, 4.2), pos: [pw / 2 + 3.1, 0, 0] },
-      // Stepped inner carved molding
-      { geo: new THREE.BoxGeometry(pw + 4, 2.4, 5.2), pos: [0, ph / 2 + 1.0, 0.6] },
-      { geo: new THREE.BoxGeometry(pw + 4, 2.4, 5.2), pos: [0, -ph / 2 - 1.0, 0.6] },
-      { geo: new THREE.BoxGeometry(2.4, ph + 4, 5.2), pos: [-pw / 2 - 1.0, 0, 0.6] },
-      { geo: new THREE.BoxGeometry(2.4, ph + 4, 5.2), pos: [pw / 2 + 1.0, 0, 0.6] }
+      { geo: new THREE.BoxGeometry(pw + 12, 6.2, 4.0), pos: [0, ph / 2 + 3.1, 0] },
+      { geo: new THREE.BoxGeometry(pw + 12, 6.2, 4.0), pos: [0, -ph / 2 - 3.1, 0] },
+      { geo: new THREE.BoxGeometry(6.2, ph + 12, 4.0), pos: [-pw / 2 - 3.1, 0, 0] },
+      { geo: new THREE.BoxGeometry(6.2, ph + 12, 4.0), pos: [pw / 2 + 3.1, 0, 0] },
+      { geo: new THREE.BoxGeometry(pw + 4, 2.4, 5.0), pos: [0, ph / 2 + 1.0, 0.5] },
+      { geo: new THREE.BoxGeometry(pw + 4, 2.4, 5.0), pos: [0, -ph / 2 - 1.0, 0.5] },
+      { geo: new THREE.BoxGeometry(2.4, ph + 4, 5.0), pos: [-pw / 2 - 1.0, 0, 0.5] },
+      { geo: new THREE.BoxGeometry(2.4, ph + 4, 5.0), pos: [pw / 2 + 1.0, 0, 0.5] }
     ]),
     antiqueWoodMat
   );
-  // Sculpted antique filigree corner rosettes & mid-rail scrollwork ornaments
   const filigreeParts = [];
   [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy]) => {
     filigreeParts.push(
-      { geo: new THREE.TorusGeometry(3.4, 0.9, 8, 16), pos: [sx * (pw / 2 + 3.6), sy * (ph / 2 + 3.6), 2.3] },
-      { geo: new THREE.SphereGeometry(1.8, 10, 8), pos: [sx * (pw / 2 + 3.6), sy * (ph / 2 + 3.6), 2.6] },
-      { geo: new THREE.BoxGeometry(10, 1.4, 1.2), pos: [sx * (pw / 2 - 4), sy * (ph / 2 + 3.4), 2.3] },
-      { geo: new THREE.BoxGeometry(1.4, 10, 1.2), pos: [sx * (pw / 2 + 3.4), sy * (ph / 2 - 4), 2.3] }
+      { geo: new THREE.TorusGeometry(3.0, 0.8, 8, 14), pos: [sx * (pw / 2 + 3.4), sy * (ph / 2 + 3.4), 2.1] },
+      { geo: new THREE.SphereGeometry(1.5, 10, 8), pos: [sx * (pw / 2 + 3.4), sy * (ph / 2 + 3.4), 2.4] }
     );
   });
-  // Center rail filigree medallions + inner gold liner
   filigreeParts.push(
-    { geo: new THREE.TorusGeometry(2.8, 0.75, 8, 14), pos: [0, ph / 2 + 3.6, 2.3], scale: [2.2, 0.85, 1] },
-    { geo: new THREE.TorusGeometry(2.8, 0.75, 8, 14), pos: [0, -ph / 2 - 3.6, 2.3], scale: [2.2, 0.85, 1] },
-    { geo: new THREE.TorusGeometry(2.8, 0.75, 8, 14), pos: [-pw / 2 - 3.6, 0, 2.3], scale: [0.85, 2.2, 1] },
-    { geo: new THREE.TorusGeometry(2.8, 0.75, 8, 14), pos: [pw / 2 + 3.6, 0, 2.3], scale: [0.85, 2.2, 1] },
-    { geo: new THREE.BoxGeometry(pw + 1.4, 0.9, 1.2), pos: [0, ph / 2 + 0.3, 1.8] },
-    { geo: new THREE.BoxGeometry(pw + 1.4, 0.9, 1.2), pos: [0, -ph / 2 - 0.3, 1.8] },
-    { geo: new THREE.BoxGeometry(0.9, ph + 1.4, 1.2), pos: [-pw / 2 - 0.3, 0, 1.8] },
-    { geo: new THREE.BoxGeometry(0.9, ph + 1.4, 1.2), pos: [pw / 2 + 0.3, 0, 1.8] }
+    { geo: new THREE.BoxGeometry(pw + 1.4, 0.9, 1.2), pos: [0, ph / 2 + 0.3, 1.7] },
+    { geo: new THREE.BoxGeometry(pw + 1.4, 0.9, 1.2), pos: [0, -ph / 2 - 0.3, 1.7] },
+    { geo: new THREE.BoxGeometry(0.9, ph + 1.4, 1.2), pos: [-pw / 2 - 0.3, 0, 1.7] },
+    { geo: new THREE.BoxGeometry(0.9, ph + 1.4, 1.2), pos: [pw / 2 + 0.3, 0, 1.7] }
   );
   const frameFiligree = new THREE.Mesh(mergeStaticGeometries(filigreeParts), filigreeGoldMat);
   const paintingCanvas = new THREE.Mesh(
     new THREE.PlaneGeometry(pw, ph),
     new THREE.MeshStandardMaterial({ map: sunflowersTex, roughness: 0.78 })
   );
-  paintingCanvas.position.z = 1.2;
+  paintingCanvas.position.z = 1.1;
   paintingPivot.add(frameOuter, frameFiligree, paintingCanvas);
   tagInteract(paintingPivot, 'house_sunflowers');
   houseGroup.add(paintingPivot);
 
-  // 4G. Dining Table (Black wood top + glossy non-see-through glass plate resting on top) + 4 Black/Blue-Cushion Chairs
+  // 4G. Dining Table (Matched to Photo 3 & 4: Espresso wood square-ish table + dark glossy glass plate + 4 high-back solid-panel dark wood chairs with petrol-blue cushions!)
   const diningGroup = new THREE.Group();
-  diningGroup.position.set(-526, 0, 266);
+  diningGroup.position.set(-524, 0, 274);
 
   const diningWoodParts = [
-    // Solid black wood tabletop (102 x 70 cm, Y = 72..75.5)
-    { geo: new THREE.BoxGeometry(102, 3.6, 70), pos: [0, 73.5, 0] },
-    { geo: new THREE.BoxGeometry(92, 5.5, 60), pos: [0, 69.5, 0] },
-    // 4 tapered black wood legs
-    { geo: new THREE.BoxGeometry(5.5, 72, 5.5), pos: [-45, 36, -29] },
-    { geo: new THREE.BoxGeometry(5.5, 72, 5.5), pos: [45, 36, -29] },
-    { geo: new THREE.BoxGeometry(5.5, 72, 5.5), pos: [-45, 36, 29] },
-    { geo: new THREE.BoxGeometry(5.5, 72, 5.5), pos: [45, 36, 29] }
+    // Solid espresso wood tabletop (104 x 94 cm, Y = 72..75.6)
+    { geo: new THREE.BoxGeometry(104, 3.6, 94), pos: [0, 73.8, 0] },
+    { geo: new THREE.BoxGeometry(92, 6.0, 82), pos: [0, 69.2, 0] },
+    // 4 clean square espresso wood legs
+    { geo: new THREE.BoxGeometry(6.2, 72, 6.2), pos: [-46, 36, -41] },
+    { geo: new THREE.BoxGeometry(6.2, 72, 6.2), pos: [46, 36, -41] },
+    { geo: new THREE.BoxGeometry(6.2, 72, 6.2), pos: [-46, 36, 41] },
+    { geo: new THREE.BoxGeometry(6.2, 72, 6.2), pos: [46, 36, 41] }
   ];
   const diningCushionParts = [];
 
-  // 4 dining chairs: black wood legs & slatted backrest + blue cushion matching sectional
+  // 4 high-back solid-panel espresso chairs (Photo 4 design: tall solid panel backrest with clean outer rails!)
   const chairSpecs = [
-    { x: 0, z: -42, rotY: 0 },
-    { x: 0, z: 42, rotY: Math.PI },
-    { x: -58, z: 0, rotY: Math.PI / 2 },
-    { x: 58, z: 0, rotY: -Math.PI / 2 }
+    { x: 0, z: -50, rotY: 0 },
+    { x: 0, z: 50, rotY: Math.PI },
+    { x: -56, z: 0, rotY: Math.PI / 2 },
+    { x: 56, z: 0, rotY: -Math.PI / 2 }
   ];
   chairSpecs.forEach((cs) => {
     const cCos = Math.cos(cs.rotY);
     const cSin = Math.sin(cs.rotY);
     const toW = (lx, ly, lz) => [cs.x + lx * cCos + lz * cSin, ly, cs.z - lx * cSin + lz * cCos];
     const localWood = [
-      // 4 legs
-      { s: [3.2, 44, 3.2], p: [-17, 22, -16] },
-      { s: [3.2, 44, 3.2], p: [17, 22, -16] },
-      { s: [3.2, 92, 3.2], p: [-17, 46, -18] }, // rear uprights
-      { s: [3.2, 92, 3.2], p: [17, 46, -18] },
-      { s: [3.2, 44, 3.2], p: [-17, 22, 16] },
-      { s: [3.2, 44, 3.2], p: [17, 22, 16] },
-      // Seat rail & horizontal backrest slats
-      { s: [37, 3.2, 36], p: [0, 43, 0] },
-      { s: [35, 6.5, 2.2], p: [0, 88, -18] },
-      { s: [35, 5.2, 2.0], p: [0, 74, -18] },
-      { s: [35, 4.5, 2.0], p: [0, 61, -18] }
+      { s: [3.6, 44, 3.6], p: [-18, 22, -17] },
+      { s: [3.6, 44, 3.6], p: [18, 22, -17] },
+      { s: [3.8, 96, 3.6], p: [-18, 48, -19] }, // tall outer back stiles
+      { s: [3.8, 96, 3.6], p: [18, 48, -19] },
+      { s: [3.6, 44, 3.6], p: [-18, 22, 17] },
+      { s: [3.6, 44, 3.6], p: [18, 22, 17] },
+      { s: [39, 3.4, 38], p: [0, 43, 0] },
+      // Solid paneled backrest (Photo 4 signature!)
+      { s: [34, 48, 2.0], p: [0, 71, -19] },
+      { s: [38, 4.5, 3.4], p: [0, 95, -19] }
     ];
     localWood.forEach((part) => {
       diningWoodParts.push({
@@ -691,32 +923,38 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
       });
     });
     diningCushionParts.push({
-      geo: new THREE.BoxGeometry(36.5, 4.5, 35.5),
-      pos: toW(0, 46.8, 0.5),
+      geo: new THREE.BoxGeometry(38.5, 5.2, 37.5),
+      pos: toW(0, 47.0, 0.5),
       rot: [0, cs.rotY, 0]
     });
   });
 
-  diningGroup.add(new THREE.Mesh(mergeStaticGeometries(diningWoodParts), blackWoodMat));
-  diningGroup.add(new THREE.Mesh(mergeStaticGeometries(diningCushionParts), blueSofaMat));
+  const diningWoodMesh = new THREE.Mesh(mergeStaticGeometries(diningWoodParts), blackWoodMat);
+  diningWoodMesh.castShadow = true;
+  diningWoodMesh.receiveShadow = true;
+  diningGroup.add(diningWoodMesh);
+  diningGroup.add(new THREE.Mesh(mergeStaticGeometries(diningCushionParts), petrolChairCushionMat));
 
-  // Glass plate resting directly on top of the solid black wood tabletop (glossy glass reflection, non-see-through!)
+  // Glossy dark tempered glass plate resting directly atop the solid black wood tabletop (non-see-through reflection!)
   const tableGlassOverlay = new THREE.Mesh(
-    new THREE.BoxGeometry(103.6, 0.9, 71.6),
+    new THREE.BoxGeometry(105.6, 0.85, 95.6),
     new THREE.MeshPhysicalMaterial({
-      color: '#a8c2be',
-      roughness: 0.05,
-      metalness: 0.06,
+      color: '#1b2022',
+      roughness: 0.04,
+      metalness: 0.08,
       clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
       transparent: true,
-      opacity: 0.22
+      opacity: 0.38
     })
   );
-  tableGlassOverlay.position.y = 75.85;
+  tableGlassOverlay.position.y = 76.0;
   diningGroup.add(tableGlassOverlay);
   houseGroup.add(diningGroup);
+  addContactShadow(-532, 274, 138, 128, 0.48);
 
-  // 4H. Classic Colombian Coastal Rocking Chair (Mecedora Costeña — Spawn Seat!)
+  // 4H. COMPLETELY REBUILT, STRUCTURALLY COHERENT COLOMBIAN COASTAL ROCKING CHAIR (Mecedora Costeña!)
+  //     Every joint connects mathematically flush, with a continuous parametric curved woven fiber sling!
   const rockerRoot = new THREE.Group();
   rockerRoot.position.set(ROCKER_SPAWN.seatPos.x, 0, ROCKER_SPAWN.seatPos.z);
   rockerRoot.rotation.y = ROCKER_SPAWN.chairRotY;
@@ -725,76 +963,150 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   rockerRoot.add(rockerPivot);
 
   const rockerWoodMat = new THREE.MeshStandardMaterial({
-    color: '#9d7044',
-    roughness: 0.56,
-    metalness: 0.03
+    color: '#7c5836',
+    roughness: 0.52,
+    metalness: 0.02
   });
   const rockerFiberMat = new THREE.MeshStandardMaterial({
-    color: '#e6c57a',
+    color: '#d4ba7e',
     map: wovenFiber.map,
     alphaMap: wovenFiber.alphaMap,
-    alphaTest: 0.36,
-    roughness: 0.78,
+    alphaTest: 0.34,
+    roughness: 0.80,
     side: THREE.DoubleSide
   });
 
+  // Exact parametric spline for the continuous seat -> lumbar -> reclined backrest profile (in local YZ plane)
+  // Front waterfall edge at Z = -20, Y = 40 -> rear seat fold at Z = +16, Y = 38 -> arched top crest at Z = +28, Y = 104
+  const slingProfilePts = [
+    new THREE.Vector3(0, 39.2, -20.0),
+    new THREE.Vector3(0, 40.6, -12.0),
+    new THREE.Vector3(0, 39.8, 0.0),
+    new THREE.Vector3(0, 38.6, 13.5),
+    new THREE.Vector3(0, 41.2, 17.5),
+    new THREE.Vector3(0, 52.0, 19.8),
+    new THREE.Vector3(0, 68.0, 22.4),
+    new THREE.Vector3(0, 86.0, 25.4),
+    new THREE.Vector3(0, 104.0, 28.4)
+  ];
+  const slingCurve = new THREE.CatmullRomCurve3(slingProfilePts);
+
+  // Build exact curved woven fiber sling geometry directly from slingCurve (ZERO floating planes, ZERO protruding edges!)
+  function buildParametricWovenSling(halfWidth = 21.8, segU = 12, segV = 34) {
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+    for (let iv = 0; iv <= segV; iv++) {
+      const v = iv / segV;
+      const pt = slingCurve.getPoint(v);
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        const x = (u - 0.5) * 2 * halfWidth;
+        // Subtle ergonomic hammock dip (0.8 cm) in center of seat/back for realism!
+        const dip = Math.sin(u * Math.PI) * 0.7;
+        positions.push(x, pt.y - dip * (v < 0.45 ? 1.0 : 0.35), pt.z + dip * (v >= 0.45 ? 0.8 : 0.0));
+        uvs.push(u, v * 2.2);
+      }
+    }
+    const stride = segU + 1;
+    for (let iv = 0; iv < segV; iv++) {
+      for (let iu = 0; iu < segU; iu++) {
+        const a = iv * stride + iu;
+        const b = a + 1;
+        const c = a + stride;
+        const d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
   const rockerWoodParts = [];
-  [-24, 24].forEach((sx) => {
-    // Curved bottom wooden rocker runner (contacts floor at Z = 0, Y = 1.6)
+  const SIDE_X = 23.2;
+
+  [-SIDE_X, SIDE_X].forEach((sx) => {
+    // 1. Curved laminated wooden rocker runner touching floor cleanly at Y = 1.6, Z = 0
     const runnerCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(sx, 11.5, -36),
-      new THREE.Vector3(sx, 3.6, -18),
+      new THREE.Vector3(sx, 11.2, -37),
+      new THREE.Vector3(sx, 3.6, -19),
       new THREE.Vector3(sx, 1.6, 0),
-      new THREE.Vector3(sx, 3.8, 19),
-      new THREE.Vector3(sx, 13.0, 38)
+      new THREE.Vector3(sx, 3.6, 17),
+      new THREE.Vector3(sx, 12.2, 37)
     ]);
-    rockerWoodParts.push({ geo: new THREE.TubeGeometry(runnerCurve, 22, 1.65, 8, false) });
+    rockerWoodParts.push({ geo: new THREE.TubeGeometry(runnerCurve, 26, 1.65, 8, false) });
 
-    // Front leg & curved tall rear backrest upright
-    rockerWoodParts.push(
-      { geo: new THREE.CylinderGeometry(1.55, 1.7, 57, 10), pos: [sx, 33, -18], rot: [0.06, 0, 0] },
-      { geo: new THREE.CylinderGeometry(1.65, 1.75, 42, 10), pos: [sx, 23, 18], rot: [-0.08, 0, 0] }
-    );
-    const backPostCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(sx, 40, 18),
-      new THREE.Vector3(sx, 74, 25),
-      new THREE.Vector3(sx, 109, 31)
-    ]);
-    rockerWoodParts.push({ geo: new THREE.TubeGeometry(backPostCurve, 14, 1.55, 8, false) });
+    // 2. Clean turned vertical front leg from runner (Y=3.6, Z=-19) straight up to armrest bottom (Y=58.5, Z=-19)
+    rockerWoodParts.push({
+      geo: new THREE.CylinderGeometry(1.55, 1.75, 55.2, 10),
+      pos: [sx, 31.2, -19]
+    });
 
-    // Sculpted curved wooden armrest
-    const armCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(sx, 60, -21),
-      new THREE.Vector3(sx, 61.5, -4),
-      new THREE.Vector3(sx, 58, 21)
+    // 3. Rear leg + continuous steam-bent curved side stile rising from runner (Y=3.6, Z=17) through seat fold up to top crest (Y=104, Z=28.4)
+    const rearStileCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sx, 3.6, 17.0),
+      new THREE.Vector3(sx, 22.0, 17.0),
+      new THREE.Vector3(sx, 38.6, 17.4),
+      new THREE.Vector3(sx, 58.0, 20.6),
+      new THREE.Vector3(sx, 82.0, 24.6),
+      new THREE.Vector3(sx, 104.2, 28.4)
     ]);
-    rockerWoodParts.push({ geo: new THREE.TubeGeometry(armCurve, 12, 1.8, 8, false) });
+    rockerWoodParts.push({ geo: new THREE.TubeGeometry(rearStileCurve, 22, 1.65, 8, false) });
+
+    // 4. Side seat rail rigidly joining front leg (Z=-19, Y=40) to rear stile (Z=17.4, Y=38.6) along exact sling edge
+    const sideSeatCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sx, 39.2, -20.0),
+      new THREE.Vector3(sx, 40.6, -12.0),
+      new THREE.Vector3(sx, 39.8, 0.0),
+      new THREE.Vector3(sx, 38.6, 17.4)
+    ]);
+    rockerWoodParts.push({ geo: new THREE.TubeGeometry(sideSeatCurve, 12, 1.55, 8, false) });
+
+    // 5. Flat sculpted wooden paddle armrest resting cleanly atop front post (Y=59.2, Z=-21) & pinned cleanly into rear stile (Y=58.0, Z=20.6)
+    rockerWoodParts.push({
+      geo: new THREE.BoxGeometry(5.2, 2.2, 43.0),
+      pos: [sx, 59.0, 0.2],
+      rot: [0.03, 0, 0]
+    });
+    // Rounded front armrest scroll tip
+    rockerWoodParts.push({
+      geo: new THREE.CylinderGeometry(2.6, 2.6, 2.2, 12),
+      pos: [sx, 59.6, -21.2]
+    });
   });
-  // Horizontal stretchers, seat rails & arched top crest rail
+
+  // Cross rails, arched top crest rail & lower stretchers locking left & right frames rigidly together
   const crestCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-24, 108, 31),
-    new THREE.Vector3(0, 114.5, 32),
-    new THREE.Vector3(24, 108, 31)
+    new THREE.Vector3(-SIDE_X, 104.2, 28.4),
+    new THREE.Vector3(0, 109.5, 29.2),
+    new THREE.Vector3(SIDE_X, 104.2, 28.4)
   ]);
   rockerWoodParts.push(
-    { geo: new THREE.TubeGeometry(crestCurve, 14, 1.85, 8, false) },
-    { geo: new THREE.CylinderGeometry(1.3, 1.3, 48, 8), pos: [0, 42, -18], rot: [0, 0, Math.PI / 2] },
-    { geo: new THREE.CylinderGeometry(1.3, 1.3, 48, 8), pos: [0, 40, 18], rot: [0, 0, Math.PI / 2] },
-    { geo: new THREE.CylinderGeometry(1.1, 1.1, 48, 8), pos: [0, 16, -16], rot: [0, 0, Math.PI / 2] },
-    { geo: new THREE.CylinderGeometry(1.1, 1.1, 48, 8), pos: [0, 16, 16], rot: [0, 0, Math.PI / 2] }
+    { geo: new THREE.TubeGeometry(crestCurve, 16, 1.9, 8, false) },
+    // Front seat waterfall rail
+    { geo: new THREE.CylinderGeometry(1.5, 1.5, SIDE_X * 2, 10), pos: [0, 39.2, -20.0], rot: [0, 0, Math.PI / 2] },
+    // Rear seat fold rail
+    { geo: new THREE.CylinderGeometry(1.4, 1.4, SIDE_X * 2, 10), pos: [0, 38.6, 17.4], rot: [0, 0, Math.PI / 2] },
+    // Lower front & rear structural stretchers
+    { geo: new THREE.CylinderGeometry(1.15, 1.15, SIDE_X * 2, 8), pos: [0, 17.5, -19.0], rot: [0, 0, Math.PI / 2] },
+    { geo: new THREE.CylinderGeometry(1.15, 1.15, SIDE_X * 2, 8), pos: [0, 17.5, 17.0], rot: [0, 0, Math.PI / 2] },
+    { geo: new THREE.CylinderGeometry(1.05, 1.05, SIDE_X * 2, 8), pos: [0, 8.5, 0.0], rot: [0, 0, Math.PI / 2] }
   );
-  rockerPivot.add(new THREE.Mesh(mergeStaticGeometries(rockerWoodParts), rockerWoodMat));
 
-  // Woven synthetic yellowish-tan seat & reclined backrest (with real tiny holes!)
-  const rockerSeat = new THREE.Mesh(new THREE.PlaneGeometry(45, 38), rockerFiberMat);
-  rockerSeat.rotation.x = -Math.PI / 2 + 0.05;
-  rockerSeat.position.set(0, 41.5, 0);
-  const rockerBack = new THREE.Mesh(new THREE.PlaneGeometry(45, 67), rockerFiberMat);
-  rockerBack.rotation.x = -0.20;
-  rockerBack.position.set(0, 74, 24.5);
-  rockerPivot.add(rockerSeat, rockerBack);
+  const rockerFrameMesh = new THREE.Mesh(mergeStaticGeometries(rockerWoodParts), rockerWoodMat);
+  rockerFrameMesh.castShadow = true;
+  rockerFrameMesh.receiveShadow = true;
+  const rockerSlingMesh = new THREE.Mesh(buildParametricWovenSling(22.4, 14, 34), rockerFiberMat);
+  rockerSlingMesh.castShadow = true;
+  rockerSlingMesh.receiveShadow = true;
+  rockerPivot.add(rockerFrameMesh, rockerSlingMesh);
   tagInteract(rockerRoot, 'house_rocker');
   houseGroup.add(rockerRoot);
+  addContactShadow(ROCKER_SPAWN.seatPos.x, ROCKER_SPAWN.seatPos.z, 62, 84, 0.40, ROCKER_SPAWN.chairRotY);
 
   // ---------------------------------------------------------------------------
   // 5. COCINA (X = -440..-295, Z = 0..351) — 25x40 VERTICAL TILES + 7x30 CENEFA
@@ -889,40 +1201,86 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   tagInteract(kSinkGroup, 'house_kitchen_sink');
   houseGroup.add(kSinkGroup);
 
-  // Microwave (Microondas) on counter (X = -322, Z = 205)
+  // Kitchen Counter Appliances (Matched to Photos 3 & 4: white air fryer on pass-through, black air fryer, blender, microwave)
   const microwaveGroup = new THREE.Group();
   microwaveGroup.position.set(-322, 104, 205);
-  const mwBody = new THREE.Mesh(new THREE.BoxGeometry(34, 28, 46), new THREE.MeshStandardMaterial({ color: '#dde1e6', roughness: 0.34, metalness: 0.25 }));
-  const mwWindowMat = new THREE.MeshStandardMaterial({ color: '#14171d', emissive: '#ffcf7a', emissiveIntensity: 0.0, roughness: 0.16 });
+  const mwBody = new THREE.Mesh(new THREE.BoxGeometry(34, 28, 46), new THREE.MeshStandardMaterial({ color: '#c8ccd0', roughness: 0.36, metalness: 0.28 }));
+  const mwWindowMat = new THREE.MeshStandardMaterial({ color: '#14171d', emissive: '#e8b96a', emissiveIntensity: 0.0, roughness: 0.14 });
   const mwWindow = new THREE.Mesh(new THREE.BoxGeometry(1.2, 18, 30), mwWindowMat);
   mwWindow.position.set(-16.8, 0, -4);
   microwaveGroup.add(mwBody, mwWindow);
   tagInteract(microwaveGroup, 'house_microwave');
   houseGroup.add(microwaveGroup);
 
-  // Refrigerator (Nevera) near corridor mouth (X = -327, Z = 310, facing -X into kitchen)
+  // Blender on main counter + white & black air fryers resting on the pass-through bar (Photos 3 & 4!)
+  const applianceBlackMat = new THREE.MeshStandardMaterial({ color: '#1f2126', roughness: 0.36, metalness: 0.16 });
+  const applianceWhiteMat = new THREE.MeshStandardMaterial({ color: '#dcdad5', roughness: 0.32, metalness: 0.08 });
+  const counterProps = new THREE.Group();
+  counterProps.add(
+    // White rounded air fryer on north end of pass-through counter (Photo 4)
+    new THREE.Mesh(new THREE.CylinderGeometry(11, 12, 26, 16), applianceWhiteMat).translateX(-455).translateY(133.5).translateZ(88),
+    new THREE.Mesh(new THREE.BoxGeometry(12, 14, 16), applianceBlackMat).translateX(-447).translateY(131).translateZ(88),
+    // Black matte air fryer on south end of pass-through counter (Photo 4)
+    new THREE.Mesh(new THREE.CylinderGeometry(12, 13, 25, 16), applianceBlackMat).translateX(-455).translateY(133).translateZ(264),
+    // Blender base & glass pitcher near kitchen sink (Photos 3 & 4)
+    new THREE.Mesh(new THREE.CylinderGeometry(7.2, 8.2, 12, 14), applianceBlackMat).translateX(-318).translateY(95.2).translateZ(168),
+    new THREE.Mesh(new THREE.CylinderGeometry(6.8, 5.2, 20, 14), clearGlassMat).translateX(-318).translateY(111).translateZ(168),
+    new THREE.Mesh(new THREE.CylinderGeometry(7.0, 7.0, 2.2, 14), applianceBlackMat).translateX(-318).translateY(121.5).translateZ(168)
+  );
+  houseGroup.add(counterProps);
+
+  // STOCK-PHOTO HACEB MATTE-BLACK TOP-FREEZER REFRIGERATOR (Matched directly to reference photo 5!)
+  // Dark brushed charcoal-black steel, contoured left-side recessed pocket handle with bright chrome bars,
+  // centered recessed matte-black water dispenser & tiny oval metallic brand badge on top-right!
   const fridgeGroup = new THREE.Group();
   fridgeGroup.position.set(-327, 0, 310);
-  const fridgeMat = new THREE.MeshPhysicalMaterial({ color: '#e6eaee', roughness: 0.24, metalness: 0.18, clearcoat: 0.42 });
-  const fridgeInnerMat = new THREE.MeshStandardMaterial({ color: '#d8eaf5', emissive: '#8cc9f0', emissiveIntensity: 0.0, roughness: 0.55 });
+  const fridgeBlackSteelMat = new THREE.MeshPhysicalMaterial({
+    color: '#25272b',
+    roughness: 0.34,
+    metalness: 0.62,
+    clearcoat: 0.38,
+    clearcoatRoughness: 0.28
+  });
+  const fridgeRecessMat = new THREE.MeshStandardMaterial({
+    color: '#141619',
+    roughness: 0.50,
+    metalness: 0.35
+  });
+  const fridgeInnerMat = new THREE.MeshStandardMaterial({
+    color: '#d4e6f2',
+    emissive: '#82bfe6',
+    emissiveIntensity: 0.0,
+    roughness: 0.52
+  });
 
-  // Hollow fridge cabinet so opening the door reveals sparse liminal items & cold glow!
+  // Hollow dark charcoal cabinet + adjustable leveling feet
   const fridgeCabinet = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(6, 174, 62), pos: [27, 87, 0] },      // rear wall
-      { geo: new THREE.BoxGeometry(58, 174, 4), pos: [1, 87, -29] },     // side
-      { geo: new THREE.BoxGeometry(58, 174, 4), pos: [1, 87, 29] },      // side
-      { geo: new THREE.BoxGeometry(58, 5, 62), pos: [1, 2.5, 0] },       // bottom
-      { geo: new THREE.BoxGeometry(58, 5, 62), pos: [1, 171.5, 0] },     // top
-      { geo: new THREE.BoxGeometry(56, 4, 58), pos: [1, 126, 0] }        // freezer divider
+      { geo: new THREE.BoxGeometry(6, 174, 62), pos: [27, 89, 0] },      // rear wall
+      { geo: new THREE.BoxGeometry(58, 174, 4), pos: [1, 89, -29] },     // north side
+      { geo: new THREE.BoxGeometry(58, 174, 4), pos: [1, 89, 29] },      // south side
+      { geo: new THREE.BoxGeometry(58, 5, 62), pos: [1, 4.5, 0] },       // bottom
+      { geo: new THREE.BoxGeometry(58, 5, 62), pos: [1, 173.5, 0] },     // top
+      { geo: new THREE.BoxGeometry(56, 4, 58), pos: [1, 124, 0] }        // freezer divider
     ]),
-    fridgeMat
+    fridgeBlackSteelMat
   );
-  const fridgeBackGlow = new THREE.Mesh(new THREE.PlaneGeometry(54, 118), fridgeInnerMat);
+  fridgeCabinet.castShadow = true;
+  fridgeCabinet.receiveShadow = true;
+  const fridgeFeet = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(2.0, 2.4, 2.6, 10), pos: [-22, 1.3, -24] },
+      { geo: new THREE.CylinderGeometry(2.0, 2.4, 2.6, 10), pos: [-22, 1.3, 24] },
+      { geo: new THREE.CylinderGeometry(2.0, 2.4, 2.6, 10), pos: [22, 1.3, -24] },
+      { geo: new THREE.CylinderGeometry(2.0, 2.4, 2.6, 10), pos: [22, 1.3, 24] }
+    ]),
+    fridgeRecessMat
+  );
+  const fridgeBackGlow = new THREE.Mesh(new THREE.PlaneGeometry(54, 114), fridgeInnerMat);
   fridgeBackGlow.rotation.y = -Math.PI / 2;
   fridgeBackGlow.position.set(23.5, 64, 0);
 
-  // Sparse liminal fridge contents (shelves, water pitcher, 2 bottles, lonely tupperware)
+  // Sparse liminal fridge contents (glass shelves, water pitcher, bottle, lonely tupperware)
   const fridgeShelves = new THREE.Mesh(
     mergeStaticGeometries([
       { geo: new THREE.BoxGeometry(46, 1.2, 54), pos: [2, 42, 0] },
@@ -932,34 +1290,57 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   );
   const fridgeItems = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.CylinderGeometry(4.6, 5.2, 22, 12), pos: [4, 94, -12] }, // water pitcher
-      { geo: new THREE.CylinderGeometry(3.2, 3.2, 20, 10), pos: [-2, 93, 14] }, // bottle
-      { geo: new THREE.BoxGeometry(16, 7, 14), pos: [2, 46, 6] }                // lone tupperware
+      { geo: new THREE.CylinderGeometry(4.6, 5.2, 22, 12), pos: [4, 94, -12] },
+      { geo: new THREE.CylinderGeometry(3.2, 3.2, 20, 10), pos: [-2, 93, 14] },
+      { geo: new THREE.BoxGeometry(16, 7, 14), pos: [2, 46, 6] }
     ]),
-    new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.35 })
+    new THREE.MeshStandardMaterial({ color: '#c4cdd6', roughness: 0.36 })
   );
 
-  // Hinged refrigerator main door (hinge on +Z corridor-side edge opening ~116° so kitchen aisle stays unobstructed!)
+  // Hinged Haceb black-steel twin doors (hinged on +Z corridor-side edge opening ~116° cleanly out of the narrow aisle!)
   const fridgeDoorPivot = new THREE.Group();
   fridgeDoorPivot.position.set(-28, 0, 30);
   const fridgeDoorLeaf = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(5, 118, 61), pos: [-2.5, 63, -30] },
-      { geo: new THREE.BoxGeometry(5, 44, 61), pos: [-2.5, 149, -30] }
+      // Main lower refrigerator door (66% height) with contoured left-side vertical bevel
+      { geo: new THREE.BoxGeometry(5.2, 117, 61.5), pos: [-2.6, 62.5, -30] },
+      // Top freezer door (34% height) with clean horizontal shadow gap between doors
+      { geo: new THREE.BoxGeometry(5.2, 51, 61.5), pos: [-2.6, 148.5, -30] },
+      // Sculpted vertical handle pocket ridge on left-side edge (facing -X -> north -Z is left side of door!)
+      { geo: new THREE.BoxGeometry(1.8, 117, 11.5), pos: [-5.6, 62.5, -54.5] },
+      { geo: new THREE.BoxGeometry(1.8, 51, 11.5), pos: [-5.6, 148.5, -54.5] }
     ]),
-    fridgeMat
+    fridgeBlackSteelMat
   );
-  const fridgeHandles = new THREE.Mesh(
+  // Signature bright brushed chrome vertical pocket-handle trim strips + oval top-right Haceb badge (Photo 5!)
+  const fridgeChromeAccents = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(2.2, 28, 2.2), pos: [-6.0, 102, -55] },
-      { geo: new THREE.BoxGeometry(2.2, 18, 2.2), pos: [-6.0, 142, -55] }
+      // Lower long vertical chrome handle strip
+      { geo: new THREE.BoxGeometry(1.6, 56, 3.4), pos: [-6.4, 88, -48.2] },
+      // Upper freezer chrome handle strip
+      { geo: new THREE.BoxGeometry(1.6, 30, 3.4), pos: [-6.4, 142, -48.2] },
+      // Tiny metallic oval diamond brand badge on top-right corner of freezer door
+      { geo: new THREE.BoxGeometry(0.6, 2.2, 7.6), pos: [-5.4, 166.5, -9.5] },
+      // Water dispenser paddle chrome highlight
+      { geo: new THREE.BoxGeometry(0.8, 5.5, 4.4), pos: [-5.5, 102, -26] }
     ]),
-    steelMat
+    chromeMat
   );
-  fridgeDoorPivot.add(fridgeDoorLeaf, fridgeHandles);
-  fridgeGroup.add(fridgeCabinet, fridgeBackGlow, fridgeShelves, fridgeItems, fridgeDoorPivot);
+  // Centered recessed matte-black water dispenser housing + drip tray on main door (Photo 5!)
+  const fridgeDispenser = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(1.4, 24, 13.5), pos: [-5.1, 98, -26] },
+      { geo: new THREE.BoxGeometry(2.8, 2.2, 12.0), pos: [-5.9, 87.2, -26] }, // drip tray lip
+      { geo: new THREE.BoxGeometry(2.0, 2.6, 6.0), pos: [-5.6, 107.2, -26] }  // top spigot cap
+    ]),
+    fridgeRecessMat
+  );
+
+  fridgeDoorPivot.add(fridgeDoorLeaf, fridgeChromeAccents, fridgeDispenser);
+  fridgeGroup.add(fridgeCabinet, fridgeFeet, fridgeBackGlow, fridgeShelves, fridgeItems, fridgeDoorPivot);
   tagInteract(fridgeGroup, 'house_fridge');
   houseGroup.add(fridgeGroup);
+  addContactShadow(-327, 310, 72, 74, 0.55);
 
   // ---------------------------------------------------------------------------
   // 6. CUARTO 2 (Adjacent Big Bedroom, X = -295..-53) — Door Cracks ~18° Only
@@ -1179,11 +1560,11 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   houseGroup.add(r3Rod);
 
   const r3CurtainMat = new THREE.MeshStandardMaterial({
-    color: '#ecb048',
+    color: '#c8b27c',
     map: curtainTex,
-    emissive: '#d69028',
-    emissiveIntensity: 0.30,
-    roughness: 0.90,
+    emissive: '#8c6f38',
+    emissiveIntensity: 0.08,
+    roughness: 0.94,
     side: THREE.DoubleSide
   });
   const room3CurtainPivot = new THREE.Group();
@@ -1201,14 +1582,14 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
       { geo: new THREE.BoxGeometry(118, 42, 185), pos: [478, 21, 185] },
       { geo: new THREE.BoxGeometry(44, 72, 130), pos: [520, 36, 365] }
     ]),
-    new THREE.MeshStandardMaterial({ color: '#4b5059', roughness: 0.95 })
+    new THREE.MeshStandardMaterial({ color: '#454950', roughness: 0.96 })
   );
   houseGroup.add(room3Silhouette);
 
   // ---------------------------------------------------------------------------
   // 10. WALL LIGHT SWITCHES (1.50 m Height — Sala, Cocina, Baño) — Start OFF!
   // ---------------------------------------------------------------------------
-  const switchPlateMat = new THREE.MeshStandardMaterial({ color: '#f3f4f6', roughness: 0.3 });
+  const switchPlateMat = new THREE.MeshStandardMaterial({ color: '#ecebe6', roughness: 0.34 });
   function makeWallSwitch(x, z, rotY, interactId) {
     const g = new THREE.Group();
     g.position.set(x, 150, z);
@@ -1233,9 +1614,9 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   const swBath = makeWallSwitch(311.5, 254, Math.PI / 2, 'house_switch_bath');
 
   // Ceiling bulb fixtures (start unlit for dim overcast afternoon)
-  const bulbSalaMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', emissive: '#ffdfaa', emissiveIntensity: 0.0 });
-  const bulbKitchenMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', emissive: '#e8f4ff', emissiveIntensity: 0.0 });
-  const bulbBathMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', emissive: '#eef8ff', emissiveIntensity: 0.0 });
+  const bulbSalaMat = new THREE.MeshStandardMaterial({ color: '#dfe2e6', emissive: '#ffebd0', emissiveIntensity: 0.0 });
+  const bulbKitchenMat = new THREE.MeshStandardMaterial({ color: '#dfe2e6', emissive: '#ebf2fa', emissiveIntensity: 0.0 });
+  const bulbBathMat = new THREE.MeshStandardMaterial({ color: '#dfe2e6', emissive: '#edf5fc', emissiveIntensity: 0.0 });
   const bulbSala = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 1.2, 20), bulbSalaMat);
   bulbSala.position.set(-600, H - 0.8, 225);
   const bulbKitchen = new THREE.Mesh(new THREE.BoxGeometry(10, 2.2, 95), bulbKitchenMat);
@@ -1245,26 +1626,26 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   houseGroup.add(bulbSala, bulbKitchen, bulbBath);
 
   // ---------------------------------------------------------------------------
-  // 11. INVARIANT HOUSE POINT LIGHTS (0 shader recompiles; intensity = 0 when hidden)
+  // 11. INVARIANT HOUSE POINT LIGHTS (Photorealistic desaturated overcast daylight)
   // ---------------------------------------------------------------------------
-  // 1) Melancholic afternoon orange wash pouring through the yellow-orange Sala curtain
-  const salaOrangeLight = new THREE.PointLight('#e88a2e', 0, 740, 1.05);
-  salaOrangeLight.position.set(-720, 168, 223);
+  // 1) Soft melancholic overcast-afternoon amber light filtered through the ochre damask Sala curtain
+  const salaOrangeLight = new THREE.PointLight('#d8b27c', 0, 720, 1.15);
+  salaOrangeLight.position.set(-718, 168, 223);
 
-  // 2) Sala / Corridor ceiling fill (warm depressive orange bounce when OFF, indoor glow when ON)
-  const salaCeilingLight = new THREE.PointLight('#e5943c', 0, 620, 1.15);
-  salaCeilingLight.position.set(-575, H - 18, 255);
+  // 2) Sala / Corridor ceiling fill (soft muted warm-neutral daylight bounce when OFF, crisp indoor warm-white when ON)
+  const salaCeilingLight = new THREE.PointLight('#d6bc96', 0, 620, 1.2);
+  salaCeilingLight.position.set(-578, H - 18, 255);
 
-  // 3) Kitchen light (dim overcast spill when OFF, cool fluorescent when ON; shifts blue when fridge opens)
-  const kitchenLight = new THREE.PointLight('#dce6f0', 0, 480, 1.25);
+  // 3) Kitchen light (cool-neutral overcast spill when OFF, clean kitchen fluorescent when ON; shifts cool when fridge opens)
+  const kitchenLight = new THREE.PointLight('#d6dde6', 0, 480, 1.25);
   kitchenLight.position.set(-372, H - 20, 210);
 
   // 4) Pale overcast afternoon daylight spilling from the Patio skylight down the corridor
-  const patioSkyLight = new THREE.PointLight('#cad4e0', 0, 540, 1.2);
+  const patioSkyLight = new THREE.PointLight('#cbd2dc', 0, 560, 1.2);
   patioSkyLight.position.set(275, H - 16, 336);
 
   // 5) Bathroom ceiling light (dim overcast bounce when OFF, bright cool tile bulb when ON)
-  const bathLight = new THREE.PointLight('#d2e2ee', 0, 340, 1.3);
+  const bathLight = new THREE.PointLight('#cfdbe5', 0, 340, 1.3);
   bathLight.position.set(313, H - 18, 132);
 
   houseGroup.add(salaOrangeLight, salaCeilingLight, kitchenLight, patioSkyLight, bathLight);
@@ -1274,7 +1655,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   // ---------------------------------------------------------------------------
   let visible = false;
   const lightsOn = { sala: false, kitchen: false, bath: false };
-  let salaCurtainOpen = 0; // 0 = closed (full depressive orange), 1 = slightly parted
+  let salaCurtainOpen = 0; // 0 = closed (soft melancholic ochre cast), 1 = slightly parted
   let fridgeOpen = 0;
   let bathDoorOpen = 0;
   let room2DoorOpen = 0;
@@ -1290,47 +1671,47 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
       return;
     }
 
-    // Depressive orange sunlight through yellow-orange curtain bathing the Sala walls & floor
-    salaOrangeLight.color.set(salaCurtainOpen > 0.3 ? '#efa854' : '#e88224');
-    salaOrangeLight.intensity = 195 + salaCurtainOpen * 35;
+    // Subtle photographic overcast-amber afternoon daylight filtered through the ochre curtain
+    salaOrangeLight.color.set(salaCurtainOpen > 0.3 ? '#e4cfa8' : '#d8b47c');
+    salaOrangeLight.intensity = 152 + salaCurtainOpen * 28;
 
     // Sala ceiling switch
     if (lightsOn.sala) {
-      salaCeilingLight.color.set('#ffeacc');
-      salaCeilingLight.intensity = 105;
-      bulbSalaMat.emissiveIntensity = 2.6;
+      salaCeilingLight.color.set('#f7efe2');
+      salaCeilingLight.intensity = 104;
+      bulbSalaMat.emissiveIntensity = 2.4;
     } else {
-      salaCeilingLight.color.set('#e5943c');
-      salaCeilingLight.intensity = 64;
+      salaCeilingLight.color.set('#d8c2a0');
+      salaCeilingLight.intensity = 58;
       bulbSalaMat.emissiveIntensity = 0.0;
     }
 
     // Kitchen switch + fridge cold glow
     if (lightsOn.kitchen) {
-      kitchenLight.color.set('#eef6ff');
-      kitchenLight.intensity = 96;
-      bulbKitchenMat.emissiveIntensity = 2.4;
+      kitchenLight.color.set('#edf3fa');
+      kitchenLight.intensity = 88;
+      bulbKitchenMat.emissiveIntensity = 2.2;
     } else if (fridgeOpen > 0.15) {
-      kitchenLight.color.set('#a8daf8');
-      kitchenLight.intensity = 28 + fridgeOpen * 42;
+      kitchenLight.color.set('#a8d2ee');
+      kitchenLight.intensity = 24 + fridgeOpen * 38;
       bulbKitchenMat.emissiveIntensity = 0.0;
     } else {
-      kitchenLight.color.set('#cfd6df');
-      kitchenLight.intensity = 26;
+      kitchenLight.color.set('#cbd2dc');
+      kitchenLight.intensity = 24;
       bulbKitchenMat.emissiveIntensity = 0.0;
     }
-    fridgeInnerMat.emissiveIntensity = fridgeOpen * 1.9;
+    fridgeInnerMat.emissiveIntensity = fridgeOpen * 1.8;
 
     // Overcast grey patio daylight
-    patioSkyLight.intensity = 72 + patioDoorOpen * 20;
+    patioSkyLight.intensity = 68 + patioDoorOpen * 18;
 
     // Bathroom switch
     if (lightsOn.bath) {
-      bathLight.color.set('#eef7ff');
-      bathLight.intensity = 92;
-      bulbBathMat.emissiveIntensity = 2.5;
+      bathLight.color.set('#edf4fa');
+      bathLight.intensity = 84;
+      bulbBathMat.emissiveIntensity = 2.3;
     } else {
-      bathLight.color.set('#c4d0dc');
+      bathLight.color.set('#c4ced8');
       bathLight.intensity = 20 + bathDoorOpen * 12;
       bulbBathMat.emissiveIntensity = 0.0;
     }

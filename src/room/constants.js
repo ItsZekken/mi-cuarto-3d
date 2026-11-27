@@ -438,14 +438,15 @@ export function computeBoxWallClearances(minX, maxX, minZ, maxZ, cx, cz) {
 // =============================================================================
 export const ROCKER_SPAWN = {
   // Seated in the classic coastal wooden rocking chair (mecedora costeña)
-  // Facing -Z: white aluminum front door & orange-curtained window on POV left,
-  // blue L-sectional + golden shag rug + 2-ellipse glass table + sunflowers painting straight ahead,
-  // black glass-top dining table + matte orange Venetian-plaster kitchen pass-through on POV right.
-  seatPos: { x: -658.0, z: 324.0 },
+  // Facing -Z: white aluminum front door & ochre-curtained window on POV left,
+  // blue chaise sectional + antique-bronze shag rug + 2-tier glass coffee table + modern 3-panel painting straight ahead,
+  // espresso glass-top dining table + aged golden-ochre Venetian-plaster kitchen pass-through on POV right,
+  // and antique portrait sunflowers painting on the wall directly behind you (parallel & opposite to the sofa!).
+  seatPos: { x: -662.0, z: 332.0 },
   eyeY: 108.0,
-  lookAt: { x: -632.0, y: 126.0, z: 18.0 },
-  standPos: { x: -658.0, z: 382.0 },
-  chairRotY: -0.06
+  lookAt: { x: -630.0, y: 122.0, z: 18.0 },
+  standPos: { x: -662.0, z: 266.0 },
+  chairRotY: -0.08
 };
 
 export const HOUSE_LAYOUT = {
@@ -472,18 +473,21 @@ export const HOUSE_LAYOUT = {
 
 // Solid 2D OBB colliders inside the expanded house (cx, cz, hx, hz, rotY, tag?)
 export const HOUSE_OBB_COLLIDERS = [
-  // Blue 2-piece L-sectional sofa
-  { id: 'sofa_back', cx: -632, cz: 47, hx: 112, hz: 40, rotY: 0 },
-  { id: 'sofa_side', cx: -518, cz: 138, hx: 42, hz: 54, rotY: 0 },
-  // 2-ellipse glass coffee table
-  { id: 'coffee_table', cx: -644, cz: 150, hx: 45, hz: 28, rotY: -0.06 },
-  // Black wood + glass-top dining table + 4 blue-cushion chairs
-  { id: 'dining_set', cx: -526, cz: 266, hx: 60, hz: 46, rotY: 0 },
+  // Blue velvet chaise L-sectional sofa (Photo 1 layout: left 2-seat + right forward chaise)
+  { id: 'sofa_back', cx: -626, cz: 48, hx: 98, hz: 40, rotY: 0 },
+  { id: 'sofa_chaise', cx: -568, cz: 108, hx: 42, hz: 60, rotY: 0 },
+  // Left pet doghouse & right round stereo side table
+  { id: 'pet_doghouse', cx: -751, cz: 58, hx: 23, hz: 32, rotY: 0 },
+  { id: 'stereo_table', cx: -498, cz: 46, hx: 24, hz: 24, rotY: 0 },
+  // 2-tier glass coffee table (4 silver legs + 2 overlapping black lower ellipses)
+  { id: 'coffee_table', cx: -658, cz: 146, hx: 46, hz: 28, rotY: -0.05 },
+  // Espresso wood + dark glass-top dining table + 4 high-back blue-cushion chairs
+  { id: 'dining_set', cx: -524, cz: 274, hx: 56, hz: 54, rotY: 0 },
   // Mecedora costeña (skipped automatically while seated in it)
-  { id: 'rocker_chair', cx: ROCKER_SPAWN.seatPos.x, cz: ROCKER_SPAWN.seatPos.z, hx: 26, hz: 32, rotY: ROCKER_SPAWN.chairRotY, isRocker: true },
-  // 30 cm matte Venetian-plaster orange divider wall (Sala / Cocina)
+  { id: 'rocker_chair', cx: ROCKER_SPAWN.seatPos.x, cz: ROCKER_SPAWN.seatPos.z, hx: 27, hz: 35, rotY: ROCKER_SPAWN.chairRotY, isRocker: true },
+  // 30 cm matte golden-ochre Venetian-plaster divider wall (Sala / Cocina)
   { id: 'orange_divider', cx: -455, cz: 181, hx: 15.5, hz: 181, rotY: 0 },
-  // Kitchen L-return stove counter & main counter & fridge
+  // Kitchen L-return stove counter & main counter & Haceb black fridge
   { id: 'kitchen_stove_wing', cx: -396, cz: 29, hx: 44, hz: 29, rotY: 0 },
   { id: 'kitchen_counter', cx: -324, cz: 132, hx: 29, hz: 132, rotY: 0 },
   { id: 'kitchen_fridge', cx: -327, cz: 310, hx: 31, hz: 33, rotY: 0 },

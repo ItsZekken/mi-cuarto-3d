@@ -31,6 +31,7 @@ import {
 } from './room/optimizer.js';
 import { createSpatialOverlays } from './room/spatialOverlays.js';
 import { createFirstPersonController } from './room/firstPerson.js';
+import { createArticulatedKidAvatar } from './room/playerBody.js';
 import { createInteractiveAudio } from './room/interactiveAudio.js';
 import { createInteractablesSystem } from './room/interactables.js';
 import { createMobileTouchControls, isTouchDevice } from './room/mobileControls.js';
@@ -110,6 +111,8 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     vault
   });
   mirrorPortal.buildStaticShell(arch.shellGroup);
+  // World-space visible First-Person lower body & feet (visible when looking down in Play Mode; skipMirror=true)
+  const fpPlayerBody = createArticulatedKidAvatar({ parent: scene, mode: 'fp_world' });
 
   // Spatial X-Ray / Acoustics, Notes Manager & Sensory Studio
   const spatialOverlays = createSpatialOverlays(scene, { labelsLayer });
@@ -2075,6 +2078,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       fpHudEl.classList.add('hidden');
       if (mobileControls) mobileControls.setEnabled(false);
       interactiveAudio.silenceHouseAmbience();
+      fpPlayerBody.update({ visible: false });
       mirrorPortal.updatePlayerAvatar({ visible: false });
       arch.setHallwayVisible(false);
       arch.cutawayMode = 'auto';
@@ -4379,7 +4383,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
         timeSec: now * 0.001
       });
 
-      mirrorPortal.updatePlayerAvatar({
+      const avatarPayload = {
         visible: true,
         x: fpStateNow.pos.x,
         y: fpStateNow.eyeHeight,
@@ -4388,8 +4392,16 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
         pitch: fpStateNow.pitch,
         posture: fpStateNow.posture,
         speed: Math.max(fpStateNow.speed, fpStateNow.chairSpeed),
+        velX: fpStateNow.velX || 0,
+        velZ: fpStateNow.velZ || 0,
+        headBobPhase: fpStateNow.headBobPhase || 0,
+        rockAng: fpStateNow.rockAng || 0,
+        chairYaw: fpStateNow.chairYaw,
+        chairSpeed: fpStateNow.chairSpeed || 0,
         timeSec: now * 0.001
-      });
+      };
+      fpPlayerBody.update(avatarPayload);
+      mirrorPortal.updatePlayerAvatar(avatarPayload);
       if (mirrorPortal.isMirrorVisible(camera)) {
         const idleIntervalMs = Math.max(45, lastRenderMs * 3.0);
         if (camMoving || intMoving || (now - lastIdleMirrorMs) >= idleIntervalMs) {
