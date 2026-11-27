@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 import {
   WALKABLE_POLY,
-  HALLWAY_POLY,
-  WALKABLE_WITH_HALLWAY_POLY,
   HALLWAY_GEOM,
   DOOR_GEOM,
+  ROCKER_SPAWN,
+  HOUSE_LAYOUT,
+  HOUSE_OBB_COLLIDERS,
+  detectHouseZone,
   pointInPolygon,
   closestPointOnSegment,
   closestPointInPolygon
 } from './constants.js';
 
 // =============================================================================
-// PLAYABLE FIRST-PERSON ENGINE (Pointer Lock + WASD + Rolling Chair + Bed POV)
+// PLAYABLE FIRST-PERSON ENGINE (Pointer Lock + WASD + Rolling Chair + Bed POV + Liminal House)
 // Pure physical proximity gameplay with zero UI bloat.
 // =============================================================================
 
@@ -81,9 +83,76 @@ function buildPolyEdges(poly) {
   });
 }
 
-const EDGES_ROOM = buildPolyEdges(WALKABLE_POLY);
-const EDGES_HALLWAY = buildPolyEdges(HALLWAY_POLY);
-const EDGES_COMBINED = buildPolyEdges(WALKABLE_WITH_HALLWAY_POLY);
+function buildUnifiedHousePoly({ bedroomOpen = false, bathOpen = false } = {}) {
+  const pts = [
+    { x: HOUSE_LAYOUT.sala.minX, z: 0.0 },
+    { x: HOUSE_LAYOUT.sala.maxX, z: 0.0 },
+    { x: HOUSE_LAYOUT.sala.maxX, z: HOUSE_LAYOUT.corridorMinZ },
+    { x: HOUSE_LAYOUT.kitchen.minX, z: HOUSE_LAYOUT.corridorMinZ },
+    { x: HOUSE_LAYOUT.kitchen.minX, z: 0.0 },
+    { x: HOUSE_LAYOUT.kitchen.maxX, z: 0.0 },
+    { x: HOUSE_LAYOUT.kitchen.maxX, z: HOUSE_LAYOUT.corridorMinZ }
+  ];
+
+  if (bedroomOpen) {
+    const dl = HALLWAY_GEOM.framePoint(HALLWAY_GEOM.doorULeft, 0.0);
+    const dlOut = HALLWAY_GEOM.framePoint(HALLWAY_GEOM.doorULeft, HALLWAY_GEOM.nearOut);
+    const dr = HALLWAY_GEOM.framePoint(HALLWAY_GEOM.doorURight, 0.0);
+    const drOut = HALLWAY_GEOM.framePoint(HALLWAY_GEOM.doorURight, HALLWAY_GEOM.nearOut);
+    pts.push(
+      dlOut,
+      dl,
+      { x: 127.0, z: 350.8 },
+      { x: 127.0, z: 303.3 },
+      { x: 93.0,  z: 305.2 },
+      { x: 93.0,  z: 350.7 },
+      { x: 0.0,   z: 350.5 },
+      { x: 0.0,   z: 30.0 },
+      { x: 83.0,  z: 30.0 },
+      { x: 83.0,  z: 0.0 },
+      { x: 230.0, z: 0.0 },
+      { x: 230.0, z: 351.0 },
+      dr,
+      drOut
+    );
+  }
+
+  pts.push(
+    { x: HOUSE_LAYOUT.bathVestibule.minX, z: HOUSE_LAYOUT.corridorMinZ },
+    { x: HOUSE_LAYOUT.bathVestibule.minX, z: HOUSE_LAYOUT.bathDoor.z }
+  );
+
+  if (bathOpen) {
+    pts.push(
+      { x: HOUSE_LAYOUT.bathVestibule.minX, z: HOUSE_LAYOUT.bathDoor.z - 4.0 },
+      { x: HOUSE_LAYOUT.bathroom.minX, z: HOUSE_LAYOUT.bathDoor.z - 4.0 },
+      { x: HOUSE_LAYOUT.bathroom.minX, z: 0.0 },
+      { x: HOUSE_LAYOUT.bathroom.maxX, z: 0.0 }
+    );
+  } else {
+    pts.push({ x: HOUSE_LAYOUT.bathVestibule.maxX, z: HOUSE_LAYOUT.bathDoor.z });
+  }
+
+  pts.push(
+    { x: HOUSE_LAYOUT.corridorMaxX, z: HOUSE_LAYOUT.corridorMaxZ },
+    { x: HOUSE_LAYOUT.corridorMinX, z: HOUSE_LAYOUT.corridorMaxZ }
+  );
+  return pts;
+}
+
+const BATHROOM_CLOSED_POLY = [
+  { x: HOUSE_LAYOUT.bathroom.minX, z: 0.0 },
+  { x: HOUSE_LAYOUT.bathroom.maxX, z: 0.0 },
+  { x: HOUSE_LAYOUT.bathroom.maxX, z: HOUSE_LAYOUT.bathroom.maxZ },
+  { x: HOUSE_LAYOUT.bathroom.minX, z: HOUSE_LAYOUT.bathroom.maxZ }
+];
+
+const POLY_ROOM = { poly: WALKABLE_POLY, edges: buildPolyEdges(WALKABLE_POLY) };
+const POLY_BATH = { poly: BATHROOM_CLOSED_POLY, edges: buildPolyEdges(BATHROOM_CLOSED_POLY) };
+const POLY_HOUSE_00 = (() => { const p = buildUnifiedHousePoly({ bedroomOpen: false, bathOpen: false }); return { poly: p, edges: buildPolyEdges(p) }; })();
+const POLY_HOUSE_10 = (() => { const p = buildUnifiedHousePoly({ bedroomOpen: true, bathOpen: false }); return { poly: p, edges: buildPolyEdges(p) }; })();
+const POLY_HOUSE_01 = (() => { const p = buildUnifiedHousePoly({ bedroomOpen: false, bathOpen: true }); return { poly: p, edges: buildPolyEdges(p) }; })();
+const POLY_HOUSE_11 = (() => { const p = buildUnifiedHousePoly({ bedroomOpen: true, bathOpen: true }); return { poly: p, edges: buildPolyEdges(p) }; })();
 
 function clampPointToPoly(x, z, poly, edges, pad) {
   let rx = x;
@@ -253,46 +322,61 @@ export function createFirstPersonController({
   const _lookTarget = new THREE.Vector3();
   const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
+  let rockerPhase = 0;
+
   function getItemById(id) {
     return movableItems.find((m) => m && m.id === id) || null;
   }
 
-  function isPointInHallwaySide(x, z) {
-    const outDist = (x - HALLWAY_GEOM.origin.x) * DOOR_GEOM.outNx + (z - HALLWAY_GEOM.origin.z) * DOOR_GEOM.outNz;
-    return outDist > 4.5;
+  function isPointInBedroomInterior(x, z) {
+    return z <= 354.0 && x >= -54.0 && x <= 231.0;
   }
 
-  function resolveCollisions(nx, nz, radius, { ignoreChair = false, chairOnlyRoom = false } = {}) {
+  function isPointInBathroomInterior(x, z) {
+    return x >= 229.0 && x <= 386.0 && z <= 233.5;
+  }
+
+  function getActiveWalkPoly({ chairOnlyRoom = false } = {}) {
+    if (chairOnlyRoom) return POLY_ROOM;
+    const bedOpen = (arch ? (arch.doorOpen || 0) : 0) >= 0.35;
+    const bathOpen = (arch?.house ? (arch.house.bathDoorOpen || 0) : 0) >= 0.35;
+
+    if (!bedOpen && isPointInBedroomInterior(pos.x, pos.z)) {
+      return POLY_ROOM;
+    }
+    if (!bathOpen && isPointInBathroomInterior(pos.x, pos.z)) {
+      return POLY_BATH;
+    }
+    if (bedOpen && bathOpen) return POLY_HOUSE_11;
+    if (bedOpen && !bathOpen) return POLY_HOUSE_10;
+    if (!bedOpen && bathOpen) return POLY_HOUSE_01;
+    return POLY_HOUSE_00;
+  }
+
+  function resolveCollisions(nx, nz, radius, { ignoreChair = false, chairOnlyRoom = false, ignoreRocker = false } = {}) {
     let rx = nx;
     let rz = nz;
 
-    const doorOpen = arch ? (arch.doorOpen || 0) : 0;
-    const doorPassable = doorOpen >= 0.35;
+    const bedDoorOpen = arch ? (arch.doorOpen || 0) : 0;
+    const bathDoorOpen = arch?.house ? (arch.house.bathDoorOpen || 0) : 0;
+    const activePoly = getActiveWalkPoly({ chairOnlyRoom });
 
-    if (doorPassable && !chairOnlyRoom) {
-      const c = clampPointToPoly(rx, rz, WALKABLE_WITH_HALLWAY_POLY, EDGES_COMBINED, radius);
-      rx = c.x;
-      rz = c.z;
+    const c0 = clampPointToPoly(rx, rz, activePoly.poly, activePoly.edges, radius);
+    rx = c0.x;
+    rz = c0.z;
 
-      // Collide with actual physical open door leaf slab so you walk naturally around it!
-      const swingRad = doorOpen * (88 * Math.PI) / 180;
+    // Physical open bedroom door leaf slab push-out
+    if (bedDoorOpen >= 0.35 && !chairOnlyRoom) {
+      const swingRad = bedDoorOpen * (88 * Math.PI) / 180;
       const leafAngle = DOOR_GEOM.closedAngle + swingRad;
       const tipX = DOOR_GEOM.hinge.x + Math.cos(leafAngle) * (DOOR_GEOM.width - 2);
       const tipZ = DOOR_GEOM.hinge.z + Math.sin(leafAngle) * (DOOR_GEOM.width - 2);
       const dRes = pushCircleOutOfSegment(rx, rz, radius + 2.5, DOOR_GEOM.hinge.x, DOOR_GEOM.hinge.z, tipX, tipZ);
       rx = dRes.x;
       rz = dRes.z;
-    } else if (!chairOnlyRoom && isPointInHallwaySide(pos.x, pos.z)) {
-      const c = clampPointToPoly(rx, rz, HALLWAY_POLY, EDGES_HALLWAY, radius);
-      rx = c.x;
-      rz = c.z;
-    } else {
-      const c = clampPointToPoly(rx, rz, WALKABLE_POLY, EDGES_ROOM, radius);
-      rx = c.x;
-      rz = c.z;
     }
 
-    // Solid furniture collisions (skip rugs, high wall-mounts, closet doors on wall plane)
+    // Solid furniture collisions (bedroom movables + rest-of-house static OBBs)
     for (let pass = 0; pass < 2; pass++) {
       for (let i = 0; i < movableItems.length; i++) {
         const item = movableItems[i];
@@ -307,16 +391,13 @@ export function createFirstPersonController({
         const rotY = item.group.rotation.y || 0;
 
         if (item.id === 'desk') {
-          // Exact 2-rectangle L-desk decomposition so the concave sitting cutout stays 100% open!
           const cos = Math.cos(rotY);
           const sin = Math.sin(rotY);
-          // Back short wing: local x [-41..41], z [-80..-40] -> center (0, -60), half (41, 20)
           const w1x = gx + (0) * cos + (-60) * sin;
           const w1z = gz - (0) * sin + (-60) * cos;
           const r1 = pushCircleOutOfOBB(rx, rz, radius, w1x, w1z, 41, 20, rotY);
           rx = r1.x;
           rz = r1.z;
-          // Left long wing: local x [-41..14], z [-40..80] -> center (-13.5, 20), half (27.5, 60)
           const w2x = gx + (-13.5) * cos + (20) * sin;
           const w2z = gz - (-13.5) * sin + (20) * cos;
           const r2 = pushCircleOutOfOBB(rx, rz, radius, w2x, w2z, 27.5, 60, rotY);
@@ -344,26 +425,32 @@ export function createFirstPersonController({
         rz = res.z;
       }
 
-      // Re-clamp to walkable boundary after furniture push-out
-      if (doorPassable && !chairOnlyRoom) {
-        const c = clampPointToPoly(rx, rz, WALKABLE_WITH_HALLWAY_POLY, EDGES_COMBINED, radius);
-        rx = c.x;
-        rz = c.z;
-      } else if (!chairOnlyRoom && isPointInHallwaySide(pos.x, pos.z)) {
-        const c = clampPointToPoly(rx, rz, HALLWAY_POLY, EDGES_HALLWAY, radius);
-        rx = c.x;
-        rz = c.z;
-      } else {
-        const c = clampPointToPoly(rx, rz, WALKABLE_POLY, EDGES_ROOM, radius);
-        rx = c.x;
-        rz = c.z;
+      // House furniture & pilaster OBB colliders
+      if (!chairOnlyRoom && arch?.house?.isVisible()) {
+        for (let i = 0; i < HOUSE_OBB_COLLIDERS.length; i++) {
+          const ob = HOUSE_OBB_COLLIDERS[i];
+          if (ob.isRocker && (ignoreRocker || posture === 'SEATED_ROCKER')) continue;
+          const res = pushCircleOutOfOBB(rx, rz, radius, ob.cx, ob.cz, ob.hx, ob.hz, ob.rotY || 0);
+          rx = res.x;
+          rz = res.z;
+        }
       }
+
+      // Re-clamp to walkable boundary after furniture push-out
+      const c1 = clampPointToPoly(rx, rz, activePoly.poly, activePoly.edges, radius);
+      rx = c1.x;
+      rz = c1.z;
     }
 
+    void bathDoorOpen;
     return { x: rx, z: rz };
   }
 
   function detectFloorSurface(x, z) {
+    // Golden long-pile shag rug in Sala (X: -738..-514, Z: 38..214)
+    if (arch?.house?.isVisible() && x >= -738 && x <= -514 && z >= 38 && z <= 214) {
+      return 'rug';
+    }
     for (let i = 0; i < movableItems.length; i++) {
       const item = movableItems[i];
       if (!item || !item.isRug || !item.group || !item.group.visible) continue;
@@ -381,16 +468,16 @@ export function createFirstPersonController({
     return arch?.floorStyle || 'porcelain';
   }
 
-  function applyCameraPose(bobOffsetY = 0, bobOffsetSide = 0) {
+  function applyCameraPose(bobOffsetY = 0, bobOffsetSide = 0, extraPitch = 0, extraDz = 0) {
     if (!camera) return;
     const rightX = Math.cos(yaw);
     const rightZ = -Math.sin(yaw);
     camera.position.set(
       pos.x + rightX * bobOffsetSide,
       eyeHeight + bobOffsetY,
-      pos.z + rightZ * bobOffsetSide
+      pos.z + rightZ * bobOffsetSide + extraDz
     );
-    _euler.set(pitch, yaw, roll, 'YXZ');
+    _euler.set(Math.max(PITCH_MIN, Math.min(PITCH_MAX, pitch + extraPitch)), yaw, roll, 'YXZ');
     camera.quaternion.setFromEuler(_euler);
     camera.updateMatrixWorld(true);
   }
@@ -742,6 +829,49 @@ export function createFirstPersonController({
     emitPrompt(true);
   }
 
+  function sitInRocker() {
+    audio?.playChairSit(true);
+    rockerPhase = 0;
+    const look = computeYawPitch(
+      [ROCKER_SPAWN.seatPos.x, ROCKER_SPAWN.eyeY, ROCKER_SPAWN.seatPos.z],
+      [ROCKER_SPAWN.lookAt.x, ROCKER_SPAWN.lookAt.y, ROCKER_SPAWN.lookAt.z]
+    );
+    setPosture('SEATED_ROCKER');
+    startSequence([
+      {
+        dur: 0.44,
+        x: ROCKER_SPAWN.seatPos.x,
+        z: ROCKER_SPAWN.seatPos.z,
+        eyeY: ROCKER_SPAWN.eyeY,
+        yaw: look.yaw,
+        pitch: look.pitch,
+        roll: 0
+      }
+    ]);
+    emitPrompt(true);
+  }
+
+  function standUpFromRocker() {
+    if (posture !== 'SEATED_ROCKER') return;
+    audio?.playChairSit(false);
+    // Leave the classic wooden rocking chair gently rocking behind you!
+    interactables?.kickRocker?.(0.088, rockerPhase);
+    const safeStand = resolveCollisions(ROCKER_SPAWN.standPos.x, ROCKER_SPAWN.standPos.z, PLAYER_RADIUS_CM, { ignoreRocker: true });
+    setPosture('STANDING');
+    startSequence([
+      {
+        dur: 0.42,
+        x: safeStand.x,
+        z: safeStand.z,
+        eyeY: EYE_STAND_CM,
+        yaw,
+        pitch: Math.max(-0.22, Math.min(0.22, pitch)),
+        roll: 0
+      }
+    ]);
+    emitPrompt(true);
+  }
+
   function handleActionResult(res) {
     if (!res || !res.postureCommand) return;
     if (res.postureCommand === 'SIT_CHAIR') sitOnChair(res.item);
@@ -749,11 +879,17 @@ export function createFirstPersonController({
     else if (res.postureCommand === 'DROP_CHAIR') stopDraggingChair();
     else if (res.postureCommand === 'ENTER_PIANO') enterPianoMode(res.item);
     else if (res.postureCommand === 'LIE_BED') lieOnBed(res.item);
+    else if (res.postureCommand === 'SIT_ROCKER') sitInRocker();
   }
 
   function triggerPrimaryInteract(customTarget = null, { secondary = false } = {}) {
     if (!active) return false;
     audio?.unlock();
+
+    if (posture === 'SEATED_ROCKER') {
+      standUpFromRocker();
+      return true;
+    }
 
     if (posture === 'DRAGGING_CHAIR') {
       stopDraggingChair();
@@ -925,6 +1061,10 @@ export function createFirstPersonController({
       e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight'
     ) {
       e.preventDefault();
+      if (posture === 'SEATED_ROCKER' && !sequence) {
+        standUpFromRocker();
+        return;
+      }
       if (posture === 'LYING_BED' && (code === 'KeyW' || e.key === 'ArrowUp') && !sequence) {
         getUpFromBed();
         return;
@@ -948,10 +1088,11 @@ export function createFirstPersonController({
       return;
     }
 
-    // Space: stand up from chair, bed or crouch
+    // Space: stand up from rocker, chair, bed or crouch
     if (code === 'Space' && !e.repeat) {
       e.preventDefault();
-      if (posture === 'SEATED_CHAIR') standUpFromChair();
+      if (posture === 'SEATED_ROCKER') standUpFromRocker();
+      else if (posture === 'SEATED_CHAIR') standUpFromChair();
       else if (posture === 'LYING_BED') getUpFromBed();
       else if (posture === 'CROUCHING') {
         crouchToggled = false;
@@ -972,7 +1113,7 @@ export function createFirstPersonController({
       e.preventDefault();
       if (posture === 'DRAGGING_CHAIR') {
         stopDraggingChair();
-      } else if (currentTarget?.kind === 'chair') {
+      } else if (currentTarget?.kind === 'chair' || currentTarget?.kind === 'house_rocker') {
         triggerPrimaryInteract(currentTarget, { secondary: true });
       }
       return;
@@ -1033,14 +1174,14 @@ export function createFirstPersonController({
     e.stopImmediatePropagation();
     audio?.unlock();
 
-    // Right click: secondary action (exit piano without losing pointer lock, or move chair)
+    // Right click: secondary action (exit piano without losing pointer lock, move chair, or push rocker)
     if (e.button === 2) {
       e.preventDefault();
       if (posture === 'PLAYING_PIANO') {
         exitPianoMode();
       } else if (posture === 'DRAGGING_CHAIR') {
         stopDraggingChair();
-      } else if (currentTarget?.kind === 'chair') {
+      } else if (currentTarget?.kind === 'chair' || currentTarget?.kind === 'house_rocker') {
         triggerPrimaryInteract(currentTarget, { secondary: true });
       }
       return;
@@ -1056,13 +1197,13 @@ export function createFirstPersonController({
       return;
     }
 
-    // If Pointer Lock is active -> click interacts immediately!
+    // If Pointer Lock is active -> click interacts (or stands up from rocking chair immediately!)
     if (pointerLocked) {
       triggerPrimaryInteract(null, { secondary: false });
       return;
     }
 
-    // Not pointer-locked yet: track for either drag-look fallback or click-to-lock/interact
+    // Not pointer-locked yet: track for either drag-look fallback or click-to-lock/stand
     if (dragPointerId !== null) return;
     dragPointerId = e.pointerId;
     lastPointerX = e.clientX;
@@ -1095,9 +1236,13 @@ export function createFirstPersonController({
       dragPointerId = null;
       try { domElement.releasePointerCapture(e.pointerId); } catch (_) {}
 
-      if (elapsed < 240 && moved < 8 && e.pointerType !== 'touch') {
-        // Engage pointer lock on desktop; if already interactive / fallback, also allow direct click
-        requestPointerLockSafe();
+      if (elapsed < 240 && moved < 8) {
+        if (posture === 'SEATED_ROCKER') {
+          standUpFromRocker();
+        }
+        if (e.pointerType !== 'touch') {
+          requestPointerLockSafe();
+        }
       }
     }
   }
@@ -1130,7 +1275,7 @@ export function createFirstPersonController({
   // ---------------------------------------------------------------------------
   // LIFECYCLE (enter / exit / update)
   // ---------------------------------------------------------------------------
-  function enter({ spawnOutside = true, requestLock = false } = {}) {
+  function enter({ spawnInRocker = true, spawnOutside = true, requestLock = false } = {}) {
     active = true;
     keys.clear();
     pianoHeldCodes.clear();
@@ -1147,10 +1292,22 @@ export function createFirstPersonController({
     activeChair = null;
     bedAnchor = null;
     roll = 0;
+    rockerPhase = 0;
     posture = 'STANDING';
     eyeHeight = EYE_STAND_CM;
 
-    if (spawnOutside) {
+    if (spawnInRocker && spawnOutside) {
+      // Spawn seated in the classic coastal rocking chair (mecedora costeña) in the orange-tinted Sala!
+      posture = 'SEATED_ROCKER';
+      eyeHeight = ROCKER_SPAWN.eyeY;
+      pos.set(ROCKER_SPAWN.seatPos.x, eyeHeight, ROCKER_SPAWN.seatPos.z);
+      const look = computeYawPitch(
+        [pos.x, eyeHeight, pos.z],
+        [ROCKER_SPAWN.lookAt.x, ROCKER_SPAWN.lookAt.y, ROCKER_SPAWN.lookAt.z]
+      );
+      yaw = look.yaw;
+      pitch = look.pitch;
+    } else if (spawnOutside) {
       pos.set(HALLWAY_GEOM.spawnPos.x, EYE_STAND_CM, HALLWAY_GEOM.spawnPos.z);
       const look = computeYawPitch(
         [pos.x, EYE_STAND_CM, pos.z],
@@ -1228,6 +1385,7 @@ export function createFirstPersonController({
       active,
       pointerLocked,
       posture,
+      zone: detectHouseZone(pos.x, pos.z),
       pos: pos.clone(),
       yaw,
       pitch,
@@ -1457,9 +1615,29 @@ export function createFirstPersonController({
     }
 
     // 4. Lying on Bed — subtle realistic breathing sway!
+    let extraPitch = 0;
+    let extraDz = 0;
     if (posture === 'LYING_BED') {
       bobY = Math.sin(elapsedTime * 1.45) * 0.42;
       moved = true;
+    }
+
+    // 4B. Seated in Mecedora Costeña — gentle hypnotic rocking until click/WASD!
+    if (posture === 'SEATED_ROCKER') {
+      if (Math.abs(stickZ) > 0.25 || Math.abs(stickX) > 0.25) {
+        standUpFromRocker();
+      } else {
+        rockerPhase += cdt * 2.05;
+        const rockAng = Math.sin(rockerPhase) * 0.056;
+        arch?.house?.setRockerAngle(rockAng);
+        extraPitch = -rockAng * 0.58;
+        extraDz = rockAng * 48.0;
+        bobY = Math.abs(rockAng) * 4.5;
+        if (Math.abs(Math.cos(rockerPhase)) > 0.96) {
+          audio?.playRockerMotion?.(0.32);
+        }
+        moved = true;
+      }
     }
 
     // 5. Camera look changes
@@ -1469,7 +1647,7 @@ export function createFirstPersonController({
     }
 
     if (moved) {
-      applyCameraPose(bobY, bobSide);
+      applyCameraPose(bobY, bobSide, extraPitch, extraDz);
       onUpdate?.(getState());
     }
 
@@ -1513,6 +1691,8 @@ export function createFirstPersonController({
     interactAtScreenPoint,
     exitPianoMode,
     standUpFromChair,
+    standUpFromRocker,
+    sitInRocker,
     getUpFromBed,
     toggleCrouch: () => {
       if (posture === 'STANDING') {

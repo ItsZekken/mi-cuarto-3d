@@ -2074,6 +2074,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       document.body.classList.remove('fp-active', 'fp-touch');
       fpHudEl.classList.add('hidden');
       if (mobileControls) mobileControls.setEnabled(false);
+      interactiveAudio.silenceHouseAmbience();
       mirrorPortal.updatePlayerAvatar({ visible: false });
       arch.setHallwayVisible(false);
       arch.cutawayMode = 'auto';
@@ -2107,7 +2108,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     onPianoExit: () => fpCtrl.exitPianoMode()
   });
 
-  function enterPlayMode({ spawnOutside = true } = {}) {
+  function enterPlayMode({ spawnInRocker = true, spawnOutside = true, requestLock } = {}) {
     selectItem(null);
     setDockMode('move');
     document.getElementById('pop-light').classList.add('hidden');
@@ -2130,7 +2131,11 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     camera.near = 2.5;
     camera.updateProjectionMatrix();
 
-    fpCtrl.enter({ spawnOutside, requestLock: !touch });
+    fpCtrl.enter({
+      spawnInRocker,
+      spawnOutside,
+      requestLock: requestLock !== undefined ? requestLock : !touch
+    });
     mobileControls.setEnabled(touch);
     if (n8aoPass && renderQuality === 'photo') n8aoPass.firstFrame();
     requestRender(6, true, false);
@@ -4348,22 +4353,41 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       }
     }
 
-    // Interactive spring animations (door swing, closet slides, AC flap, PC/TV live screens, shirts/baskets)
-    const intMoving = interactables.update(dt, audioEnergy);
+    // Interactive spring animations (door swing, closet slides, AC flap, PC/TV live screens, liminal house)
+    const fpStateNow = fpCtrl.isActive() ? fpCtrl.getState() : null;
+    const intMoving = interactables.update(dt, audioEnergy, fpStateNow);
 
-    // Sync Radiohead Kid A Mnesia stylized mirror avatar during Play Mode (visible ONLY inside mirror!)
+    // Sync Radiohead Kid A Mnesia stylized mirror avatar & 3D spatial house ambience during Play Mode
     let mirrorAvatarActive = false;
-    if (fpCtrl.isActive()) {
-      const st = fpCtrl.getState();
+    if (fpStateNow) {
+      const hLive = interactables.getHouseLiveState();
+      interactiveAudio.updateSpatialAmbience({
+        active: true,
+        x: fpStateNow.pos.x,
+        z: fpStateNow.pos.z,
+        yaw: fpStateNow.yaw,
+        zone: fpStateNow.zone,
+        bedroomDoorOpen: interactables.getDoorOpen(),
+        bathDoorOpen: hLive.bathDoorOpen,
+        fridgeOpen: hLive.fridgeOpen,
+        salaCurtainOpen: hLive.salaCurtainOpen,
+        patioDoorOpen: hLive.patioDoorOpen,
+        kitchenSinkOn: hLive.kitchenSinkOn,
+        bathSinkOn: hLive.bathSinkOn,
+        showerOn: hLive.showerOn,
+        dt,
+        timeSec: now * 0.001
+      });
+
       mirrorPortal.updatePlayerAvatar({
         visible: true,
-        x: st.pos.x,
-        y: st.eyeHeight,
-        z: st.pos.z,
-        yaw: st.yaw,
-        pitch: st.pitch,
-        posture: st.posture,
-        speed: Math.max(st.speed, st.chairSpeed),
+        x: fpStateNow.pos.x,
+        y: fpStateNow.eyeHeight,
+        z: fpStateNow.pos.z,
+        yaw: fpStateNow.yaw,
+        pitch: fpStateNow.pitch,
+        posture: fpStateNow.posture,
+        speed: Math.max(fpStateNow.speed, fpStateNow.chairSpeed),
         timeSec: now * 0.001
       });
       if (mirrorPortal.isMirrorVisible(camera)) {

@@ -1922,3 +1922,488 @@ export function makeClosetInteriorPBR(styleKey = 'travertine', color = '#dfd1bc'
   });
 }
 
+// =============================================================================
+// LIMINAL REST-OF-HOUSE PROCEDURAL PBR TEXTURES
+// =============================================================================
+
+// 1. Matte Venetian Plaster Orange (lost gloss, subtle bi-tone spatula trowel strokes)
+export function makeVenetianPlasterOrangePBR(repX = 2.2, repY = 1.6) {
+  return getCached(`venetian_orange|${repX}|${repY}`, () => {
+    const size = 512;
+    const rng = createRng(7421);
+    const cDiff = document.createElement('canvas');
+    cDiff.width = cDiff.height = size;
+    const ctx = cDiff.getContext('2d');
+
+    ctx.fillStyle = '#da7d42';
+    ctx.fillRect(0, 0, size, size);
+
+    // Broad overlapping two-tone spatula strokes (no glossy specular, purely visual plaster mottling)
+    for (let i = 0; i < 420; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const rw = 28 + rng() * 82;
+      const rh = 11 + rng() * 30;
+      const ang = (rng() - 0.5) * 1.35;
+      const lighter = rng() > 0.45;
+      const alpha = 0.055 + rng() * 0.095;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      ctx.fillStyle = lighter
+        ? `rgba(244, 162, 98, ${alpha.toFixed(3)})`
+        : `rgba(176, 82, 34, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rw * 0.5, rh * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Faint trowel edge feather
+      ctx.strokeStyle = lighter ? 'rgba(250,184,124,0.08)' : 'rgba(138,56,22,0.07)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Subtle mineral limewash dust specks
+    for (let i = 0; i < 1800; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,238,216,0.055)' : 'rgba(102,44,16,0.05)';
+      ctx.fillRect(x, y, 1.5, 1.5);
+    }
+
+    const map = makeColorTexture(cDiff, repX, repY);
+    return { map };
+  });
+}
+
+// 2. Vertical Kitchen Ceramic Wall Tiles (25 cm wide x 40 cm tall)
+export function makeKitchenTilePBR(repX = 4, repY = 3) {
+  return getCached(`kitchen_tile_25x40|${repX}|${repY}`, () => {
+    const w = 512;
+    const h = 512;
+    const rng = createRng(8812);
+    const cDiff = document.createElement('canvas');
+    cDiff.width = w;
+    cDiff.height = h;
+    const ctx = cDiff.getContext('2d');
+
+    const cH = document.createElement('canvas');
+    cH.width = w;
+    cH.height = h;
+    const hCtx = cH.getContext('2d', { willReadFrequently: true });
+
+    // 4 cols x 2 rows per repeat => tile aspect ~ 25:40 (1:1.6) when mapped properly
+    const cols = 4;
+    const rows = 2;
+    const tw = w / cols;
+    const th = h / rows;
+
+    ctx.fillStyle = '#c4c0b8'; // grout
+    ctx.fillRect(0, 0, w, h);
+    hCtx.fillStyle = '#404040';
+    hCtx.fillRect(0, 0, w, h);
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x = c * tw;
+        const y = r * th;
+        const shade = Math.round((rng() - 0.5) * 5);
+        const cr = 243 + shade;
+        const cg = 241 + shade;
+        const cb = 236 + shade;
+        ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+        ctx.fillRect(x + 2, y + 2, tw - 4, th - 4);
+
+        // Very subtle soft directional ceramic marble veining (clean & sleek, not spotty)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + 2, y + 2, tw - 4, th - 4);
+        ctx.clip();
+        for (let k = 0; k < 4; k++) {
+          const sx = x + rng() * tw;
+          const sy = y + rng() * th;
+          ctx.strokeStyle = k % 2 === 0 ? 'rgba(196,192,184,0.09)' : 'rgba(255,255,255,0.14)';
+          ctx.lineWidth = 8 + rng() * 14;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sx - 24, sy + 18);
+          ctx.quadraticCurveTo(sx, sy - 6, sx + 28, sy - 20);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        hCtx.fillStyle = '#e8e8e8';
+        hCtx.fillRect(x + 3, y + 3, tw - 6, th - 6);
+      }
+    }
+
+    return {
+      map: makeColorTexture(cDiff, repX, repY),
+      normalMap: heightCanvasToNormalTexture(cH, 1.35, repX, repY)
+    };
+  });
+}
+
+// 3. Horizontal Kitchen Decorative Border Tile (Cenefa 7 cm tall x 30 cm wide)
+export function makeKitchenCenefaTex(repX = 6) {
+  return getCached(`kitchen_cenefa_7x30|${repX}`, () => {
+    const w = 512;
+    const h = 128;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+
+    // Warm ivory glaze base
+    ctx.fillStyle = '#ece6da';
+    ctx.fillRect(0, 0, w, h);
+
+    // Top & bottom thin terracotta/ochre border trims
+    ctx.fillStyle = '#b45c34';
+    ctx.fillRect(0, 5, w, 6);
+    ctx.fillRect(0, h - 11, w, 6);
+    ctx.fillStyle = '#2d537a';
+    ctx.fillRect(0, 14, w, 3);
+    ctx.fillRect(0, h - 17, w, 3);
+
+    // Two 30 cm tile segments per 512 px repeat with classic Colombian domestic motifs (cups, leaves, geometric diamonds)
+    for (let t = 0; t < 2; t++) {
+      const ox = t * 256;
+      // Tile grout seam
+      ctx.fillStyle = '#beb8ae';
+      ctx.fillRect(ox, 0, 3, h);
+
+      // Subtle pale ochre central ribbon
+      ctx.fillStyle = 'rgba(209, 152, 74, 0.16)';
+      ctx.fillRect(ox + 3, 24, 250, h - 48);
+
+      // Motif A: stylized coffee cup / teapot silhouette
+      const cx1 = ox + 72;
+      const cy = h * 0.52;
+      ctx.fillStyle = '#2c537a';
+      ctx.beginPath();
+      ctx.roundRect(cx1 - 16, cy - 12, 28, 22, [3, 3, 10, 10]);
+      ctx.fill();
+      ctx.strokeStyle = '#2c537a';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(cx1 + 13, cy - 2, 7, -Math.PI * 0.5, Math.PI * 0.5);
+      ctx.stroke();
+      // Tiny saucer & steam curl
+      ctx.fillStyle = '#b45c34';
+      ctx.fillRect(cx1 - 22, cy + 12, 40, 4);
+      ctx.strokeStyle = '#b45c34';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx1 - 6, cy - 16);
+      ctx.quadraticCurveTo(cx1 - 10, cy - 24, cx1 - 3, cy - 30);
+      ctx.moveTo(cx1 + 4, cy - 16);
+      ctx.quadraticCurveTo(cx1, cy - 24, cx1 + 7, cy - 30);
+      ctx.stroke();
+
+      // Motif B: geometric diamond ornament
+      const cx2 = ox + 134;
+      ctx.fillStyle = '#c27a38';
+      ctx.beginPath();
+      ctx.moveTo(cx2, cy - 14);
+      ctx.lineTo(cx2 + 12, cy);
+      ctx.lineTo(cx2, cy + 14);
+      ctx.lineTo(cx2 - 12, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ece6da';
+      ctx.beginPath();
+      ctx.arc(cx2, cy, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Motif C: botanical olive/herb sprig
+      const cx3 = ox + 194;
+      ctx.strokeStyle = '#4e6b4a';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(cx3 - 22, cy + 8);
+      ctx.quadraticCurveTo(cx3, cy - 6, cx3 + 22, cy - 10);
+      ctx.stroke();
+      ctx.fillStyle = '#5f7d55';
+      [[-12, 1], [-2, -7], [8, -4], [16, -12]].forEach(([dx, dy], li) => {
+        ctx.save();
+        ctx.translate(cx3 + dx, cy + dy);
+        ctx.rotate(li % 2 === 0 ? -0.5 : 0.45);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 7, 3.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    return makeColorTexture(c, repX, 1);
+  });
+}
+
+// 4. Golden Long-Pile Shag Rug (Alfombra dorada de pelos largos)
+export function makeGoldenShagRugPBR() {
+  return getCached('golden_shag_rug_pbr', () => {
+    const size = 512;
+    const rng = createRng(5531);
+    const cDiff = document.createElement('canvas');
+    cDiff.width = cDiff.height = size;
+    const ctx = cDiff.getContext('2d');
+
+    const cH = document.createElement('canvas');
+    cH.width = cH.height = size;
+    const hCtx = cH.getContext('2d', { willReadFrequently: true });
+
+    ctx.fillStyle = '#a47d2d';
+    ctx.fillRect(0, 0, size, size);
+    hCtx.fillStyle = '#555555';
+    hCtx.fillRect(0, 0, size, size);
+
+    const strands = ['#c79c3f', '#d9b458', '#b08630', '#e2c574', '#8e6922', '#cca347'];
+    for (let i = 0; i < 6500; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const len = 7 + rng() * 14;
+      const ang = rng() * Math.PI * 2;
+      const x2 = x + Math.cos(ang) * len;
+      const y2 = y + Math.sin(ang) * len;
+
+      ctx.strokeStyle = strands[Math.floor(rng() * strands.length)];
+      ctx.lineWidth = 1.4 + rng() * 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      const hv = Math.round(110 + rng() * 135);
+      hCtx.strokeStyle = `rgb(${hv},${hv},${hv})`;
+      hCtx.lineWidth = 1.8;
+      hCtx.beginPath();
+      hCtx.moveTo(x, y);
+      hCtx.lineTo(x2, y2);
+      hCtx.stroke();
+    }
+
+    return {
+      map: makeColorTexture(cDiff, 2.5, 2.0),
+      normalMap: heightCanvasToNormalTexture(cH, 2.1, 2.5, 2.0)
+    };
+  });
+}
+
+// 5. Classic Colombian Coastal Rocking Chair Woven Synthetic Fiber (with real weave holes!)
+export function makeWovenCostenaFiberTex() {
+  return getCached('woven_costena_fiber', () => {
+    const size = 256;
+    const cDiff = document.createElement('canvas');
+    cDiff.width = cDiff.height = size;
+    const ctx = cDiff.getContext('2d');
+
+    const cAlpha = document.createElement('canvas');
+    cAlpha.width = cAlpha.height = size;
+    const aCtx = cAlpha.getContext('2d');
+
+    // Transparent / hole base
+    ctx.fillStyle = '#8b6a38';
+    ctx.fillRect(0, 0, size, size);
+    aCtx.fillStyle = '#000000';
+    aCtx.fillRect(0, 0, size, size);
+
+    const step = 16;
+    // Woven yellowish-tan synthetic cords crisscrossing horizontally, vertically & diagonally leaving classic cane holes
+    const drawStrand = (x1, y1, x2, y2, w, col) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      aCtx.strokeStyle = '#ffffff';
+      aCtx.lineWidth = w;
+      aCtx.beginPath();
+      aCtx.moveTo(x1, y1);
+      aCtx.lineTo(x2, y2);
+      aCtx.stroke();
+    };
+
+    for (let p = 0; p <= size; p += step) {
+      drawStrand(0, p, size, p, 4.4, '#d8b466');
+      drawStrand(0, p + 1.1, size, p + 1.1, 1.3, '#edd089');
+      drawStrand(p, 0, p, size, 4.4, '#cca557');
+      drawStrand(p + 1.1, 0, p + 1.1, size, 1.2, '#e8c77b');
+    }
+    // Diagonal binding weave threads
+    for (let d = -size; d <= size * 2; d += step * 2) {
+      drawStrand(d, 0, d + size, size, 2.4, '#c49b4d');
+      drawStrand(d, size, d + size, 0, 2.4, '#d6b062');
+    }
+
+    return {
+      map: makeColorTexture(cDiff, 3.5, 4.5),
+      alphaMap: makeLinearDataTexture(cAlpha, 3.5, 4.5)
+    };
+  });
+}
+
+// 6. Sunflowers on Deep Blue Background Painting (Cuadro de girasoles en fondo azul)
+export function makeSunflowersPaintingTex() {
+  return getCached('sunflowers_blue_painting', () => {
+    const w = 512;
+    const h = 384;
+    const rng = createRng(9904);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+
+    // Deep atmospheric oil-painted Prussian/cobalt blue background
+    const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.44, 30, w * 0.5, h * 0.5, w * 0.65);
+    bgGrad.addColorStop(0, '#1e4278');
+    bgGrad.addColorStop(0.55, '#15315c');
+    bgGrad.addColorStop(1, '#0c1d3a');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle painterly background brushwork
+    for (let i = 0; i < 240; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(54, 98, 162, 0.08)' : 'rgba(8, 20, 42, 0.12)';
+      ctx.fillRect(rng() * w, rng() * h, 18 + rng() * 44, 4 + rng() * 10);
+    }
+
+    // Rustic terracotta/cobalt vase near bottom center
+    ctx.fillStyle = '#182b47';
+    ctx.fillRect(0, h * 0.77, w, h * 0.23);
+    const vaseGrad = ctx.createLinearGradient(w * 0.4, h * 0.62, w * 0.6, h * 0.88);
+    vaseGrad.addColorStop(0, '#9c5b32');
+    vaseGrad.addColorStop(0.5, '#c27944');
+    vaseGrad.addColorStop(1, '#5e3118');
+    ctx.fillStyle = vaseGrad;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.43, h * 0.62);
+    ctx.quadraticCurveTo(w * 0.36, h * 0.76, w * 0.42, h * 0.90);
+    ctx.lineTo(w * 0.58, h * 0.90);
+    ctx.quadraticCurveTo(w * 0.64, h * 0.76, w * 0.57, h * 0.62);
+    ctx.closePath();
+    ctx.fill();
+
+    // Stems & broad olive leaves
+    const blooms = [
+      { x: 256, y: 122, r: 46, tilt: 0.1 },
+      { x: 184, y: 168, r: 42, tilt: -0.25 },
+      { x: 330, y: 162, r: 40, tilt: 0.32 },
+      { x: 214, y: 222, r: 36, tilt: -0.12 },
+      { x: 298, y: 218, r: 38, tilt: 0.18 },
+      { x: 146, y: 226, r: 29, tilt: -0.4 },
+      { x: 364, y: 220, r: 30, tilt: 0.42 }
+    ];
+
+    ctx.strokeStyle = '#385735';
+    ctx.lineWidth = 6;
+    blooms.forEach((b) => {
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.quadraticCurveTo((b.x + 256) * 0.5, 250, 256, 256);
+      ctx.stroke();
+
+      // Broad leaves
+      ctx.fillStyle = '#44683e';
+      ctx.save();
+      ctx.translate((b.x + 256) * 0.5, b.y + 38);
+      ctx.rotate(b.tilt * 2.1);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 22, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // Painterly sunflower petals & textured umber seed discs
+    const drawSunflower = (cx, cy, rad) => {
+      const petals = 18;
+      for (let layer = 0; layer < 2; layer++) {
+        for (let i = 0; i < petals; i++) {
+          const a = (i / petals) * Math.PI * 2 + layer * 0.18;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(a);
+          ctx.fillStyle = layer === 0
+            ? (i % 2 === 0 ? '#c98218' : '#da981e')
+            : (i % 2 === 0 ? '#eab832' : '#f2c94c');
+          ctx.beginPath();
+          ctx.ellipse(rad * (layer === 0 ? 0.68 : 0.58), 0, rad * 0.42, rad * 0.15, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+      // Dark textured seed center
+      const cg = ctx.createRadialGradient(cx - 4, cy - 4, 2, cx, cy, rad * 0.44);
+      cg.addColorStop(0, '#593315');
+      cg.addColorStop(0.65, '#331a09');
+      cg.addColorStop(1, '#1f0e04');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Golden pollen ring flecks
+      ctx.fillStyle = '#d49526';
+      for (let d = 0; d < 20; d++) {
+        const da = rng() * Math.PI * 2;
+        const dr = rad * (0.24 + rng() * 0.15);
+        ctx.fillRect(cx + Math.cos(da) * dr, cy + Math.sin(da) * dr, 2.2, 2.2);
+      }
+    };
+    blooms.forEach((b) => drawSunflower(b.x, b.y, b.r));
+
+    // Subtle vintage canvas weave overlay
+    ctx.strokeStyle = 'rgba(255, 240, 210, 0.04)';
+    ctx.lineWidth = 1;
+    for (let y = 0; y < h; y += 6) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  });
+}
+
+// 7. Translucent Yellow-Orange Pleated Curtain (Sala window & Cuarto 3 doorway)
+export function makeTranslucentCurtainTex() {
+  return getCached('yellow_orange_curtain_tex', () => {
+    const w = 256;
+    const h = 256;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#e8a83e';
+    ctx.fillRect(0, 0, w, h);
+
+    // Vertical soft drapery folds (alternating sunlit amber-yellow ridges & muted ochre valleys)
+    for (let x = 0; x < w; x++) {
+      const fold = Math.sin((x / w) * Math.PI * 14);
+      const r = Math.round(236 + fold * 16);
+      const g = Math.round(172 + fold * 24);
+      const b = Math.round(64 + fold * 14);
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(x, 0, 1, h);
+    }
+
+    // Fine horizontal linen slub threads
+    const rng = createRng(3091);
+    for (let i = 0; i < 420; i++) {
+      const y = rng() * h;
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,240,188,0.09)' : 'rgba(154,84,22,0.07)';
+      ctx.fillRect(0, y, w, 1);
+    }
+
+    return makeColorTexture(c, 1.5, 1.2);
+  });
+}
+

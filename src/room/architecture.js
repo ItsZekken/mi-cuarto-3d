@@ -15,6 +15,7 @@ import {
   getFabricWeaveNormalMap
 } from './textures.js';
 import { tagReflectorLayerRecursive, mergeStaticGeometries } from './optimizer.js';
+import { buildLiminalHouse } from './houseLiminal.js';
 
 function normalizeColumnWallUVs(geo) {
   geo.computeBoundingBox();
@@ -1063,105 +1064,13 @@ export function buildRoomArchitecture(scene, camera) {
   transomSeg.segment.mats.push(doorMat, jambMat, grooveMat, brassMat);
 
   // ---------------------------------------------------------------------------
-  // 5B. EXTERIOR 1-METER PERPENDICULAR HALLWAY (Visible only in First-Person Mode)
-  //     Runs left-to-right parallel to front_door wall, width = 100 cm
+  // 5B. LIMINAL OVERCAST-AFTERNOON REST OF HOUSE (Visible only in Play Mode "Habitar")
   // ---------------------------------------------------------------------------
-  const hallwayGroup = new THREE.Group();
-  hallwayGroup.name = 'exterior_hallway';
-  hallwayGroup.position.set(HALLWAY_GEOM.origin.x, 0, HALLWAY_GEOM.origin.z);
-  hallwayGroup.rotation.y = -doorYaw;
-  hallwayGroup.visible = false;
-  hallwayGroup.userData.skipMirror = true;
-  hallwayGroup.userData.skipReflectorLayer = true;
+  const liminalHouse = buildLiminalHouse(scene, { plasterClean, floorPBR });
+  const hallwayGroup = liminalHouse.group;
 
-  const hwLen = HALLWAY_GEOM.uMax - HALLWAY_GEOM.uMin; // 450 cm
-  const hwMidX = (HALLWAY_GEOM.uMin + HALLWAY_GEOM.uMax) * 0.5;
-  const hwNearZ = HALLWAY_GEOM.nearOut; // 11 cm
-  const hwFarZ = HALLWAY_GEOM.farOut;   // 111 cm (exact 100 cm wide!)
-  const hwMidZ = (hwNearZ + hwFarZ) * 0.5; // 61 cm
-  const hwDoorCutL = HALLWAY_GEOM.doorOuterL - 0.4;
-  const hwDoorCutR = HALLWAY_GEOM.doorOuterR + 0.4;
-  const hwDoorMid = HALLWAY_GEOM.doorMidU;
-
-  const hwWallMat = new THREE.MeshStandardMaterial({
-    color: '#e8e5df',
-    map: plasterClean.map,
-    normalMap: plasterClean.normalMap,
-    normalScale: new THREE.Vector2(0.24, 0.24),
-    roughness: 0.92,
-    metalness: 0.0
-  });
-  const hwCeilMat = new THREE.MeshStandardMaterial({ color: '#edeae4', roughness: 0.94 });
-  const hwFloorMat = new THREE.MeshPhysicalMaterial({
-    color: '#e5e2dc',
-    map: floorPBR.map,
-    normalMap: floorPBR.normalMap,
-    normalScale: new THREE.Vector2(0.35, 0.35),
-    roughness: 0.72,
-    clearcoat: 0.22,
-    clearcoatRoughness: 0.35
-  });
-  const hwTrimMat = new THREE.MeshStandardMaterial({ color: '#d8d3c9', roughness: 0.42 });
+  // Keep the subtle Kid A mountain print mounted on the opposite corridor wall right outside bedroom door
   const hwDoorDarkMat = new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.46, metalness: 0.06 });
-
-  // Continuous hallway floor + doorway throat floor continuation (z = 0..11 under door)
-  const hwFloor = new THREE.Mesh(new THREE.PlaneGeometry(hwLen, HALLWAY_GEOM.widthCm + 2), hwFloorMat);
-  hwFloor.rotation.x = -Math.PI / 2;
-  hwFloor.position.set(hwMidX, 0.02, hwMidZ);
-  hwFloor.receiveShadow = true;
-
-  const throatFloor = new THREE.Mesh(new THREE.PlaneGeometry(82, WALL_T + 1.5), hwFloorMat);
-  throatFloor.rotation.x = -Math.PI / 2;
-  throatFloor.position.set(hwDoorMid, 0.03, WALL_T * 0.5);
-  throatFloor.receiveShadow = true;
-
-  // Sleek brushed-aluminum threshold strip right under the door leaf
-  const thresholdStrip = new THREE.Mesh(
-    new THREE.BoxGeometry(79.2, 0.35, 4.2),
-    new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.32, metalness: 0.78 })
-  );
-  thresholdStrip.position.set(hwDoorMid, 0.18, 2.2);
-
-  // Hallway ceiling
-  const hwCeiling = new THREE.Mesh(new THREE.PlaneGeometry(hwLen, HALLWAY_GEOM.widthCm + 2), hwCeilMat);
-  hwCeiling.rotation.x = Math.PI / 2;
-  hwCeiling.position.set(hwMidX, H, hwMidZ);
-
-  // Opposite hallway wall (100 cm away from bedroom wall), end caps, and near-side corridor wall liners left/right of doorway
-  const hwWallParts = [
-    // Far opposite wall (z = 111)
-    { geo: new THREE.BoxGeometry(hwLen + 8, H, 6), pos: [hwMidX, H / 2, hwFarZ + 3] },
-    // Left corridor end wall
-    { geo: new THREE.BoxGeometry(6, H, HALLWAY_GEOM.widthCm + 12), pos: [HALLWAY_GEOM.uMin - 3, H / 2, hwMidZ] },
-    // Right corridor end wall
-    { geo: new THREE.BoxGeometry(6, H, HALLWAY_GEOM.widthCm + 12), pos: [HALLWAY_GEOM.uMax + 3, H / 2, hwMidZ] },
-    // Near wall left of doorway (seamless exterior corridor face at z = 11)
-    { geo: new THREE.BoxGeometry(hwDoorCutL - HALLWAY_GEOM.uMin, H, 1.2), pos: [(HALLWAY_GEOM.uMin + hwDoorCutL) * 0.5, H / 2, hwNearZ - 0.3] },
-    // Near wall right of doorway
-    { geo: new THREE.BoxGeometry(HALLWAY_GEOM.uMax - hwDoorCutR, H, 1.2), pos: [(hwDoorCutR + HALLWAY_GEOM.uMax) * 0.5, H / 2, hwNearZ - 0.3] },
-    // Door transom exterior face (y = 205..233)
-    { geo: new THREE.BoxGeometry(hwDoorCutR - hwDoorCutL, H - 205, 1.2), pos: [hwDoorMid, 205 + (H - 205) * 0.5, hwNearZ - 0.3] }
-  ];
-  const hwWallsMesh = new THREE.Mesh(mergeStaticGeometries(hwWallParts), hwWallMat);
-  hwWallsMesh.receiveShadow = true;
-
-  // Corridor baseboards
-  const hwBaseboards = new THREE.Mesh(
-    mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(hwLen, 8, 1.2), pos: [hwMidX, 4, hwFarZ - 0.6] },
-      { geo: new THREE.BoxGeometry(hwDoorCutL - HALLWAY_GEOM.uMin, 8, 1.2), pos: [(HALLWAY_GEOM.uMin + hwDoorCutL) * 0.5, 4, hwNearZ + 0.6] },
-      { geo: new THREE.BoxGeometry(HALLWAY_GEOM.uMax - hwDoorCutR, 8, 1.2), pos: [(hwDoorCutR + HALLWAY_GEOM.uMax) * 0.5, 4, hwNearZ + 0.6] }
-    ]),
-    hwTrimMat
-  );
-
-  // Subtle decorative details in the 1m corridor: neighbor closed door + interactive minimalist framed print
-  const hwNeighborDoor = new THREE.Mesh(
-    new THREE.BoxGeometry(80, 205, 2.2),
-    hwDoorDarkMat
-  );
-  hwNeighborDoor.position.set(hwDoorMid - 165, 102.5, hwFarZ - 0.8);
-
   const hwArtCanvasTex = (() => {
     const c = document.createElement('canvas');
     c.width = 256;
@@ -1170,10 +1079,8 @@ export function buildRoomArchitecture(scene, camera) {
     if (ctx) {
       ctx.fillStyle = '#e7e1d5';
       ctx.fillRect(0, 0, 256, 352);
-      // Warm cream passepartout margin
       ctx.fillStyle = '#11131a';
       ctx.fillRect(26, 30, 204, 240);
-      // Subtle Kid A mountain peak etching
       ctx.fillStyle = '#b91c1c';
       ctx.beginPath();
       ctx.moveTo(26, 206);
@@ -1198,7 +1105,6 @@ export function buildRoomArchitecture(scene, camera) {
       ctx.fill();
       ctx.fillStyle = '#12151d';
       ctx.fillRect(26, 232, 204, 38);
-      // Tiny exhibition caption lines
       ctx.fillStyle = '#64748b';
       ctx.fillRect(26, 292, 92, 3);
       ctx.fillRect(26, 302, 54, 2);
@@ -1209,7 +1115,7 @@ export function buildRoomArchitecture(scene, camera) {
   })();
 
   const hwArtPivot = new THREE.Group();
-  hwArtPivot.position.set(hwDoorMid, 146, hwFarZ - 0.9);
+  hwArtPivot.position.set(184, 146, 461.0);
   const hwArtFrame = new THREE.Mesh(new THREE.BoxGeometry(46, 62, 1.8), hwDoorDarkMat);
   const hwArtCanvas = new THREE.Mesh(
     new THREE.PlaneGeometry(41, 57),
@@ -1220,47 +1126,21 @@ export function buildRoomArchitecture(scene, camera) {
   hwArtFrame.userData.interactable = 'hallway_art';
   hwArtCanvas.userData.interactable = 'hallway_art';
   hwArtPivot.add(hwArtFrame, hwArtCanvas);
+  hallwayGroup.add(hwArtPivot);
 
   function setHallwayArtTilt(rad = 0) {
     hwArtPivot.rotation.z = rad;
   }
 
-  // 3 recessed warm corridor ceiling downlights
-  const hwLedMat = new THREE.MeshStandardMaterial({
-    color: '#fff6e5',
-    emissive: '#ffd9a0',
-    emissiveIntensity: 2.2,
-    roughness: 0.25
-  });
-  const hwFixtures = new THREE.Mesh(
-    mergeStaticGeometries([hwDoorMid - 140, hwDoorMid, hwDoorMid + 130].map((lx) => ({
-      geo: new THREE.CylinderGeometry(7.5, 7.5, 0.5, 24),
-      pos: [lx, H - 0.3, hwMidZ]
-    }))),
-    hwLedMat
-  );
-
-  // Warm corridor fill PointLight (stays invariant in scene with intensity 0 when hallway hidden -> 0 shader recompiles!)
-  const hallwayLight = new THREE.PointLight('#ffdcb0', 0, 320, 1.25);
-  hallwayLight.position.set(hwDoorMid, H - 16, hwMidZ);
-  hallwayGroup.add(
-    hwFloor,
-    throatFloor,
-    thresholdStrip,
-    hwCeiling,
-    hwWallsMesh,
-    hwBaseboards,
-    hwNeighborDoor,
-    hwArtPivot,
-    hwFixtures,
-    hallwayLight
-  );
-  scene.add(hallwayGroup);
+  // Pale overcast corridor ambient bounce PointLight (intensity 0 when hidden -> 0 shader recompiles!)
+  const hallwayLight = new THREE.PointLight('#d2d9e2', 0, 480, 1.3);
+  hallwayLight.position.set(-140, H - 18, 412);
+  hallwayGroup.add(hallwayLight);
 
   function setHallwayVisible(visible) {
     const show = !!visible;
-    hallwayGroup.visible = show;
-    hallwayLight.intensity = show ? 46 : 0;
+    liminalHouse.setVisible(show);
+    hallwayLight.intensity = show ? 34 : 0;
   }
 
   // ---------------------------------------------------------------------------
@@ -2396,12 +2276,14 @@ export function buildRoomArchitecture(scene, camera) {
     lanyardPivot,
     hwArtPivot,
     closetProps,
-    closetSlabs[3]
+    closetSlabs[3],
+    ...liminalHouse.interactables
   ];
 
   return {
     shellGroup,
     hallwayGroup,
+    house: liminalHouse,
     hallwayLight,
     lightSwitchGroup,
     doorPanel,

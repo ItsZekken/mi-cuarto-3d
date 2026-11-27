@@ -63,6 +63,34 @@ export function createInteractablesSystem({
   const curtainGoals = new Map(); // item -> targetOpen
   const guitarShakes = new Map(); // item -> { amp, phase, baseRotZ }
 
+  // Liminal rest-of-house spring & ambient states
+  let houseSalaCurtainCur = 0;
+  let houseSalaCurtainGoal = 0;
+  let houseRoom3BrushAmp = 0;
+  let houseRoom3BrushPhase = 0;
+  let houseFrontDoorRattleT = 0;
+  let houseSunflowersTilted = false;
+  let houseSunflowersCur = 0;
+  let houseFridgeCur = 0;
+  let houseFridgeGoal = 0;
+  let houseStoveOn = false;
+  let houseKitchenSinkOn = false;
+  let houseMicrowaveGlowT = 0;
+  let houseRoom2Cur = 0;
+  let houseRoom2Goal = 0;
+  let houseBathDoorCur = 0;
+  let houseBathDoorGoal = 0;
+  let houseBathSinkOn = false;
+  let houseShowerOn = false;
+  let housePatioCur = 0;
+  let housePatioGoal = 0;
+  let housePatioRattleT = 0;
+  let houseRockerAmp = 0;
+  let houseRockerPhase = 0;
+  let houseDripTimer = 2.6;
+  let houseDripFallT = -1;
+  let houseAmbientTick = 0;
+
   let liveScreenAccum = 0;
   let elapsedSec = 0;
 
@@ -85,11 +113,20 @@ export function createInteractablesSystem({
   }
   syncSwitchFromCeilingState();
 
+  function isObjectHierarchyVisible(obj) {
+    let cur = obj;
+    while (cur) {
+      if (!cur.visible) return false;
+      cur = cur.parent;
+    }
+    return true;
+  }
+
   function collectRaycastTargets() {
     const targets = [];
     for (let i = 0; i < arch.archInteractables.length; i++) {
       const m = arch.archInteractables[i];
-      if (m && m.visible) targets.push(m);
+      if (m && isObjectHierarchyVisible(m)) targets.push(m);
     }
     for (let i = 0; i < movableItems.length; i++) {
       const item = movableItems[i];
@@ -202,6 +239,11 @@ export function createInteractablesSystem({
         distance: dist,
         hit
       };
+    }
+
+    // 1B. Liminal rest-of-house interactables
+    if (interactable && interactable.startsWith('house_') && dist <= (interactable === 'house_sunflowers' ? 260 : 230)) {
+      return { kind: interactable, label: '', distance: dist, hit };
     }
 
     if (!itemRef) return null;
@@ -504,6 +546,148 @@ export function createInteractablesSystem({
         return { handled: true };
       }
 
+      case 'house_rocker': {
+        if (secondary) {
+          houseRockerAmp = Math.min(0.18, houseRockerAmp + 0.12);
+          audio.playRockerMotion(0.75);
+          onVisualChange?.(false);
+          return { handled: true };
+        }
+        return { handled: true, postureCommand: 'SIT_ROCKER' };
+      }
+
+      case 'house_front_door': {
+        houseFrontDoorRattleT = 0.01;
+        audio.playAluminumRattle();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_curtain_sala': {
+        houseSalaCurtainGoal = houseSalaCurtainGoal > 0.5 ? 0 : 1;
+        audio.playCurtainRustle();
+        onVisualChange?.(true);
+        return { handled: true };
+      }
+
+      case 'house_sunflowers': {
+        houseSunflowersTilted = !houseSunflowersTilted;
+        audio.playHollowTap();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_coffee_table': {
+        audio.playGlassTap();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_switch_sala':
+      case 'house_switch_kitchen':
+      case 'house_switch_bath': {
+        const house = arch.house;
+        if (house) {
+          const which = target.kind.replace('house_switch_', '');
+          const cur = house.getLightsState()[which];
+          house.setRoomLight(which, !cur);
+          audio.playLightSwitch(!cur);
+          onVisualChange?.(true);
+        }
+        return { handled: true };
+      }
+
+      case 'house_fridge': {
+        const opening = houseFridgeGoal < 0.5;
+        houseFridgeGoal = opening ? 1 : 0;
+        audio.playFridgeDoor(opening);
+        onVisualChange?.(true);
+        return { handled: true };
+      }
+
+      case 'house_stove': {
+        houseStoveOn = !houseStoveOn;
+        arch.house?.setStoveOn(houseStoveOn, 0);
+        audio.playStoveSpark(houseStoveOn);
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_kitchen_sink': {
+        houseKitchenSinkOn = !houseKitchenSinkOn;
+        arch.house?.setKitchenSinkOn(houseKitchenSinkOn, 0);
+        audio.playKeyClick();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_microwave': {
+        houseMicrowaveGlowT = 1.0;
+        audio.playMicrowaveBeep();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_room2_door': {
+        const opening = houseRoom2Goal < 0.5;
+        houseRoom2Goal = opening ? 1 : 0;
+        audio.playDoorSwing(opening);
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_bath_door': {
+        const opening = houseBathDoorGoal < 0.5;
+        houseBathDoorGoal = opening ? 1 : 0;
+        audio.playDoorSwing(opening);
+        onVisualChange?.(true);
+        return { handled: true };
+      }
+
+      case 'house_bath_sink': {
+        houseBathSinkOn = !houseBathSinkOn;
+        arch.house?.setBathSinkOn(houseBathSinkOn, 0);
+        audio.playKeyClick();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_bath_shower': {
+        houseShowerOn = !houseShowerOn;
+        arch.house?.setShowerOn(houseShowerOn, 0);
+        audio.playKeyClick();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_bath_toilet': {
+        audio.playToiletFlush();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_bath_mirror': {
+        audio.playGlassTap();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_patio_door': {
+        const opening = housePatioGoal < 0.5;
+        housePatioGoal = opening ? 1 : 0;
+        housePatioRattleT = 0.01;
+        audio.playAluminumRattle();
+        onVisualChange?.(true);
+        return { handled: true };
+      }
+
+      case 'house_room3_curtain': {
+        houseRoom3BrushAmp = 0.95;
+        audio.playCurtainRustle();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
       case 'chair': {
         return {
           handled: true,
@@ -760,7 +944,7 @@ export function createInteractablesSystem({
   }
 
   // Per-frame smooth spring update; returns true if anything moved visually
-  function update(dt, audioEnergy = 0.25) {
+  function update(dt, audioEnergy = 0.25, fpState = null) {
     const cdt = Math.min(0.1, Math.max(0.001, dt));
     elapsedSec += cdt;
     let dirty = false;
@@ -993,7 +1177,191 @@ export function createInteractablesSystem({
       }
     }
 
+    // 8. Liminal Rest-of-House springs, curtains, fridge, bathroom door, rocker & irregular shower drip
+    const house = arch.house;
+    if (house && house.isVisible()) {
+      // Sala orange curtain spring
+      if (Math.abs(houseSalaCurtainGoal - houseSalaCurtainCur) > 0.002) {
+        houseSalaCurtainCur += (houseSalaCurtainGoal - houseSalaCurtainCur) * (1 - Math.exp(-6.5 * cdt));
+        if (Math.abs(houseSalaCurtainGoal - houseSalaCurtainCur) < 0.003) houseSalaCurtainCur = houseSalaCurtainGoal;
+        house.setSalaCurtain(houseSalaCurtainCur, Math.sin(elapsedSec * 0.8));
+        dirty = true;
+      }
+
+      // Cuarto 3 yellow curtain brush decay
+      if (houseRoom3BrushAmp > 0.004) {
+        houseRoom3BrushPhase += cdt * 4.4;
+        houseRoom3BrushAmp *= Math.exp(-1.7 * cdt);
+        if (houseRoom3BrushAmp <= 0.004) houseRoom3BrushAmp = 0;
+        house.setRoom3Curtain(Math.sin(elapsedSec * 0.7), Math.sin(houseRoom3BrushPhase) * houseRoom3BrushAmp);
+        dirty = true;
+      }
+
+      // White aluminum front door rattle
+      if (houseFrontDoorRattleT > 0) {
+        houseFrontDoorRattleT += cdt * 2.8;
+        if (houseFrontDoorRattleT >= 1) {
+          houseFrontDoorRattleT = 0;
+          house.setFrontDoorRattle(0);
+        } else {
+          house.setFrontDoorRattle(houseFrontDoorRattleT);
+        }
+        dirty = true;
+      }
+
+      // Antique sunflowers painting subtle tilt
+      const sfGoal = houseSunflowersTilted ? 0.045 : 0;
+      if (Math.abs(sfGoal - houseSunflowersCur) > 0.0008) {
+        houseSunflowersCur += (sfGoal - houseSunflowersCur) * (1 - Math.exp(-8.0 * cdt));
+        if (Math.abs(sfGoal - houseSunflowersCur) < 0.001) houseSunflowersCur = sfGoal;
+        house.setSunflowersTilt(houseSunflowersCur);
+        dirty = true;
+      }
+
+      // Refrigerator door spring
+      if (Math.abs(houseFridgeGoal - houseFridgeCur) > 0.002) {
+        houseFridgeCur += (houseFridgeGoal - houseFridgeCur) * (1 - Math.exp(-7.5 * cdt));
+        if (Math.abs(houseFridgeGoal - houseFridgeCur) < 0.003) houseFridgeCur = houseFridgeGoal;
+        house.setFridgeOpen(houseFridgeCur);
+        dirty = true;
+      }
+
+      // Microwave brief warm glow
+      if (houseMicrowaveGlowT > 0) {
+        houseMicrowaveGlowT = Math.max(0, houseMicrowaveGlowT - cdt * 0.45);
+        house.setMicrowaveGlow(houseMicrowaveGlowT);
+        dirty = true;
+      }
+
+      // Cuarto 2 ajar crack (~18 deg max)
+      if (Math.abs(houseRoom2Goal - houseRoom2Cur) > 0.002) {
+        houseRoom2Cur += (houseRoom2Goal - houseRoom2Cur) * (1 - Math.exp(-6.5 * cdt));
+        if (Math.abs(houseRoom2Goal - houseRoom2Cur) < 0.003) houseRoom2Cur = houseRoom2Goal;
+        house.setRoom2DoorOpen(houseRoom2Cur);
+        dirty = true;
+      }
+
+      // Bathroom full-swing door
+      if (Math.abs(houseBathDoorGoal - houseBathDoorCur) > 0.002) {
+        houseBathDoorCur += (houseBathDoorGoal - houseBathDoorCur) * (1 - Math.exp(-7.2 * cdt));
+        if (Math.abs(houseBathDoorGoal - houseBathDoorCur) < 0.003) houseBathDoorCur = houseBathDoorGoal;
+        house.setBathDoorOpen(houseBathDoorCur);
+        dirty = true;
+      }
+
+      // Patio black aluminum door slight crack + rattle
+      if (Math.abs(housePatioGoal - housePatioCur) > 0.002 || housePatioRattleT > 0) {
+        housePatioCur += (housePatioGoal - housePatioCur) * (1 - Math.exp(-7.0 * cdt));
+        if (Math.abs(housePatioGoal - housePatioCur) < 0.003) housePatioCur = housePatioGoal;
+        let r = 0;
+        if (housePatioRattleT > 0) {
+          housePatioRattleT += cdt * 3.0;
+          if (housePatioRattleT >= 1) housePatioRattleT = 0;
+          else r = Math.sin(housePatioRattleT * Math.PI * 4) * (1 - housePatioRattleT);
+        }
+        house.setPatioDoorOpen(housePatioCur, r);
+        dirty = true;
+      }
+
+      // Empty rocking chair dampened rocking (when player is NOT seated in it)
+      if (fpState?.posture !== 'SEATED_ROCKER' && houseRockerAmp > 0.002) {
+        houseRockerPhase += cdt * 2.75;
+        houseRockerAmp *= Math.exp(-0.62 * cdt);
+        if (houseRockerAmp <= 0.002) {
+          houseRockerAmp = 0;
+          house.setRockerAngle(0);
+        } else {
+          const ang = Math.sin(houseRockerPhase) * houseRockerAmp;
+          house.setRockerAngle(ang);
+          if (Math.abs(Math.cos(houseRockerPhase)) > 0.96 && houseRockerAmp > 0.025) {
+            audio.playRockerMotion?.(houseRockerAmp * 4.5);
+          }
+        }
+        dirty = true;
+      }
+
+      // Active stove flame flicker / running water streams
+      if (houseStoveOn) {
+        house.setStoveOn(true, Math.sin(elapsedSec * 24) * 0.5 + 0.5);
+        dirty = true;
+      }
+      if (houseKitchenSinkOn) {
+        house.setKitchenSinkOn(true, Math.sin(elapsedSec * 28));
+        dirty = true;
+      }
+      if (houseBathSinkOn) {
+        house.setBathSinkOn(true, Math.sin(elapsedSec * 30));
+        dirty = true;
+      }
+      if (houseShowerOn) {
+        house.setShowerOn(true, Math.sin(elapsedSec * 22) * 0.5 + 0.5);
+        dirty = true;
+      }
+
+      // Irregular bathroom shower drip (visual droplet + 3D spatialized audio drop!)
+      if (!houseShowerOn) {
+        if (houseDripFallT >= 0) {
+          houseDripFallT += cdt * 2.15;
+          if (houseDripFallT >= 1) {
+            houseDripFallT = -1;
+            house.setDripDropProgress(-1);
+            if (fpState?.pos) {
+              audio.playBathDripSpatial?.(
+                fpState.pos.x,
+                fpState.pos.z,
+                fpState.yaw || 0,
+                doorCur,
+                houseBathDoorCur,
+                fpState.zone || 'sala'
+              );
+            }
+          } else {
+            house.setDripDropProgress(houseDripFallT);
+          }
+          dirty = true;
+        } else {
+          houseDripTimer -= cdt;
+          if (houseDripTimer <= 0) {
+            houseDripFallT = 0.01;
+            houseDripTimer = 2.6 + Math.random() * 3.1;
+          }
+        }
+      } else if (houseDripFallT >= 0) {
+        houseDripFallT = -1;
+        house.setDripDropProgress(-1);
+      }
+
+      // Ultra-subtle ambient draft sway on curtains & patio cloth (paced gently so slow GPUs stay snappy)
+      houseAmbientTick += cdt;
+      if (houseAmbientTick >= 0.14) {
+        houseAmbientTick = 0;
+        const breeze = Math.sin(elapsedSec * 0.72) + Math.sin(elapsedSec * 1.35) * 0.35;
+        house.setSalaCurtain(houseSalaCurtainCur, breeze);
+        if (houseRoom3BrushAmp <= 0.004) house.setRoom3Curtain(breeze, 0);
+        house.setPatioLaundrySway(breeze);
+      }
+    }
+
     return dirty;
+  }
+
+  function kickRocker(amp = 0.09, startPhase = 0) {
+    houseRockerAmp = Math.max(houseRockerAmp, amp);
+    houseRockerPhase = startPhase;
+  }
+
+  function getHouseLiveState() {
+    return {
+      fridgeOpen: houseFridgeCur,
+      salaCurtainOpen: houseSalaCurtainCur,
+      patioDoorOpen: housePatioCur,
+      bathDoorOpen: houseBathDoorCur,
+      room2DoorOpen: houseRoom2Cur,
+      kitchenSinkOn: houseKitchenSinkOn,
+      bathSinkOn: houseBathSinkOn,
+      showerOn: houseShowerOn,
+      stoveOn: houseStoveOn
+    };
   }
 
   return {
@@ -1009,6 +1377,8 @@ export function createInteractablesSystem({
     getPianoOctave,
     setPianoVoice,
     releaseAllPianoKeys,
+    kickRocker,
+    getHouseLiveState,
     getDoorOpen: () => doorCur,
     getAcState: () => ({ on: acOn, temp: acTemp })
   };

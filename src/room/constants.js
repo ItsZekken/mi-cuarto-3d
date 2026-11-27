@@ -431,3 +431,88 @@ export function computeBoxWallClearances(minX, maxX, minZ, maxZ, cx, cz) {
     frontPt: { x: cx, z: maxZ + dFront }
   };
 }
+
+// =============================================================================
+// LIMINAL REST-OF-HOUSE LAYOUT (Visible exclusively in First-Person "Habitar")
+// Coordinates share the exact bedroom world space (1 unit = 1 cm, Y = 0..233).
+// =============================================================================
+export const ROCKER_SPAWN = {
+  // Seated in the classic coastal wooden rocking chair (mecedora costeña)
+  // Facing -Z: white aluminum front door & orange-curtained window on POV left,
+  // blue L-sectional + golden shag rug + 2-ellipse glass table + sunflowers painting straight ahead,
+  // black glass-top dining table + matte orange Venetian-plaster kitchen pass-through on POV right.
+  seatPos: { x: -658.0, z: 324.0 },
+  eyeY: 108.0,
+  lookAt: { x: -632.0, y: 126.0, z: 18.0 },
+  standPos: { x: -658.0, z: 382.0 },
+  chairRotY: -0.06
+};
+
+export const HOUSE_LAYOUT = {
+  corridorMinX: -775.0,
+  corridorMaxX: 385.0,
+  corridorMinZ: 361.8,
+  corridorMaxZ: 462.0,
+  sala: { minX: -775.0, maxX: -470.0, minZ: 0.0, maxZ: 462.0 },
+  divider: { minX: -470.0, maxX: -440.0, minZ: 0.0, maxZ: 361.8 },
+  kitchen: { minX: -440.0, maxX: -295.0, minZ: 0.0, maxZ: 361.8 },
+  room2: { minX: -295.0, maxX: -53.0, minZ: 0.0, maxZ: 350.8 },
+  bathVestibule: { minX: 310.0, maxX: 385.0, minZ: 235.0, maxZ: 361.8 },
+  bathroom: { minX: 241.5, maxX: 385.0, minZ: 0.0, maxZ: 235.0 },
+  patio: { minX: 241.5, maxX: 310.0, minZ: 235.0, maxZ: 351.0 },
+  room3: { minX: 385.0, maxX: 545.0, minZ: 0.0, maxZ: 462.0 },
+  bathDoor: {
+    xLeft: 314.0,
+    xRight: 380.0,
+    z: 235.0,
+    width: 66.0,
+    height: 205.0
+  }
+};
+
+// Solid 2D OBB colliders inside the expanded house (cx, cz, hx, hz, rotY, tag?)
+export const HOUSE_OBB_COLLIDERS = [
+  // Blue 2-piece L-sectional sofa
+  { id: 'sofa_back', cx: -632, cz: 47, hx: 112, hz: 40, rotY: 0 },
+  { id: 'sofa_side', cx: -518, cz: 138, hx: 42, hz: 54, rotY: 0 },
+  // 2-ellipse glass coffee table
+  { id: 'coffee_table', cx: -644, cz: 150, hx: 45, hz: 28, rotY: -0.06 },
+  // Black wood + glass-top dining table + 4 blue-cushion chairs
+  { id: 'dining_set', cx: -526, cz: 266, hx: 60, hz: 46, rotY: 0 },
+  // Mecedora costeña (skipped automatically while seated in it)
+  { id: 'rocker_chair', cx: ROCKER_SPAWN.seatPos.x, cz: ROCKER_SPAWN.seatPos.z, hx: 26, hz: 32, rotY: ROCKER_SPAWN.chairRotY, isRocker: true },
+  // 30 cm matte Venetian-plaster orange divider wall (Sala / Cocina)
+  { id: 'orange_divider', cx: -455, cz: 181, hx: 15.5, hz: 181, rotY: 0 },
+  // Kitchen L-return stove counter & main counter & fridge
+  { id: 'kitchen_stove_wing', cx: -396, cz: 29, hx: 44, hz: 29, rotY: 0 },
+  { id: 'kitchen_counter', cx: -324, cz: 132, hx: 29, hz: 132, rotY: 0 },
+  { id: 'kitchen_fridge', cx: -327, cz: 310, hx: 31, hz: 33, rotY: 0 },
+  // 3 protruding corridor pilasters along Z = 462
+  { id: 'pilaster_1', cx: -635, cz: 453, hx: 12, hz: 9.5, rotY: 0 },
+  { id: 'pilaster_2', cx: -340, cz: 453, hx: 12, hz: 9.5, rotY: 0 },
+  { id: 'pilaster_3', cx: -55,  cz: 453, hx: 12, hz: 9.5, rotY: 0 },
+  // Bathroom vanity & toilet along X = 241.6
+  { id: 'bath_vanity', cx: 263, cz: 178, hx: 22, hz: 27, rotY: 0 },
+  { id: 'bath_toilet', cx: 269, cz: 114, hx: 28, hz: 22, rotY: 0 }
+];
+
+// 3D Spatialized Audio Anchor Points (cm)
+export const HOUSE_AUDIO_SOURCES = {
+  fridge: { x: -327, y: 90, z: 310 },
+  salaWindow: { x: -775, y: 150, z: 223 },
+  bathDrip: { x: 308, y: 40, z: 34 },
+  bathSink: { x: 263, y: 86, z: 178 },
+  kitchenSink: { x: -325, y: 88, z: 128 },
+  patioDoor: { x: 270, y: 140, z: 352 },
+  room3Curtain: { x: 385, y: 135, z: 412 },
+  rocker: { x: ROCKER_SPAWN.seatPos.x, y: 18, z: ROCKER_SPAWN.seatPos.z }
+};
+
+export function detectHouseZone(x, z) {
+  if (z <= 354.5 && x >= -54 && x <= 231) return 'bedroom';
+  if (x >= 229 && x <= 386 && z <= 237) return 'bathroom';
+  if (x >= 308 && x <= 386 && z <= 362) return 'bathroom';
+  if (x <= -469) return 'sala';
+  if (x >= -442 && x <= -294 && z <= 363) return 'kitchen';
+  return 'corridor';
+}
