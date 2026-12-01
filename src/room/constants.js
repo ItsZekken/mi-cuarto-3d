@@ -158,25 +158,25 @@ export const WALKABLE_WITH_HALLWAY_POLY = [
 ];
 
 // Classic local offset of the ergonomic rolling chair relative to the L-desk
-export const CHAIR_DEFAULT_OFFSET = { lx: 16.0, lz: 8.0, rotY: -0.28 };
+export const CHAIR_DEFAULT_OFFSET = { lx: 18.0, lz: -2.0, rotY: -0.24 };
 
-// Mabe Mini-Split AC physical bounding box & front airflow clearance zone (Right Wall X = 230, centered Z = 198)
+// Mabe Mini-Split AC physical bounding box & front airflow clearance zone (Right Wall X = 230, centered Y = 198, Z = 226)
 export const AC_FORBIDDEN_BOX = {
   minX: 205.0,
   maxX: 230.0,
-  minY: 192.0,
-  maxY: 228.0,
-  minZ: 154.0,
-  maxZ: 242.0
+  minY: 180.0,
+  maxY: 216.0,
+  minZ: 182.0,
+  maxZ: 270.0
 };
 
 export const AC_AIRFLOW_BOX = {
   minX: 148.0,
   maxX: 230.0,
-  minY: 176.0,
-  maxY: 226.0,
-  minZ: 156.0,
-  maxZ: 240.0
+  minY: 166.0,
+  maxY: 214.0,
+  minZ: 184.0,
+  maxZ: 268.0
 };
 
 export function computePolygonAreaM2(poly) {

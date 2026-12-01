@@ -813,16 +813,19 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       document.getElementById('val-exposure').textContent = `${Math.round(data.exposure * 100)}%`;
     }
     if (data && data.bedSheet) {
-      bedItem.setBedsheetStyle(data.bedSheet.sheetStyle || 'floral', data.bedSheet.sheetHex);
-      if (bedItem.setDuvetStyle) bedItem.setDuvetStyle(data.bedSheet.duvetColor || '#e8e2d8');
-      if (bedItem.setPillowStyle) bedItem.setPillowStyle(data.bedSheet.pillowColor || '#f5f2ec');
-      bedItem.setBlanketStyle(data.bedSheet.blanketColor || '#3b4d63');
+      bedItem.setBedsheetStyle(data.bedSheet.sheetStyle || 'black_velvet', data.bedSheet.sheetHex);
+      if (bedItem.setDuvetStyle) bedItem.setDuvetStyle(data.bedSheet.duvetColor || '#14161b');
+      if (bedItem.setPillowStyle) bedItem.setPillowStyle(data.bedSheet.pillowColor || 'black_stripes');
+      bedItem.setBlanketStyle(data.bedSheet.blanketColor !== undefined ? data.bedSheet.blanketColor : 'none');
+      if (bedItem.setSpidermanPillow) {
+        bedItem.setSpidermanPillow(data.bedSheet.spidermanPillow !== undefined ? !!data.bedSheet.spidermanPillow : (data.bedSheet.sheetStyle === 'black_velvet'));
+      }
     }
     if (deskItem.setDeskSetup) {
       deskItem.setDeskSetup(
         (data && data.deskSetup && typeof data.deskSetup === 'object')
           ? data.deskSetup
-          : { monitors: 'single', midi25: false, audioInterface: false, lightBar: false }
+          : { monitors: 'single', midi25: false, audioInterface: true, lightBar: false }
       );
     }
     if (data && Array.isArray(data.notes)) {
@@ -1009,11 +1012,12 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       applyMood('natural', true);
       setWallColorUI('#ffffff');
       deskItem.setFinish('#ffffff');
-      if (deskItem.setDeskSetup) deskItem.setDeskSetup({ monitors: 'single', midi25: false, audioInterface: false, lightBar: false });
-      bedItem.setBedsheetStyle('floral');
-      if (bedItem.setDuvetStyle) bedItem.setDuvetStyle('#e8e2d8');
-      if (bedItem.setPillowStyle) bedItem.setPillowStyle('#f5f2ec');
-      bedItem.setBlanketStyle('#3b4d63');
+      if (deskItem.setDeskSetup) deskItem.setDeskSetup({ monitors: 'single', midi25: false, audioInterface: true, lightBar: false });
+      bedItem.setBedsheetStyle('black_velvet');
+      if (bedItem.setDuvetStyle) bedItem.setDuvetStyle('#14161b');
+      if (bedItem.setPillowStyle) bedItem.setPillowStyle('black_stripes');
+      bedItem.setBlanketStyle('none');
+      if (bedItem.setSpidermanPillow) bedItem.setSpidermanPillow(true);
       if (!silent) showToast('Diseño Actual (tal cual fotos)');
     } else if (presetName === 'acogedor') {
       placeCoreDefaults(164, 100, 248);
@@ -1021,11 +1025,12 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       setWallColorUI('#f0e8dc');
       arch.setFloorStyle('spc_oak');
       deskItem.setFinish('#f4efe4');
-      if (deskItem.setDeskSetup) deskItem.setDeskSetup({ monitors: 'single', midi25: false, audioInterface: false, lightBar: true });
+      if (deskItem.setDeskSetup) deskItem.setDeskSetup({ monitors: 'single', midi25: false, audioInterface: true, lightBar: true });
       bedItem.setBedsheetStyle('warm_oat');
       if (bedItem.setDuvetStyle) bedItem.setDuvetStyle('#ebe4d8');
       if (bedItem.setPillowStyle) bedItem.setPillowStyle('#f8f5ef');
       bedItem.setBlanketStyle('#dfd4c3');
+      if (bedItem.setSpidermanPillow) bedItem.setSpidermanPillow(false);
 
       spawnCatalogItem('wpc', { x: 164, y: 0, z: 1.8, w: 68, rotY: 0, color: '#b8895a' });
       spawnCatalogItem('aplique', { x: 114, y: 126, z: 5.8, rotY: 0, color: '#ffcf87' });
@@ -1047,11 +1052,12 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       arch.setClosetStyle('microcement');
       arch.setClosetLed(true, '#ffd28a');
       deskItem.setFinish('#f2ece1');
-      if (deskItem.setDeskSetup) deskItem.setDeskSetup({ monitors: 'single', midi25: false, audioInterface: false, lightBar: true });
+      if (deskItem.setDeskSetup) deskItem.setDeskSetup({ monitors: 'single', midi25: false, audioInterface: true, lightBar: true });
       bedItem.setBedsheetStyle('minimal_check');
       if (bedItem.setDuvetStyle) bedItem.setDuvetStyle('#dfd6c7');
       if (bedItem.setPillowStyle) bedItem.setPillowStyle('#f5f2ec');
       bedItem.setBlanketStyle('#6e7f6b');
+      if (bedItem.setSpidermanPillow) bedItem.setSpidermanPillow(false);
 
       spawnCatalogItem('cabecero', { x: 164, y: 26, z: 2.8, rotY: 0, color: '#dfd4c3' });
       spawnCatalogItem('galeria', { x: 164, y: 130, z: 1.8, rotY: 0, artStyle: 'japanese', color: '#8b5e3c' });
@@ -1074,6 +1080,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       if (bedItem.setDuvetStyle) bedItem.setDuvetStyle('#3b4d63');
       if (bedItem.setPillowStyle) bedItem.setPillowStyle('#cbd5e1');
       bedItem.setBlanketStyle('#22252c');
+      if (bedItem.setSpidermanPillow) bedItem.setSpidermanPillow(false);
 
       spawnCatalogItem('panel', { x: 132, y: 102, z: 2.8, rotY: 0, color: '#334155' });
       spawnCatalogItem('panel', { x: 196, y: 102, z: 2.8, rotY: 0, color: '#334155' });
@@ -1100,6 +1107,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       if (bedItem.setDuvetStyle) bedItem.setDuvetStyle('#dfd4c3');
       if (bedItem.setPillowStyle) bedItem.setPillowStyle('#f4efe4');
       bedItem.setBlanketStyle('#22252c');
+      if (bedItem.setSpidermanPillow) bedItem.setSpidermanPillow(false);
 
       spawnCatalogItem('cabecero', { x: 164, y: 24, z: 2.8, h: 90, rotY: 0, color: '#6b4423' });
       spawnCatalogItem('cuadro', { x: 164, y: 124, z: 1.8, rotY: 0, artStyle: 'bauhaus', color: '#1e2024' });
@@ -1120,11 +1128,12 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       setWallColorUI('#ffffff');
       arch.setFloorStyle('microcement');
       deskItem.setFinish('#ffffff');
-      if (deskItem.setDeskSetup) deskItem.setDeskSetup({ monitors: 'single', midi25: false, audioInterface: false, lightBar: true });
+      if (deskItem.setDeskSetup) deskItem.setDeskSetup({ monitors: 'single', midi25: false, audioInterface: true, lightBar: true });
       bedItem.setBedsheetStyle('botanical_cream');
       if (bedItem.setDuvetStyle) bedItem.setDuvetStyle('#f4f2ee');
       if (bedItem.setPillowStyle) bedItem.setPillowStyle('#ffffff');
       bedItem.setBlanketStyle('#dfd4c3');
+      if (bedItem.setSpidermanPillow) bedItem.setSpidermanPillow(false);
 
       spawnCatalogItem('cabecero', { x: 164, y: 24, z: 2.8, h: 88, rotY: 0, color: '#ebe6dc' });
       spawnCatalogItem('cuadro', { x: 164, y: 122, z: 1.8, rotY: 0, artStyle: 'botanical', color: '#d4b48c' });
@@ -1143,11 +1152,12 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       setWallColorUI('#2b3749');
       arch.setClosetLed(true, '#c084fc');
       deskItem.setFinish('#1e2024');
-      if (deskItem.setDeskSetup) deskItem.setDeskSetup({ monitors: 'ultrawide', midi25: true, audioInterface: false, lightBar: true });
-      bedItem.setBedsheetStyle('charcoal');
-      if (bedItem.setDuvetStyle) bedItem.setDuvetStyle('#2d323c');
-      if (bedItem.setPillowStyle) bedItem.setPillowStyle('#475569');
-      bedItem.setBlanketStyle('#22252c');
+      if (deskItem.setDeskSetup) deskItem.setDeskSetup({ monitors: 'ultrawide', midi25: true, audioInterface: true, lightBar: true });
+      bedItem.setBedsheetStyle('black_velvet');
+      if (bedItem.setDuvetStyle) bedItem.setDuvetStyle('#14161b');
+      if (bedItem.setPillowStyle) bedItem.setPillowStyle('black_stripes');
+      bedItem.setBlanketStyle('none');
+      if (bedItem.setSpidermanPillow) bedItem.setSpidermanPillow(false);
 
       spawnCatalogItem('wpc', { x: 134, y: 0, z: 1.8, rotY: 0, color: '#463830' });
       spawnCatalogItem('wpc', { x: 194, y: 0, z: 1.8, rotY: 0, color: '#463830' });
@@ -1196,6 +1206,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
   labelsLayer.append(tagClearX, tagClearZ);
 
   const SHEET_SWATCHES = [
+    { key: 'black_velvet',    bg: 'radial-gradient(circle at 35% 35%, #2c3240, #0c0d11 75%)', label: 'Negro Terciopelo' },
     { key: 'floral',          bg: 'conic-gradient(#a9cc1d, #94329c, #1e50b5, #f3f6ef)', label: 'Floral' },
     { key: 'botanical_cream', bg: 'linear-gradient(135deg,#f3efe6 52%,#7f957a 100%)', label: 'Botánico' },
     { key: 'nordic_slate',    bg: 'linear-gradient(135deg,#4f5d6b 52%,#9fb1c1 100%)', label: 'Nórdico' },
@@ -1212,6 +1223,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     { key: 'minimal_check',   bg: 'repeating-linear-gradient(0deg,#ede8de 0 6px,#b8a996 6px 7px)', label: 'Grilla' }
   ];
   const DUVET_SWATCHES = [
+    { key: '#14161b', label: 'Terciopelo Negro' },
     { key: '#e8e2d8', label: 'Lino Crema' },
     { key: '#f4f2ee', label: 'Blanco Nube' },
     { key: '#8ca189', label: 'Salvia' },
@@ -1221,6 +1233,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     { key: 'none',    label: 'Sin' }
   ];
   const PILLOW_SWATCHES = [
+    { key: 'black_stripes', bg: 'repeating-linear-gradient(90deg,#14161c 0 3px,#2a303d 3px 6px)', label: 'Negro Rayas' },
     { key: '#f5f2ec', label: 'Crema' },
     { key: '#ffffff', label: 'Blanco' },
     { key: '#dfd4c3', label: 'Arena' },
@@ -1229,12 +1242,12 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     { key: '#2b2f38', label: 'Carbón' }
   ];
   const BLANKET_SWATCHES = [
+    { key: 'none',    label: 'Sin' },
     { key: '#3b4d63', label: 'Azul' },
     { key: '#dfd4c3', label: 'Crema' },
     { key: '#b96d54', label: 'Terracota' },
     { key: '#6e7f6b', label: 'Oliva' },
-    { key: '#22252c', label: 'Carbón' },
-    { key: 'none',    label: 'Sin' }
+    { key: '#22252c', label: 'Carbón' }
   ];
   const FINISH_SWATCHES = ['#f3efe4', '#b8895a', '#6b4423', '#f8fafc', '#8ca189', '#1e2024'];
   const LIGHT_SWATCHES  = ['#ffcf87', '#fffaf0', '#fb923c', '#38bdf8', '#c084fc'];
@@ -1315,7 +1328,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       });
       const colPick = document.createElement('input');
       colPick.type = 'color';
-      colPick.value = item.bedState.sheetHex || '#f2f1ec';
+      colPick.value = item.bedState.sheetHex || '#12141a';
       colPick.title = 'Color libre';
       colPick.style.cssText = 'width:20px;height:20px;border-radius:999px;border:1px solid rgba(255,255,255,0.3);background:transparent;padding:0;cursor:pointer;flex-shrink:0';
       colPick.oninput = (e) => {
@@ -1351,7 +1364,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       });
       const duvetPick = document.createElement('input');
       duvetPick.type = 'color';
-      duvetPick.value = (item.bedState.duvetColor && item.bedState.duvetColor !== 'none') ? item.bedState.duvetColor : '#e8e2d8';
+      duvetPick.value = (item.bedState.duvetColor && item.bedState.duvetColor !== 'none') ? item.bedState.duvetColor : '#14161b';
       duvetPick.title = 'Color cubrelecho';
       duvetPick.style.cssText = 'width:20px;height:20px;border-radius:999px;border:1px solid rgba(255,255,255,0.3);background:transparent;padding:0;cursor:pointer;flex-shrink:0';
       duvetPick.oninput = (e) => {
@@ -1368,7 +1381,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       PILLOW_SWATCHES.forEach((sw) => {
         const b = document.createElement('button');
         b.className = 'swatch' + (item.bedState.pillowColor === sw.key ? ' active' : '');
-        b.style.background = sw.key;
+        b.style.background = sw.bg || sw.key;
         b.title = sw.label;
         b.onclick = () => {
           pushUndoSnapshot();
@@ -1382,7 +1395,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       });
       const pilPick = document.createElement('input');
       pilPick.type = 'color';
-      pilPick.value = item.bedState.pillowColor || '#f5f2ec';
+      pilPick.value = (item.bedState.pillowColor && item.bedState.pillowColor.startsWith('#')) ? item.bedState.pillowColor : '#181b22';
       pilPick.title = 'Color almohadas';
       pilPick.style.cssText = 'width:20px;height:20px;border-radius:999px;border:1px solid rgba(255,255,255,0.3);background:transparent;padding:0;cursor:pointer;flex-shrink:0';
       pilPick.oninput = (e) => {
@@ -1416,6 +1429,23 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
         };
         r2.appendChild(b);
       });
+
+      if (item.setSpidermanPillow) {
+        const spideyBtn = document.createElement('button');
+        spideyBtn.className = 'mini-btn' + (item.bedState.spidermanPillow ? ' btn-on' : '');
+        spideyBtn.textContent = 'Spider-Man';
+        spideyBtn.title = 'Mostrar u ocultar almohadita de Spider-Man';
+        spideyBtn.onclick = () => {
+          pushUndoSnapshot();
+          item.setSpidermanPillow(!item.bedState.spidermanPillow);
+          vault.syncLinkedMaterials();
+          arch.markFloorReflectorDirty();
+          renderSelectionSwatches(item);
+          requestRender(5, true, false);
+        };
+        r2.appendChild(spideyBtn);
+      }
+
       box.append(r1, rDuvet, rPillow, r2);
     }
 

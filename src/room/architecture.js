@@ -12,7 +12,9 @@ import {
   makeCreativeWallPBR,
   makeAlternativeFloorPBR,
   makeClosetInteriorPBR,
-  getFabricWeaveNormalMap
+  getFabricWeaveNormalMap,
+  makeSupremeTagTexture,
+  makeInvictaLidTexture
 } from './textures.js';
 import { tagReflectorLayerRecursive, mergeStaticGeometries } from './optimizer.js';
 import { buildLiminalHouse } from './houseLiminal.js';
@@ -572,10 +574,10 @@ export function buildRoomArchitecture(scene, camera) {
   buildWallSegment({ x: 230, z: 0 }, { x: 230, z: 351.0 }, { surfaceId: 'wall_right', patched: true, baseboard: true, extendLen: WALL_T * 2 });
 
   // ---------------------------------------------------------------------------
-  // 4. MABE MINI-SPLIT AC + DUCTS + POWER OUTLETS (Right Wall, 25 cm clear of door)
+  // 4. MABE MINI-SPLIT AC + CURVED INSULATED DUCT + POWER OUTLETS (Calibrated to image_3.png!)
   // ---------------------------------------------------------------------------
   const acAssembly = new THREE.Group();
-  acAssembly.position.set(230.0, 210.0, 198.0);
+  acAssembly.position.set(230.0, 198.0, 226.0);
 
   const acWidth = 80;
   const acProfile = new THREE.Shape();
@@ -677,40 +679,65 @@ export function buildRoomArchitecture(scene, camera) {
     acFlap.rotation.z = acPowered ? flapAngle : 0.08;
   }
 
-  const highOutletMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.32 });
+  // High AC outlet (just left of upper-left AC corner) + Lower centered horizontal duplex wall outlet (Y = 38 cm, Z = 226)
+  const highOutletMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.34 });
   const outletsMesh = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(1.4, 8, 11), pos: [-0.7, 3.5, -54] },
-      { geo: new THREE.BoxGeometry(1.4, 8.5, 11.5), pos: [-0.7, -167.0, 55] }
+      // High AC outlet left of AC
+      { geo: new THREE.BoxGeometry(1.3, 7.6, 10.8), pos: [-0.65, 6.2, -49.0] },
+      // Lower horizontal duplex outlet beneath the AC (Y = 38 cm, Z = 218)
+      { geo: new THREE.BoxGeometry(1.3, 7.2, 11.4), pos: [-0.65, -160.0, -8.0] }
     ]),
     highOutletMat
   );
+  const duplexInsetMat = new THREE.MeshStandardMaterial({ color: '#d6ccb8', roughness: 0.55 });
+  const duplexSocketsMesh = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(0.4, 3.2, 3.0), pos: [-1.35, -160.0, -10.4] },
+      { geo: new THREE.BoxGeometry(0.4, 3.2, 3.0), pos: [-1.35, -160.0, -5.6] }
+    ]),
+    duplexInsetMat
+  );
+
+  // Curved black power cord from high-left outlet entering lower-left of AC (matches image_3.png)
   const acCordCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-1.8, 3.5, -52.5),
-    new THREE.Vector3(-2.2, -2.5, -47.0),
-    new THREE.Vector3(-3.0, -9.2, -40.0)
+    new THREE.Vector3(-1.8, 6.2, -48.5),
+    new THREE.Vector3(-2.4, -0.5, -45.5),
+    new THREE.Vector3(-3.0, -8.5, -40.2)
   ]);
   const acPlugsCordMesh = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(2.4, 3.2, 3.2), pos: [-1.6, 3.5, -52.5] },
-      { geo: new THREE.BoxGeometry(2.5, 3.0, 3.0), pos: [-1.6, -167.0, 54] },
-      { geo: new THREE.TubeGeometry(acCordCurve, 12, 0.55, 6, false) }
+      { geo: new THREE.CylinderGeometry(1.6, 1.7, 2.6, 12), pos: [-1.8, 6.2, -48.5], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.TubeGeometry(acCordCurve, 12, 0.50, 6, false) },
+      // Dark mounting clamps/straps along ceiling pipe run (matches image_3.png!)
+      { geo: new THREE.TorusGeometry(2.75, 0.45, 6, 14), pos: [-3.4, 29.5, 70.0], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.TorusGeometry(2.75, 0.45, 6, 14), pos: [-3.2, 29.8, 96.0], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.TorusGeometry(2.75, 0.45, 6, 14), pos: [-4.2, -8.5, 42.2], rot: [0, 0.4, Math.PI / 2] }
     ]),
     acSlotMat
   );
 
+  // Taped white-gray insulated refrigerant/drain bundle exiting lower-right of AC, sweeping UP 90° to ceiling, running along ceiling to door corner (image_3.png!)
   const pipeCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-5.0, 9.0, 40.0),
-    new THREE.Vector3(-3.5, 13.5, 96.0),
-    new THREE.Vector3(-3.0, 17.5, 152.0)
+    new THREE.Vector3(-5.0, -9.2, 40.5),
+    new THREE.Vector3(-4.2, -4.5, 46.0),
+    new THREE.Vector3(-3.8, 12.5, 48.0),
+    new THREE.Vector3(-3.6, 25.5, 53.5),
+    new THREE.Vector3(-3.4, 29.4, 66.0),
+    new THREE.Vector3(-3.2, 29.8, 94.0),
+    new THREE.Vector3(-3.0, 29.6, 118.0)
   ]);
-  const pipeMesh = new THREE.Mesh(new THREE.TubeGeometry(pipeCurve, 14, 2.5, 10, false), acBodyMat);
+  const pipeWrapMat = new THREE.MeshStandardMaterial({ color: '#d8dde3', roughness: 0.72, metalness: 0.04 });
+  const pipeMesh = new THREE.Mesh(new THREE.TubeGeometry(pipeCurve, 28, 2.45, 10, false), pipeWrapMat);
+  pipeMesh.castShadow = true;
 
   outletsMesh.userData.skipReflectorLayer = true;
   outletsMesh.userData.skipMirror = true;
+  duplexSocketsMesh.userData.skipReflectorLayer = true;
+  duplexSocketsMesh.userData.skipMirror = true;
   acPlugsCordMesh.userData.skipReflectorLayer = true;
   acPlugsCordMesh.userData.skipMirror = true;
-  acAssembly.add(outletsMesh, acPlugsCordMesh, pipeMesh);
+  acAssembly.add(outletsMesh, duplexSocketsMesh, acPlugsCordMesh, pipeMesh);
 
   [acBodyMesh, acFrontPanel, acSlot, acFlap].forEach((m) => {
     m.userData.interactable = 'ac_mabe';
@@ -719,10 +746,10 @@ export function buildRoomArchitecture(scene, camera) {
 
   shellGroup.add(acAssembly);
   cutawaySegments[cutawaySegments.length - 1].meshes.push(
-    acBodyMesh, acFrontPanel, acSlot, acFlap, outletsMesh, acPlugsCordMesh, pipeMesh
+    acBodyMesh, acFrontPanel, acSlot, acFlap, outletsMesh, duplexSocketsMesh, acPlugsCordMesh, pipeMesh
   );
   cutawaySegments[cutawaySegments.length - 1].mats.push(
-    acBodyMat, acFrontMat, acSlotMat, acFlapMat, highOutletMat, acSlotMat, acBodyMat
+    acBodyMat, acFrontMat, acSlotMat, acFlapMat, highOutletMat, duplexInsetMat, acSlotMat, pipeWrapMat
   );
 
   // ---------------------------------------------------------------------------
@@ -1146,19 +1173,7 @@ export function buildRoomArchitecture(scene, camera) {
   // ---------------------------------------------------------------------------
   // 6. BUILT-IN TRAVERTINE CEMENT CLOSET (GPU Instanced Props + Renovatable Finishes + LEDs)
   // ---------------------------------------------------------------------------
-  const closetBackMat = new THREE.MeshPhysicalMaterial({
-    color: '#ffffff',
-    map: plasterClean.map,
-    normalMap: plasterClean.normalMap,
-    normalScale: new THREE.Vector2(0.28, 0.28),
-    roughness: 0.92,
-    metalness: 0.0,
-    clearcoat: 0.0,
-    clearcoatRoughness: 0.45,
-    envMapIntensity: 0.34,
-    transparent: false,
-    opacity: 1.0
-  });
+  const closetBackMat = matCeramic.clone();
   closetBackMat.userData.dynamicMaterial = true;
 
   const closetDividerMat = matCeramic.clone();
@@ -1258,54 +1273,348 @@ export function buildRoomArchitecture(scene, camera) {
 
   const fabricNormal = getFabricWeaveNormalMap();
 
-  // Brass hanging rod
+  // Brass hanging rod + stepped brass wall-mount flanges (matches gold flange at top of image_4.png!)
   const rodMat = new THREE.MeshStandardMaterial({ color: '#d4af37', roughness: 0.22, metalness: 0.90 });
-  const rod = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 152, 14), rodMat);
-  rod.rotation.x = Math.PI / 2;
-  rod.position.set(-27, 193, 275);
+  const rod = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(1.18, 1.18, 152, 16), pos: [-27, 193, 274], rot: [Math.PI / 2, 0, 0] },
+      // Front & rear ornate stepped brass end-flanges against travertine divider & front wall
+      { geo: new THREE.CylinderGeometry(2.8, 3.2, 1.4, 18), pos: [-27, 193, 198.2], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.CylinderGeometry(2.0, 2.5, 2.2, 16), pos: [-27, 193, 199.4], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.CylinderGeometry(2.8, 3.2, 1.4, 18), pos: [-27, 193, 349.6], rot: [Math.PI / 2, 0, 0] }
+    ]),
+    rodMat
+  );
   rod.userData.interactable = 'closet_led';
   closetProps.add(rod);
 
-  // Detailed open-frame 3-tier white wire organizer rack with rolled socks/caps inside
-  const wireMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.34, metalness: 0.45 });
-  const wireParts = [
-    // Two vertical rear mounting rails
-    { geo: new THREE.CylinderGeometry(0.32, 0.32, 54, 8), pos: [-11.5, 145, 200] },
-    { geo: new THREE.CylinderGeometry(0.32, 0.32, 54, 8), pos: [-11.5, 145, 222] }
-  ];
-  const wireContentsParts = [];
-  [124, 144, 164].forEach((wy, idx) => {
-    // Open wireframe basket rim + bottom grid ribs + vertical corner wires
-    wireParts.push(
-      { geo: new THREE.BoxGeometry(11.5, 0.55, 23.5), pos: [-6.5, wy - 2.2, 211] },
-      { geo: new THREE.BoxGeometry(0.5, 0.5, 23.5), pos: [-0.9, wy + 2.1, 211] },
-      { geo: new THREE.BoxGeometry(0.5, 0.5, 23.5), pos: [-12.0, wy + 2.1, 211] },
-      { geo: new THREE.BoxGeometry(11.5, 0.5, 0.5), pos: [-6.5, wy + 2.1, 199.4] },
-      { geo: new THREE.BoxGeometry(11.5, 0.5, 0.5), pos: [-6.5, wy + 2.1, 222.6] },
-      { geo: new THREE.CylinderGeometry(0.24, 0.24, 4.4, 6), pos: [-0.9, wy, 199.4] },
-      { geo: new THREE.CylinderGeometry(0.24, 0.24, 4.4, 6), pos: [-0.9, wy, 222.6] },
-      { geo: new THREE.CylinderGeometry(0.24, 0.24, 4.4, 6), pos: [-0.9, wy, 207] },
-      { geo: new THREE.CylinderGeometry(0.24, 0.24, 4.4, 6), pos: [-0.9, wy, 215] }
-    );
-    // Rolled socks / small folded items sitting inside each wire basket
-    for (let k = 0; k < 3; k++) {
-      wireContentsParts.push({
-        geo: new THREE.CylinderGeometry(2.1, 2.1, 7.6, 10),
-        pos: [-6.6, wy + 0.2, 203.5 + k * 7.2 + (idx % 2) * 0.4],
-        rot: [0, 0.12 * (k - 1), Math.PI / 2]
-      });
-    }
-  });
-  const wireRackMesh = new THREE.Mesh(mergeStaticGeometries(wireParts), wireMat);
-  wireRackMesh.userData.skipReflectorLayer = true;
-  const wireContentsMesh = new THREE.Mesh(
-    mergeStaticGeometries(wireContentsParts),
-    new THREE.MeshPhysicalMaterial({ color: '#334155', normalMap: fabricNormal, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.9, sheen: 0.35 })
-  );
-  wireContentsMesh.userData.skipReflectorLayer = true;
-  closetProps.add(wireRackMesh, wireContentsMesh);
+  // ---------------------------------------------------------------------------
+  // 6A. DETAILED & ORGANIZED 3-TIER WHITE WIRE CLOSET RACK ("LA CANASTICA") + SHELF BELOW (matches image_4.png!)
+  // Mounted flat against the Z = 197.5 travertine divider wall (X = -36..-6, Z = 197.8..209.6)
+  // ---------------------------------------------------------------------------
+  const wireMat = new THREE.MeshStandardMaterial({ color: '#f4f6f9', roughness: 0.30, metalness: 0.38 });
+  const rackMinX = -36.0;
+  const rackMaxX = -6.0;
+  const rackMidX = (rackMinX + rackMaxX) * 0.5; // -21.0
+  const rackW = rackMaxX - rackMinX;            // 30.0 cm
+  const rackZBack = 198.0;
+  const rackDepth = 11.4;
+  const rackZFront = rackZBack + rackDepth;     // 209.4
+  const rackZMid = (rackZBack + rackZFront) * 0.5;
+  const tierBaseYs = [120.0, 143.0, 166.0];     // Bottom, Middle, Top baskets (17 cm clear above Y=103 shelf!)
+  const basketWallH = 6.8;
 
-  // Detailed Hanging Garments (13 varied hoodies, jackets/overshirts & tees on sculpted wood/wire hangers)
+  const wireParts = [
+    // Two vertical side-frame back mounting rails running full height (Y = 118..178)
+    { geo: new THREE.CylinderGeometry(0.32, 0.32, 60.0, 8), pos: [rackMinX, 148.0, rackZBack] },
+    { geo: new THREE.CylinderGeometry(0.32, 0.32, 60.0, 8), pos: [rackMaxX, 148.0, rackZBack] },
+    // Two inner vertical support wires on back face
+    { geo: new THREE.CylinderGeometry(0.24, 0.24, 56.0, 6), pos: [rackMidX - 7.5, 148.0, rackZBack] },
+    { geo: new THREE.CylinderGeometry(0.24, 0.24, 56.0, 6), pos: [rackMidX + 7.5, 148.0, rackZBack] },
+    // Top & bottom wall-mount eyelets
+    { geo: new THREE.TorusGeometry(0.95, 0.24, 6, 12), pos: [rackMinX, 178.4, rackZBack] },
+    { geo: new THREE.TorusGeometry(0.95, 0.24, 6, 12), pos: [rackMaxX, 178.4, rackZBack] },
+    { geo: new THREE.TorusGeometry(0.95, 0.24, 6, 12), pos: [rackMinX, 118.2, rackZBack] },
+    { geo: new THREE.TorusGeometry(0.95, 0.24, 6, 12), pos: [rackMaxX, 118.2, rackZBack] },
+    // Side vertical rail bars at front corners of bottom-to-top frame
+    { geo: new THREE.CylinderGeometry(0.26, 0.26, 53.0, 8), pos: [rackMaxX, 146.5, rackZBack + 2.8] },
+    { geo: new THREE.CylinderGeometry(0.26, 0.26, 53.0, 8), pos: [rackMinX, 146.5, rackZBack + 2.8] }
+  ];
+
+  tierBaseYs.forEach((by) => {
+    const ty = by + basketWallH;
+    // Top & bottom perimeter horizontal wire hoops
+    [by, ty].forEach((hy) => {
+      wireParts.push(
+        { geo: new THREE.CylinderGeometry(0.26, 0.26, rackW, 8), pos: [rackMidX, hy, rackZFront], rot: [0, 0, Math.PI / 2] },
+        { geo: new THREE.CylinderGeometry(0.26, 0.26, rackW, 8), pos: [rackMidX, hy, rackZBack], rot: [0, 0, Math.PI / 2] },
+        { geo: new THREE.CylinderGeometry(0.26, 0.26, rackDepth, 8), pos: [rackMinX, hy, rackZMid], rot: [Math.PI / 2, 0, 0] },
+        { geo: new THREE.CylinderGeometry(0.26, 0.26, rackDepth, 8), pos: [rackMaxX, hy, rackZMid], rot: [Math.PI / 2, 0, 0] }
+      );
+    });
+    // Vertical front wire pickets (9 evenly spaced bars along X -> authentic wire basket look!)
+    for (let px = 0; px <= 8; px++) {
+      const vx = rackMinX + (px / 8) * rackW;
+      wireParts.push(
+        { geo: new THREE.CylinderGeometry(0.18, 0.18, basketWallH, 6), pos: [vx, by + basketWallH * 0.5, rackZFront] },
+        // Bottom cross-wire slats running back-to-front
+        { geo: new THREE.CylinderGeometry(0.17, 0.17, rackDepth, 6), pos: [vx, by, rackZMid], rot: [Math.PI / 2, 0, 0] }
+      );
+    }
+    // Side vertical pickets & bottom longitudinal wire slats
+    [rackZBack + 3.8, rackZBack + 7.6].forEach((sz) => {
+      wireParts.push(
+        { geo: new THREE.CylinderGeometry(0.18, 0.18, basketWallH, 6), pos: [rackMinX, by + basketWallH * 0.5, sz] },
+        { geo: new THREE.CylinderGeometry(0.18, 0.18, basketWallH, 6), pos: [rackMaxX, by + basketWallH * 0.5, sz] },
+        { geo: new THREE.CylinderGeometry(0.17, 0.17, rackW, 6), pos: [rackMidX, by, sz], rot: [0, 0, Math.PI / 2] }
+      );
+    });
+  });
+
+  const wireRackMesh = new THREE.Mesh(mergeStaticGeometries(wireParts), wireMat);
+  wireRackMesh.castShadow = true;
+  wireRackMesh.receiveShadow = true;
+  wireRackMesh.userData.skipReflectorLayer = true;
+  closetProps.add(wireRackMesh);
+
+  // Helper for creating tidy glossy/matte plastic personal care bottles & containers in the 3 wire baskets
+  const rackItemsGroup = new THREE.Group();
+  const addRackMesh = (geo, mat, pos, rot = [0, 0, 0], scale = [1, 1, 1]) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(...pos);
+    m.rotation.set(...rot);
+    m.scale.set(...scale);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData.skipReflectorLayer = true;
+    m.userData.skipMirror = true;
+    rackItemsGroup.add(m);
+    return m;
+  };
+
+  const matWhitePlastic = new THREE.MeshPhysicalMaterial({ color: '#f3f5f8', roughness: 0.28, clearcoat: 0.35 });
+  const matDarkPlastic  = new THREE.MeshStandardMaterial({ color: '#181a20', roughness: 0.44, metalness: 0.16 });
+  const matSilverMetal  = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.22, metalness: 0.88 });
+  const matBrassMini    = new THREE.MeshStandardMaterial({ color: '#d4af37', roughness: 0.28, metalness: 0.86 });
+  const matClearJar     = new THREE.MeshPhysicalMaterial({ color: '#e2e8f0', roughness: 0.12, transparent: true, opacity: 0.52, clearcoat: 0.8 });
+
+  // --- TIER 3 (TOP BASKET, Y = 166.0): Hair & Skin Care Bottles Neatly Lined Up ---
+  const t3Y = 166.2;
+  // 1. Yellow contoured shampoo bottle on left
+  addRackMesh(
+    new THREE.CylinderGeometry(2.5, 2.2, 13.5, 14),
+    new THREE.MeshPhysicalMaterial({ color: '#facc15', roughness: 0.32, clearcoat: 0.3 }),
+    [-32.5, t3Y + 6.75, 202.8], [0, 0, 0], [1.15, 1, 0.72]
+  );
+  addRackMesh(new THREE.CylinderGeometry(1.1, 1.2, 1.8, 12), matWhitePlastic, [-32.5, t3Y + 14.3, 202.8]);
+
+  // 2. Small teal-green bottle neatly in front-left
+  addRackMesh(
+    new THREE.CylinderGeometry(1.65, 1.65, 9.2, 14),
+    new THREE.MeshPhysicalMaterial({ color: '#0d9488', roughness: 0.30, clearcoat: 0.35 }),
+    [-30.2, t3Y + 4.6, 206.4], [0, 0, 0], [1.05, 1, 0.75]
+  );
+  addRackMesh(
+    new THREE.CylinderGeometry(0.75, 0.85, 1.3, 10),
+    new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.4 }),
+    [-30.2, t3Y + 9.8, 206.4]
+  );
+
+  // 3. Tall white pump-dispenser cleanser/lotion bottle (center-left)
+  addRackMesh(new THREE.BoxGeometry(5.2, 12.2, 4.4), matWhitePlastic, [-24.8, t3Y + 6.1, 204.8]);
+  addRackMesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(0.95, 1.05, 1.8, 12), pos: [0, 0.9, 0] },
+      { geo: new THREE.CylinderGeometry(0.42, 0.42, 2.4, 10), pos: [0, 2.8, 0] },
+      { geo: new THREE.BoxGeometry(3.2, 0.85, 0.95), pos: [-0.9, 4.0, 0] }
+    ]),
+    matWhitePlastic,
+    [-24.8, t3Y + 12.2, 204.8]
+  );
+  // Subtle minimalist gray label on white pump bottle
+  addRackMesh(
+    new THREE.BoxGeometry(4.2, 5.4, 0.15),
+    new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.7 }),
+    [-24.8, t3Y + 6.8, 207.06]
+  );
+
+  // 4. Translucent cologne/oil bottles with purple & yellow caps neatly in back-center
+  addRackMesh(new THREE.CylinderGeometry(1.5, 1.5, 12.8, 12), matClearJar, [-19.4, t3Y + 6.4, 201.4]);
+  addRackMesh(
+    new THREE.CylinderGeometry(1.15, 1.15, 2.4, 12),
+    new THREE.MeshStandardMaterial({ color: '#581c87', roughness: 0.35 }),
+    [-19.4, t3Y + 14.0, 201.4]
+  );
+  addRackMesh(new THREE.CylinderGeometry(1.55, 1.55, 13.8, 12), matClearJar, [-15.8, t3Y + 6.9, 201.6]);
+  addRackMesh(
+    new THREE.CylinderGeometry(1.25, 1.25, 2.5, 12),
+    new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.35 }),
+    [-15.8, t3Y + 15.0, 201.6]
+  );
+
+  // 5. Tall burgundy/maroon squeeze hair-cream tube ("Dolphin Rose") upright on right
+  addRackMesh(
+    new THREE.CylinderGeometry(2.6, 1.6, 16.5, 14),
+    new THREE.MeshPhysicalMaterial({ color: '#6b1d2f', roughness: 0.34, clearcoat: 0.35 }),
+    [-10.4, t3Y + 8.3, 202.4], [0, 0, 0], [1.22, 1, 0.52]
+  );
+
+  // 6. Neatly folded matte-black cloth sleep mask / pouch tucked cleanly in front-right
+  addRackMesh(
+    new THREE.SphereGeometry(3.2, 14, 10),
+    new THREE.MeshPhysicalMaterial({ color: '#14161c', normalMap: fabricNormal, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.88, sheen: 0.4 }),
+    [-14.2, t3Y + 3.6, 206.4], [0, 0.12, 0], [1.45, 0.95, 0.82]
+  );
+
+  // --- TIER 2 (MIDDLE BASKET, Y = 143.0): Grooming & Hygiene Neatly Arranged ---
+  const t2Y = 143.2;
+  // 1. Clean white tissue roll on the left
+  addRackMesh(
+    new THREE.CylinderGeometry(3.5, 3.5, 8.8, 18),
+    new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.92 }),
+    [-31.2, t2Y + 4.4, 204.2]
+  );
+  // 2. Slim white spray bottle
+  addRackMesh(new THREE.CylinderGeometry(1.4, 1.4, 10.6, 14), matWhitePlastic, [-25.5, t2Y + 5.3, 204.4]);
+  addRackMesh(new THREE.BoxGeometry(1.4, 2.2, 2.4), matWhitePlastic, [-25.5, t2Y + 11.6, 204.4]);
+
+  // 3. Tall navy-blue Gillette shaving foam can (iconic from image_4.png!)
+  addRackMesh(
+    new THREE.CylinderGeometry(2.45, 2.45, 14.5, 18),
+    new THREE.MeshPhysicalMaterial({ color: '#1a3a72', roughness: 0.26, metalness: 0.38, clearcoat: 0.4 }),
+    [-20.6, t2Y + 7.25, 204.2]
+  );
+  addRackMesh(new THREE.CylinderGeometry(2.50, 2.50, 2.8, 18), new THREE.MeshStandardMaterial({ color: '#dbeafe', roughness: 0.4 }), [-20.6, t2Y + 9.2, 204.2]);
+  addRackMesh(new THREE.CylinderGeometry(2.15, 2.42, 1.6, 16), matSilverMetal, [-20.6, t2Y + 15.1, 204.2]);
+  addRackMesh(new THREE.CylinderGeometry(1.9, 2.0, 2.6, 14), matDarkPlastic, [-20.6, t2Y + 17.0, 204.2]);
+
+  // 4. Pastel-pink openwork organizer cup holding neatly arranged blue razor pack & white mist bottle
+  const pinkCupMat = new THREE.MeshPhysicalMaterial({ color: '#f49ab4', roughness: 0.44, clearcoat: 0.22 });
+  addRackMesh(new THREE.CylinderGeometry(4.2, 3.5, 10.6, 18), pinkCupMat, [-12.0, t2Y + 5.3, 204.4]);
+  // Blue razor card neatly upright inside pink cup
+  addRackMesh(
+    new THREE.BoxGeometry(5.2, 7.6, 1.2),
+    new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.38 }),
+    [-13.0, t2Y + 12.2, 203.8], [0.06, 0.15, 0.08]
+  );
+  // Slim white mist bottle neatly upright beside it in pink cup
+  addRackMesh(new THREE.CylinderGeometry(1.05, 1.05, 5.2, 12), matWhitePlastic, [-10.0, t2Y + 11.4, 205.2]);
+
+  // --- TIER 1 (BOTTOM BASKET, Y = 120.0): Daily Essentials Organized ---
+  const t1Y = 120.2;
+  // 1. Tall olive-gold translucent cologne/oil bottle
+  addRackMesh(
+    new THREE.CylinderGeometry(1.85, 1.85, 15.2, 14),
+    new THREE.MeshPhysicalMaterial({ color: '#9c883c', roughness: 0.20, clearcoat: 0.65, transparent: true, opacity: 0.85 }),
+    [-31.6, t1Y + 7.6, 203.2]
+  );
+  addRackMesh(new THREE.CylinderGeometry(1.1, 1.1, 1.8, 12), matBrassMini, [-31.6, t1Y + 16.0, 203.2]);
+
+  // 2. Tall matte-white deodorant/skincare cylinder
+  addRackMesh(new THREE.CylinderGeometry(1.8, 1.8, 13.8, 14), matWhitePlastic, [-26.8, t1Y + 6.9, 204.6]);
+
+  // 3. Cobalt-blue gel / roll-on bottle
+  addRackMesh(
+    new THREE.CylinderGeometry(1.5, 1.5, 11.2, 14),
+    new THREE.MeshPhysicalMaterial({ color: '#1e40af', roughness: 0.30, clearcoat: 0.4 }),
+    [-22.6, t1Y + 5.6, 205.0]
+  );
+
+  // 4. Clear cylindrical jar of cotton swabs (Q-tips) neatly filled
+  addRackMesh(new THREE.CylinderGeometry(2.2, 2.2, 7.8, 16), matClearJar, [-17.8, t1Y + 3.9, 205.0]);
+  addRackMesh(
+    new THREE.CylinderGeometry(1.85, 1.85, 6.2, 14),
+    new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.92 }),
+    [-17.8, t1Y + 4.1, 205.0]
+  );
+
+  // 5. Matte-black cylindrical comb/brush organizer cup on right holding black comb & grooming tools
+  addRackMesh(new THREE.CylinderGeometry(3.4, 3.1, 9.6, 16), matDarkPlastic, [-11.2, t1Y + 4.8, 204.2]);
+  // Black hair comb sticking neatly out the top of the black cup
+  addRackMesh(new THREE.BoxGeometry(0.45, 9.5, 3.2), matDarkPlastic, [-10.0, t1Y + 12.0, 202.8], [0, 0.2, -0.14]);
+  // Slim grooming pen/brush sticking neatly out
+  addRackMesh(new THREE.CylinderGeometry(0.45, 0.45, 6.5, 10), matWhitePlastic, [-12.2, t1Y + 10.6, 204.6], [0.1, 0, 0.18]);
+
+  // --- HANGING DETAILS ON THE RACK & ADJACENT WALL (matches image_4.png!) ---
+  // Tiny brass padlock clipped to upper-right rail
+  addRackMesh(new THREE.BoxGeometry(1.6, 2.2, 0.8), matBrassMini, [rackMaxX + 0.3, 161.5, rackZBack + 2.8]);
+  // Silver carabiner clip + delicate coiled black spiral ring hooked neatly on bottom-right basket corner
+  addRackMesh(new THREE.TorusGeometry(2.0, 0.28, 8, 16), matSilverMetal, [rackMaxX - 1.2, 121.0, rackZFront + 0.5], [0, 0, 0], [0.68, 1.15, 1]);
+  const spiralPts = [];
+  for (let i = 0; i <= 72; i++) {
+    const t = (i / 72) * Math.PI * 2;
+    const coil = Math.sin(t * 24) * 0.42;
+    const coilZ = Math.cos(t * 24) * 0.42;
+    spiralPts.push(new THREE.Vector3(
+      rackMaxX + 0.6 + coilZ,
+      120.5 + (3.2 + coil) * Math.sin(t),
+      rackZBack + 7.2 + (3.2 + coil) * Math.cos(t)
+    ));
+  }
+  addRackMesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(spiralPts, true), 96, 0.14, 5, true),
+    matDarkPlastic,
+    [0, 0, 0]
+  );
+
+  // Small white wall hook + glossy red "Sup" Supreme keychain hanging on travertine wall left of top basket!
+  const supTex = makeSupremeTagTexture();
+  addRackMesh(new THREE.BoxGeometry(2.4, 3.2, 0.8), matWhitePlastic, [-43.5, 171.2, 198.0]);
+  addRackMesh(new THREE.TorusGeometry(0.95, 0.14, 6, 14), matSilverMetal, [-43.5, 169.0, 198.5]);
+  addRackMesh(
+    new THREE.CylinderGeometry(2.3, 2.3, 0.45, 20),
+    new THREE.MeshPhysicalMaterial({ map: supTex, roughness: 0.25, clearcoat: 0.6 }),
+    [-43.5, 166.2, 198.6],
+    [Math.PI / 2, 0, 0]
+  );
+
+  // --- 6B. ORGANIZED SHELF ITEMS RIGHT BELOW THE WIRE RACK (Y = 103.0, matches organized image_4.png!) ---
+  const shelfY = 103.0;
+  // 1. Sleek matte-black VSG peripheral box with emerald-green accent stripe squared neatly on shelf
+  addRackMesh(new THREE.BoxGeometry(18.5, 4.8, 22.0), matDarkPlastic, [-36.5, shelfY + 2.4, 211.0]);
+  addRackMesh(
+    new THREE.BoxGeometry(18.7, 0.55, 22.2),
+    new THREE.MeshStandardMaterial({ color: '#10b981', roughness: 0.45 }),
+    [-36.5, shelfY + 4.35, 211.0]
+  );
+
+  // 2. Rugged tactical matte-black Invicta watch hard-case stacked squarely on top of the VSG box!
+  const invictaTex = makeInvictaLidTexture();
+  addRackMesh(new THREE.BoxGeometry(13.8, 8.8, 12.2), matDarkPlastic, [-36.8, shelfY + 9.2, 210.5]);
+  // Gold "INVICTA" lid face
+  addRackMesh(
+    new THREE.PlaneGeometry(12.2, 10.6),
+    new THREE.MeshStandardMaterial({ map: invictaTex, roughness: 0.45 }),
+    [-36.8, shelfY + 13.65, 210.5],
+    [-Math.PI / 2, 0, Math.PI / 2]
+  );
+  // Tactical gray front latch buckle on Invicta case (+X face)
+  addRackMesh(
+    new THREE.BoxGeometry(1.4, 4.6, 3.6),
+    new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.48 }),
+    [-29.6, shelfY + 8.8, 210.5]
+  );
+
+  // 3. Matte-black rectangular hard case aligned cleanly beside/behind VSG box
+  addRackMesh(new THREE.BoxGeometry(11.0, 5.2, 16.5), matDarkPlastic, [-20.5, shelfY + 2.6, 207.8]);
+
+  // 4. Flat squared-off notebook/folder neatly aligned in front + sleek black smartphone resting straight on top
+  addRackMesh(
+    new THREE.BoxGeometry(19.5, 0.9, 24.5),
+    new THREE.MeshStandardMaterial({ color: '#272c3a', roughness: 0.75 }),
+    [-21.5, shelfY + 0.45, 224.0]
+  );
+  addRackMesh(
+    new THREE.BoxGeometry(15.2, 0.75, 7.6),
+    new THREE.MeshPhysicalMaterial({ color: '#0c0e14', roughness: 0.08, clearcoat: 1.0, metalness: 0.25 }),
+    [-19.0, shelfY + 1.32, 222.5],
+    [0, 0.04, 0]
+  );
+
+  // 5. Red key-fob with silver keys + small black lens puck placed neatly beside the phone
+  addRackMesh(
+    new THREE.BoxGeometry(1.4, 0.45, 6.2),
+    new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.65 }),
+    [-27.5, shelfY + 1.15, 226.5],
+    [0, -0.35, 0]
+  );
+  addRackMesh(new THREE.CylinderGeometry(2.6, 2.7, 1.3, 18), matDarkPlastic, [-12.2, shelfY + 0.65, 215.5]);
+
+  // 6. Sleek foldable matte-black phone stand standing neatly on the front-left corner of shelf
+  addRackMesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(6.8, 0.65, 9.2), pos: [0, 0.32, 0] },
+      { geo: new THREE.BoxGeometry(5.6, 7.8, 0.65), pos: [-1.4, 4.1, 0], rot: [0, 0, -0.32] },
+      { geo: new THREE.BoxGeometry(5.6, 2.0, 0.65), pos: [1.5, 1.8, 0], rot: [0, 0, 0.42] }
+    ]),
+    matDarkPlastic,
+    [-14.5, shelfY, 232.0],
+    [0, 0.35, 0]
+  );
+
+  closetProps.add(rackItemsGroup);
+
+  // Detailed Hanging Garments (10 varied hoodies, jackets/overshirts & tees on sculpted wood/wire hangers, clear of wire rack!)
   const woodHangerMat = new THREE.MeshStandardMaterial({ color: '#c49a6c', roughness: 0.48, metalness: 0.04 });
   const hangerMetalMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.24, metalness: 0.88 });
 
@@ -1359,14 +1668,12 @@ export function buildRoomArchitecture(scene, camera) {
 
     // Neck collar / hood / lapel accents
     if (kind === 'hoodie') {
-      // Draped hood pouch behind neck + kangaroo pocket bulge + ribbed bottom hem
       parts.push(
         { geo: new THREE.SphereGeometry(5.8, 12, 8), pos: [-2.8, -7.5, -2.4], scale: [1.1, 1.35, 0.65] },
         { geo: new THREE.BoxGeometry(16, 10.5, thick + 1.8), pos: [0, -len + 12.5, 0.4] },
         { geo: new THREE.BoxGeometry(29.5, 3.2, thick + 0.9), pos: [0, -len + 1.4, 0] }
       );
     } else if (kind === 'jacket') {
-      // Structured fold-over shirt/jacket collar + center placket + twin chest pockets
       parts.push(
         { geo: new THREE.BoxGeometry(11.5, 4.2, thick + 1.8), pos: [0, -4.8, 0] },
         { geo: new THREE.BoxGeometry(2.2, len - 8, thick + 1.3), pos: [0, -len * 0.5 - 2, 0.3] },
@@ -1374,7 +1681,6 @@ export function buildRoomArchitecture(scene, camera) {
         { geo: new THREE.BoxGeometry(6.8, 7.2, thick + 1.4), pos: [7.5, -21, 0.3] }
       );
     } else {
-      // Soft crew-neck collar ring + subtle drape pleat ridge
       parts.push(
         { geo: new THREE.TorusGeometry(4.4, 0.85, 6, 14), pos: [0, -4.6, 0], rot: [Math.PI / 2, 0, 0], scale: [1.15, 0.55, 1] },
         { geo: new THREE.CylinderGeometry(1.1, 1.3, len - 12, 6), pos: [4.2, -len * 0.52, thick * 0.48] }
@@ -1390,24 +1696,21 @@ export function buildRoomArchitecture(scene, camera) {
   };
 
   const wardrobeSpecs = [
+    { kind: 'hoodie', color: '#f1f5f9' },
     { kind: 'jacket', color: '#181a20' },
-    { kind: 'tee',    color: '#ebe7df' },
     { kind: 'hoodie', color: '#7f1d1d' },
     { kind: 'tee',    color: '#1e293b' },
     { kind: 'jacket', color: '#3b4d63' },
     { kind: 'tee',    color: '#d6c7b2' },
     { kind: 'hoodie', color: '#1b1e25' },
-    { kind: 'tee',    color: '#f1f5f9' },
     { kind: 'jacket', color: '#2f3e34' },
     { kind: 'tee',    color: '#475569' },
-    { kind: 'hoodie', color: '#c8bdb0' },
-    { kind: 'tee',    color: '#14161b' },
     { kind: 'jacket', color: '#5c4636' }
   ];
 
   const garmentPivots = [];
   wardrobeSpecs.forEach((spec, idx) => {
-    const gz = 219 + idx * 9.8;
+    const gz = 250 + idx * 9.5;
     const pivot = new THREE.Group();
     pivot.position.set(-27, 193, gz);
 
@@ -2075,9 +2378,8 @@ export function buildRoomArchitecture(scene, camera) {
     matCeramic.normalScale.set(ns, ns);
     closetDividerMat.clearcoat = cc;
     closetDividerMat.normalScale.set(ns, ns);
-    closetBackMat.clearcoat = isTrav ? 0.0 : cc;
-    const backNs = photoMode ? (isTrav ? 0.28 : ns) : 0.0;
-    closetBackMat.normalScale.set(backNs, backNs);
+    closetBackMat.clearcoat = cc;
+    closetBackMat.normalScale.set(ns, ns);
   }
 
   function setClosetStyle(styleKey = 'travertine', color) {
@@ -2088,7 +2390,7 @@ export function buildRoomArchitecture(scene, camera) {
 
     if (valid === 'travertine') {
       const pbr = makeClosetInteriorPBR('travertine');
-      [matCeramic, closetDividerMat].forEach((m) => {
+      [matCeramic, closetDividerMat, closetBackMat].forEach((m) => {
         m.map = pbr.map;
         m.normalMap = pbr.normalMap;
         m.roughnessMap = pbr.roughnessMap;
@@ -2097,12 +2399,6 @@ export function buildRoomArchitecture(scene, camera) {
         m.color.set('#ffffff');
         m.needsUpdate = true;
       });
-      closetBackMat.map = plasterClean.map;
-      closetBackMat.normalMap = plasterClean.normalMap;
-      closetBackMat.roughnessMap = null;
-      closetBackMat.roughness = 0.92;
-      closetBackMat.color.set('#ffffff');
-      closetBackMat.needsUpdate = true;
     } else if (valid === 'wood') {
       const slabPbr = makeClosetInteriorPBR('wood', nextColor);
       const wallPbr = makeWoodGrainPBR(nextColor, 0.14, 2, 2);

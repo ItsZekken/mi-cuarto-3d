@@ -647,6 +647,63 @@ export function makeBedsheetMap(styleKey = 'floral', customHex = '#e8e4dc') {
       return makeColorTexture(canvas, 2.0, 2.8);
     }
 
+    if (styleKey === 'black_velvet') {
+      // Plush obsidian black crushed-velvet / flannel fleece blanket (new real-world default!)
+      ctx.fillStyle = '#12141a';
+      ctx.fillRect(0, 0, size, size);
+
+      // Organic brushed-velvet pile sheen streaks & soft plush clouding
+      for (let i = 0; i < 110; i++) {
+        const x = rng() * size;
+        const y = rng() * size;
+        const rx = 20 + rng() * 68;
+        const ry = 10 + rng() * 34;
+        const rot = rng() * Math.PI;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        const g = ctx.createRadialGradient(0, 0, 2, 0, 0, rx);
+        const light = i % 3 !== 0;
+        g.addColorStop(0, light ? 'rgba(54, 62, 76, 0.24)' : 'rgba(4, 5, 8, 0.34)');
+        g.addColorStop(0.55, light ? 'rgba(36, 42, 54, 0.10)' : 'rgba(6, 7, 10, 0.14)');
+        g.addColorStop(1, 'rgba(18, 20, 26, 0)');
+        ctx.scale(1, ry / rx);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Soft directional fleece brush highlights catching grazing light
+      for (let i = 0; i < 48; i++) {
+        const x0 = rng() * size;
+        const y0 = rng() * size;
+        const len = 36 + rng() * 90;
+        const ang = (rng() - 0.5) * 1.4;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(68, 76, 92, 0.14)' : 'rgba(4, 5, 8, 0.24)';
+        ctx.lineWidth = 5 + rng() * 14;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.quadraticCurveTo(
+          x0 + Math.cos(ang) * len * 0.5 + (rng() - 0.5) * 18,
+          y0 + Math.sin(ang) * len * 0.5 + (rng() - 0.5) * 18,
+          x0 + Math.cos(ang) * len,
+          y0 + Math.sin(ang) * len
+        );
+        ctx.stroke();
+      }
+
+      // Micro plush pile grain
+      for (let i = 0; i < 900; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(72, 82, 98, 0.08)' : 'rgba(0, 0, 0, 0.14)';
+        ctx.fillRect(rng() * size, rng() * size, 1.5 + rng() * 3.5, 1.2 + rng() * 2.5);
+      }
+
+      return makeColorTexture(canvas, 1.35, 1.85);
+    }
+
     const solidColors = {
       linen_white: '#f4f1ea',
       sage: '#95a690',
@@ -2651,5 +2708,368 @@ export function makeContactShadowTex() {
     return t;
   });
 }
+
+// 12. Crushed Black Velvet / Fleece Normal Map (organic tileable multi-octave plush billows, zero periodic stripes!)
+export function makeVelvetFleeceNormalMap() {
+  return getCached('velvet_fleece_normal', () => {
+    const size = 256;
+    const rng = createRng(9182);
+
+    function makeTileNoise(gridN) {
+      const g = new Float32Array(gridN * gridN);
+      for (let i = 0; i < g.length; i++) g[i] = rng();
+      return (u, v) => {
+        const fx = u * gridN;
+        const fy = v * gridN;
+        const x0 = Math.floor(fx) % gridN;
+        const y0 = Math.floor(fy) % gridN;
+        const x1 = (x0 + 1) % gridN;
+        const y1 = (y0 + 1) % gridN;
+        const tx = fx - Math.floor(fx);
+        const ty = fy - Math.floor(fy);
+        const sx = tx * tx * (3 - 2 * tx);
+        const sy = ty * ty * (3 - 2 * ty);
+        const a = g[y0 * gridN + x0];
+        const b = g[y0 * gridN + x1];
+        const c = g[y1 * gridN + x0];
+        const d = g[y1 * gridN + x1];
+        return (a * (1 - sx) + b * sx) * (1 - sy) + (c * (1 - sx) + d * sx) * sy;
+      };
+    }
+
+    const n4  = makeTileNoise(4);
+    const n8  = makeTileNoise(8);
+    const n16 = makeTileNoise(16);
+    const n32 = makeTileNoise(32);
+
+    const gray = new Float32Array(size * size);
+    const inv = 1 / size;
+
+    for (let y = 0; y < size; y++) {
+      const row = y * size;
+      const v = y * inv;
+      for (let x = 0; x < size; x++) {
+        const u = x * inv;
+        // Domain-warped organic crushed velvet folds
+        const wu = (u + (n4(u, v) - 0.5) * 0.14 + 1) % 1;
+        const wv = (v + (n4((u + 0.37) % 1, (v + 0.61) % 1) - 0.5) * 0.14 + 1) % 1;
+        const fbm =
+          n4(wu, wv) * 0.42 +
+          n8(wu, wv) * 0.28 +
+          n16(wu, wv) * 0.18 +
+          n32(u, v) * 0.08 +
+          rng() * 0.04;
+        gray[row + x] = clamp01(fbm);
+      }
+    }
+    return grayBufferToNormalTexture(gray, size, size, 1.35, 1.5, 2.0);
+  });
+}
+
+// 13. Black Microfiber Satin-Striped Pillowcase Texture (matches real bed pillows!)
+export function makeBlackStripePillowMap() {
+  return getCached('pillow_black_stripes', () => {
+    const size = 512;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const rng = createRng(2149);
+
+    ctx.fillStyle = '#15171d';
+    ctx.fillRect(0, 0, size, size);
+
+    // Classic hotel-style alternating satin & matte black vertical bands
+    const stripeW = 24;
+    for (let x = 0; x < size; x += stripeW * 2) {
+      const grad = ctx.createLinearGradient(x, 0, x + stripeW, 0);
+      grad.addColorStop(0.0, '#191c24');
+      grad.addColorStop(0.25, '#262b36');
+      grad.addColorStop(0.5, '#2d3340');
+      grad.addColorStop(0.75, '#242934');
+      grad.addColorStop(1.0, '#181b22');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, 0, stripeW, size);
+
+      // Subtle hairline stitch/weave transition
+      ctx.fillStyle = 'rgba(8, 9, 12, 0.35)';
+      ctx.fillRect(x, 0, 1.2, size);
+      ctx.fillRect(x + stripeW, 0, 1.2, size);
+    }
+
+    // Subtle fabric crease clouding
+    for (let i = 0; i < 28; i++) {
+      const cx = rng() * size;
+      const cy = rng() * size;
+      const rad = 32 + rng() * 76;
+      const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+      g.addColorStop(0, i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.12)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+    }
+
+    return makeColorTexture(c, 1.6, 1.1);
+  });
+}
+
+// 14. Spider-Man Throw Pillow Texture (crimson red, radial black web & halftone-mesh iconic eyes!)
+export function makeSpidermanPillowTexture() {
+  return getCached('spiderman_pillow_tex', () => {
+    const size = 512;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const rng = createRng(616);
+
+    // Rich Spider-Man crimson fabric base with gentle pillow-edge depth
+    const bg = ctx.createRadialGradient(size * 0.5, size * 0.48, 30, size * 0.5, size * 0.5, size * 0.72);
+    bg.addColorStop(0, '#e31e31');
+    bg.addColorStop(0.72, '#cf1627');
+    bg.addColorStop(1, '#a91020');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, size, size);
+
+    // Subtle woven textile texture over crimson cloth
+    for (let i = 0; i < 650; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,220,220,0.045)' : 'rgba(40,0,5,0.06)';
+      ctx.fillRect(rng() * size, rng() * size, 3 + rng() * 14, 1.2);
+    }
+
+    const cx = size * 0.50;
+    const cy = size * 0.53;
+
+    // 1. Radial black spiderweb spokes emanating from nose bridge (cx, cy)
+    ctx.strokeStyle = '#111318';
+    ctx.lineCap = 'round';
+    const spokeCount = 14;
+    const spokeAngles = [];
+    for (let i = 0; i < spokeCount; i++) {
+      const a = (i / spokeCount) * Math.PI * 2 + 0.08;
+      spokeAngles.push(a);
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a) * size * 0.82, cy + Math.sin(a) * size * 0.82);
+      ctx.stroke();
+    }
+
+    // 2. Concave scalloped concentric web rings connecting adjacent spokes
+    const ringRadii = [44, 88, 134, 184, 238, 296, 358];
+    ctx.lineWidth = 3.6;
+    for (let rIdx = 0; rIdx < ringRadii.length; rIdx++) {
+      const r = ringRadii[rIdx];
+      for (let i = 0; i < spokeAngles.length; i++) {
+        const a0 = spokeAngles[i];
+        const a1 = spokeAngles[(i + 1) % spokeAngles.length];
+        let da = a1 - a0;
+        if (da < 0) da += Math.PI * 2;
+        const aMid = a0 + da * 0.5;
+        const rMid = r * 0.87;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a0) * r, cy + Math.sin(a0) * r);
+        ctx.quadraticCurveTo(
+          cx + Math.cos(aMid) * rMid,
+          cy + Math.sin(aMid) * rMid,
+          cx + Math.cos(a1) * r,
+          cy + Math.sin(a1) * r
+        );
+        ctx.stroke();
+      }
+    }
+
+    // 3. Helper to draw each iconic bold black-rimmed Spider-Man eye with white halftone/hex-mesh lens
+    function drawSpideyEye(sign) {
+      ctx.save();
+      ctx.translate(cx, cy - 10);
+      ctx.scale(sign, 1);
+
+      // Outer bold black eye mask frame
+      ctx.beginPath();
+      ctx.moveTo(24, 34);
+      ctx.bezierCurveTo(32, -8, 92, -62, 186, -86);
+      ctx.bezierCurveTo(192, -10, 152, 68, 84, 72);
+      ctx.bezierCurveTo(48, 74, 22, 58, 24, 34);
+      ctx.closePath();
+      ctx.fillStyle = '#0d0f14';
+      ctx.fill();
+
+      // Inner white eye lens path
+      ctx.beginPath();
+      ctx.moveTo(42, 28);
+      ctx.bezierCurveTo(50, -4, 98, -42, 162, -60);
+      ctx.bezierCurveTo(164, -4, 134, 48, 82, 52);
+      ctx.bezierCurveTo(56, 54, 39, 44, 42, 28);
+      ctx.closePath();
+
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(20, -90, 180, 175);
+
+      // Iconic black printed halftone dot-mesh inside the white eye lens (matches image.png!)
+      ctx.fillStyle = '#181b22';
+      const step = 11.5;
+      for (let row = -8; row <= 8; row++) {
+        const y = row * step;
+        const offset = (row & 1) ? step * 0.5 : 0;
+        for (let col = 2; col <= 18; col++) {
+          const x = col * step + offset;
+          ctx.beginPath();
+          ctx.arc(x, y, 2.75, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Subtle glossy inner lens edge shading
+      const innerShadow = ctx.createRadialGradient(104, 0, 18, 104, 0, 88);
+      innerShadow.addColorStop(0, 'rgba(255,255,255,0)');
+      innerShadow.addColorStop(1, 'rgba(15,23,42,0.16)');
+      ctx.fillStyle = innerShadow;
+      ctx.fillRect(20, -90, 180, 175);
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    drawSpideyEye(-1); // Left eye
+    drawSpideyEye(1);  // Right eye
+
+    // Soft tailored perimeter shadow so pillow seam feels grounded
+    const edgeGrad = ctx.createRadialGradient(size * 0.5, size * 0.5, size * 0.34, size * 0.5, size * 0.5, size * 0.68);
+    edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    edgeGrad.addColorStop(1, 'rgba(30,0,5,0.28)');
+    ctx.fillStyle = edgeGrad;
+    ctx.fillRect(0, 0, size, size);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    return tex;
+  });
+}
+
+// 15. Behringer U-Phoria Audio Interface Top Panel Texture (matches image_2.png & image_4.png)
+export function makeBehringerTopTexture() {
+  return getCached('behringer_top_tex', () => {
+    const w = 256, h = 256;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+
+    // Matte satin black anodized chassis top
+    ctx.fillStyle = '#15181e';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle brushed grain
+    for (let y = 0; y < h; y += 2) {
+      ctx.fillStyle = y % 4 === 0 ? 'rgba(255,255,255,0.018)' : 'rgba(0,0,0,0.03)';
+      ctx.fillRect(0, y, w, 1);
+    }
+
+    // Rear silver/white branding text ("behringer" & "U-PHORIA")
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'bold 20px Inter, system-ui, sans-serif';
+    ctx.fillText('behringer', 22, 42);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 11px Inter, system-ui, sans-serif';
+    ctx.fillText('U-PHORIA UM2', 22, 60);
+
+    // Subtle yellow-orange Behringer emblem triangle
+    ctx.fillStyle = '#eab308';
+    ctx.beginPath();
+    ctx.moveTo(212, 26);
+    ctx.lineTo(230, 50);
+    ctx.lineTo(194, 50);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3 rotary dial scale rings along the front-middle area
+    const knobXs = [64, 128, 192];
+    const knobLabels = ['MIC/LINE 1', 'INST 2', 'OUTPUT'];
+    knobXs.forEach((kx, idx) => {
+      const ky = 152;
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.55)';
+      ctx.lineWidth = 1.6;
+      for (let t = 0; t <= 10; t++) {
+        const ang = (Math.PI * 0.75) + (t / 10) * (Math.PI * 1.5);
+        ctx.beginPath();
+        ctx.moveTo(kx + Math.cos(ang) * 21, ky + Math.sin(ang) * 21);
+        ctx.lineTo(kx + Math.cos(ang) * 26, ky + Math.sin(ang) * 26);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(knobLabels[idx], kx, 206);
+    });
+    ctx.textAlign = 'left';
+
+    // Tiny status LED labels (SIG / CLIP / +48V)
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.arc(54, 102, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(72, 102, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(128, 102, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  });
+}
+
+// 16. Small Red "Sup" Keychain Disc Texture (hanging beside closet wire rack in image_4.png)
+export function makeSupremeTagTexture() {
+  return getCached('supreme_keychain_tex', () => {
+    const size = 128;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#c81d25';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'italic bold 44px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Sup', size / 2, size / 2 + 2);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  });
+}
+
+// 17. Invicta Tactical Watch Case Lid Texture (on closet shelf in image_4.png)
+export function makeInvictaLidTexture() {
+  return getCached('invicta_lid_tex', () => {
+    const w = 256, h = 192;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#181a20';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#252830';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(14, 14, w - 28, h - 28);
+    ctx.fillStyle = '#d4af37';
+    ctx.font = 'bold 26px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('INVICTA', w / 2, h / 2);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  });
+}
+
 
 
