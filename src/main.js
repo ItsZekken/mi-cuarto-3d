@@ -68,6 +68,8 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
   // ===========================================================================
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#12151c');
+  // Pre-attach FogExp2 once with density 0 so toggling Play Mode fog NEVER recompiles shaders!
+  scene.fog = new THREE.FogExp2('#161411', 0.0);
   scene.environmentIntensity = 0.36;
 
   const initRect = container.getBoundingClientRect();
@@ -194,11 +196,12 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       ? 0.66
       : (0.25 + 0.75 * ledScale * (0.35 + 0.65 * Math.min(1.3, activeFrac)));
     if (inHousePlay) {
-      lofiHemi.color.set('#dce2ec');
-      lofiHemi.groundColor.set('#818792');
-      lofiKeyDir.color.set('#f2ece2');
-      lofiHemi.intensity = 0.64;
-      lofiKeyDir.intensity = 0.36;
+      const isNight = currentMood === 'noche';
+      lofiHemi.color.set(isNight ? '#3a4a66' : '#dec698');
+      lofiHemi.groundColor.set(isNight ? '#10141c' : '#4a3d2a');
+      lofiKeyDir.color.set(isNight ? '#445878' : '#e6c588');
+      lofiHemi.intensity = isNight ? 0.022 : 0.075;
+      lofiKeyDir.intensity = isNight ? 0.004 : 0.022;
       return;
     }
     if (currentMood === 'calido') {
@@ -328,10 +331,12 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
   function scheduleIBLRefresh(delayMs = 160) {
     envStale = true;
     if (!pmremGen || !cubeCam || !cubeRT || renderQuality !== 'photo') return;
+    if (typeof fpCtrl !== 'undefined' && fpCtrl.isActive()) return;
     if (iblTimer) clearTimeout(iblTimer);
     iblTimer = setTimeout(() => {
       iblTimer = null;
       if (renderQuality !== 'photo') return;
+      if (typeof fpCtrl !== 'undefined' && fpCtrl.isActive()) return;
       if (typeof camCtrl !== 'undefined' && camCtrl.action) {
         scheduleIBLRefresh(200);
         return;
@@ -2041,6 +2046,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
 
   const interactiveAudio = createInteractiveAudio();
   let chairShadowTick = 0;
+  let doorShadowTick = 0;
 
   const interactables = createInteractablesSystem({
     camera,
@@ -2052,23 +2058,27 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       syncCeilingLightUI();
       updateCeilingLightsIntensity();
       arch.markFloorReflectorDirty();
-      requestRender(6, true, true);
+      requestRender(4, true, !fpCtrl.isActive());
     },
-    onDoorChanged: () => {
+    onDoorChanged: (t) => {
+      doorShadowTick++;
       syncDoorAndClosetUI();
-      arch.markFloorReflectorDirty();
-      requestRender(4, true, false);
+      const settled = t <= 0.005 || t >= 0.995;
+      if (settled || (doorShadowTick % 4) === 0) {
+        arch.markFloorReflectorDirty();
+      }
+      requestRender(2, settled || (doorShadowTick % 5) === 0, false);
     },
     onClosetChanged: () => {
+      doorShadowTick++;
       syncDoorAndClosetUI();
-      arch.markFloorReflectorDirty();
-      requestRender(4, true, false);
+      requestRender(2, (doorShadowTick % 5) === 0, false);
     },
     onLightsPoolChanged: () => {
       syncAllLights();
       vault.syncLinkedMaterials();
       arch.markFloorReflectorDirty();
-      requestRender(5, false, true);
+      requestRender(4, false, !fpCtrl.isActive());
     },
     onMirrorTap: () => {
       mirrorPortal.triggerAvatarQuirk();
@@ -2076,7 +2086,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     },
     onVisualChange: (dirtyShadow = false) => {
       vault.syncLinkedMaterials();
-      requestRender(4, dirtyShadow, false);
+      requestRender(3, dirtyShadow, false);
     }
   });
 
@@ -2090,7 +2100,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     interactables,
     audio: interactiveAudio,
     onUpdate: () => {
-      requestRender(4);
+      requestRender(3);
     },
     onPromptChange: (info) => {
       if (fpReticleEl) {
@@ -2124,7 +2134,8 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       fpPlayerBody.update({ visible: false });
       mirrorPortal.updatePlayerAvatar({ visible: false });
       arch.setHallwayVisible(false);
-      scene.fog = null;
+      arch.setBedroomUnderDoorLeak(0);
+      if (scene.fog) scene.fog.density = 0.0;
       updateCeilingLightsIntensity();
       arch.cutawayMode = 'auto';
       camera.near = 8;
@@ -2172,12 +2183,21 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
 
     arch.cutawayMode = 'cerrado';
     arch.setHallwayVisible(true);
-    scene.fog = new THREE.FogExp2('#cfd6de', 0.00042);
+    if (scene.fog) {
+      scene.fog.color.set(currentMood === 'noche' ? '#06070a' : '#181511');
+      scene.fog.density = 0.00024;
+    }
     updateCeilingLightsIntensity();
     arch.updateSmartCutaway(true);
     syncClosetDoorAutoHide();
     interactables.syncDoorGoal(arch.doorOpen || 0);
     interactables.syncSwitchFromCeilingState();
+
+    // One-time shader pre-compile for all house rooms so walking into Laundry/Bath/Patio never hitches!
+    if (!enterPlayMode._compiled) {
+      enterPlayMode._compiled = true;
+      try { renderer.compile(scene, camera); } catch (_) {}
+    }
 
     camera.near = 2.5;
     camera.updateProjectionMatrix();
@@ -2189,7 +2209,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     });
     mobileControls.setEnabled(touch);
     if (n8aoPass && renderQuality === 'photo') n8aoPass.firstFrame();
-    requestRender(6, true, false);
+    requestRender(4, true, false);
   }
 
   fpExitBtn.addEventListener('click', (e) => {
@@ -3353,6 +3373,9 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
   function updateCeilingLightsIntensity() {
     const isPhoto = renderQuality === 'photo';
     const inHousePlay = !!(arch.house && arch.house.isVisible());
+    const isNight = currentMood === 'noche';
+    arch.house?.setNightMode(isNight);
+
     let anyCeilingOn = false;
     ceilingLightsRig.forEach((rig) => {
       const fix = ceilingLightState.getFixture(rig.id);
@@ -3360,39 +3383,41 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       const on = fix.enabled && effScale > 0.02;
       if (on) anyCeilingOn = true;
       rig.enabled = fix.enabled;
+      // NEVER toggle .visible based on switch state -> prevents multi-second WebGL shader recompiles!
       rig.spot.visible = isPhoto;
       rig.spot.color.set(fix.hex);
-      // Tighten cone & cutoff in Play Mode so bedroom ceiling LEDs never bleed through walls into the rest of the house!
-      rig.spot.distance = inHousePlay ? 325 : 650;
-      rig.spot.angle = inHousePlay ? 1.02 : 1.32;
-      rig.spot.penumbra = inHousePlay ? 0.88 : 0.94;
-      rig.spot.intensity = on ? (currentMood === 'noche' ? 54 : (inHousePlay ? 124 : 112)) * effScale : 0;
+      // Tighten cone & cutoff in Play Mode so bedroom ceiling LEDs stay strictly inside the bedroom!
+      rig.spot.distance = inHousePlay ? 320 : 650;
+      rig.spot.angle = inHousePlay ? 1.00 : 1.32;
+      rig.spot.penumbra = inHousePlay ? 0.86 : 0.94;
+      rig.spot.intensity = on ? (isNight ? 78 : (inHousePlay ? 132 : 112)) * effScale : 0;
 
-      // In Lo-Fi Play Mode, keep localized bedroom fill active when ON so bedroom switch creates true local contrast
-      rig.fill.visible = isPhoto || (inHousePlay && on);
+      rig.fill.visible = true;
       rig.fill.color.set(fix.hex);
       rig.fill.distance = inHousePlay ? 225 : 450;
-      rig.fill.intensity = on ? (currentMood === 'noche' ? 10 : (inHousePlay ? (isPhoto ? 24 : 58) : 22)) * effScale : 0;
+      rig.fill.intensity = on ? (isNight ? (isPhoto ? 16 : 44) : (inHousePlay ? (isPhoto ? 28 : 82) : (isPhoto ? 22 : 0))) * effScale : 0;
 
       rig.fixture.enabled = on;
       rig.fixture.coreMat.emissive.set(fix.hex);
-      rig.fixture.coreMat.emissiveIntensity = on ? (currentMood === 'noche' ? 1.4 : 3.2 * effScale) : 0.0;
+      rig.fixture.coreMat.emissiveIntensity = on ? (isNight ? 1.8 : 3.2 * effScale) : 0.0;
       rig.fixture.halo.visible = on && isPhoto;
     });
 
     if (inHousePlay) {
-      // Whole-house Play Mode: keep global ambient bounce strictly invariant to the bedroom switch!
-      // Each room (Bedroom, Sala, Kitchen, Laundry Hallway, Bathroom, Patio) owns its own localized lighting.
-      hemiLight.intensity = 0.14;
-      floorBounceLight.intensity = 0.05;
-      transomFill.intensity = 0.03;
-      scene.environmentIntensity = 0.16;
+      // Whole-house Play Mode: ultra-low dark-capable base ambient (strictly invariant to bedroom switch!).
+      // In daytime, warm yellowish Sala curtain light illuminates the open areas; closed dark rooms drop near black!
+      hemiLight.color.set(isNight ? '#3a4a66' : '#e0c696');
+      hemiLight.groundColor.set(isNight ? '#0e121a' : '#4a3d2a');
+      hemiLight.intensity = isNight ? 0.008 : 0.024;
+      floorBounceLight.intensity = isNight ? 0.0 : 0.005;
+      transomFill.intensity = 0.0;
+      scene.environmentIntensity = isNight ? 0.008 : 0.024;
     } else {
       // Orbit / Design Mode: modulate bedroom-only ambient bounce when ceiling LEDs toggle
-      const baseHemi = currentMood === 'noche' ? 0.14 : (currentMood === 'calido' ? 0.28 : (currentMood === 'rgb' ? 0.24 : 0.36));
-      const baseBounce = currentMood === 'noche' ? 0.04 : (currentMood === 'calido' ? 0.13 : (currentMood === 'rgb' ? 0.08 : 0.20));
-      const baseTransom = currentMood === 'noche' ? 0.04 : (currentMood === 'calido' ? 0.09 : (currentMood === 'rgb' ? 0.08 : 0.14));
-      const baseEnv = currentMood === 'noche' ? 0.20 : (currentMood === 'calido' ? 0.30 : (currentMood === 'rgb' ? 0.28 : 0.36));
+      const baseHemi = isNight ? 0.14 : (currentMood === 'calido' ? 0.28 : (currentMood === 'rgb' ? 0.24 : 0.36));
+      const baseBounce = isNight ? 0.04 : (currentMood === 'calido' ? 0.13 : (currentMood === 'rgb' ? 0.08 : 0.20));
+      const baseTransom = isNight ? 0.04 : (currentMood === 'calido' ? 0.09 : (currentMood === 'rgb' ? 0.08 : 0.14));
+      const baseEnv = isNight ? 0.20 : (currentMood === 'calido' ? 0.30 : (currentMood === 'rgb' ? 0.28 : 0.36));
       const roomLightFactor = anyCeilingOn ? 1.0 : 0.22;
       hemiLight.intensity = baseHemi * roomLightFactor;
       floorBounceLight.intensity = baseBounce * roomLightFactor;
@@ -3403,7 +3428,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     arch.setLightSwitchVisual(anyCeilingOn);
     syncLofiLights();
     if (typeof mirrorPortal !== 'undefined') {
-      mirrorPortal.setMood(currentMood, anyCeilingOn ? ledScale : 0.05);
+      mirrorPortal.setMood(currentMood, anyCeilingOn ? ledScale : (inHousePlay ? 0.0 : 0.04));
     }
   }
 
@@ -4426,22 +4451,84 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     const fpStateNow = fpCtrl.isActive() ? fpCtrl.getState() : null;
     const intMoving = interactables.update(dt, audioEnergy, fpStateNow);
 
-    // Sync Radiohead Kid A Mnesia stylized mirror avatar, smart zone light culling & 3D spatial house ambience during Play Mode
+    // Sync Radiohead Kid A Mnesia stylized mirror avatar, zero-recompile room darkness, floorReflector culling & 3D spatial audio
     let mirrorAvatarActive = false;
     const skipMirrorPass = !!(fpStateNow && (fpStateNow.pos.x > 240 || fpStateNow.pos.x < -60 || fpStateNow.pos.z > 372));
     if (fpStateNow) {
       const hLive = interactables.getHouseLiveState();
       const bedDoorOpenNow = interactables.getDoorOpen();
-      arch.house?.updateZoneLighting(fpStateNow.pos.x, fpStateNow.pos.z, bedDoorOpenNow);
-
-      // Smart GPU culling for bedroom ceiling spotlights when player is far away in Sala/Kitchen or deep Patio
-      const farFromBedroom = fpStateNow.pos.x < -210 || fpStateNow.pos.x > 410;
+      const isNight = currentMood === 'noche';
       const isPhotoNow = renderQuality === 'photo';
-      for (let i = 0; i < ceilingLightsRig.length; i++) {
-        const rig = ceilingLightsRig[i];
-        const fixOn = rig.fixture.enabled;
-        rig.spot.visible = isPhotoNow && !farFromBedroom;
-        rig.fill.visible = !farFromBedroom && (isPhotoNow || fixOn);
+
+      // Hide bedroom planar floorReflector mesh when outside bedroom (pure mesh visibility -> 0 shader recompiles, saves full render pass!)
+      if (arch.floorReflector) {
+        arch.floorReflector.visible = isPhotoNow && !skipMirrorPass;
+      }
+
+      // Warm yellowish Sala-curtain corridor bounce & bedroom under-door light leak (intensity-only -> 0 shader recompiles!)
+      const spill = arch.house?.getHallwaySpill?.() || { bounceIntensity: 14, leakStrength: 0.35, hex: '#d8a956', nightMode: isNight };
+      arch.setHallwayBounce(spill.bounceIntensity, spill.hex);
+
+      const bedLightsOn = ceilingLightsRig.some((r) => r.fixture.enabled);
+      const hLights = arch.house?.getLightsState?.() || {};
+      const inBedroom = fpStateNow.zone === 'bedroom';
+      const inBathroom = fpStateNow.zone === 'bathroom';
+      const sealedDarkBedroom = inBedroom && !bedLightsOn && bedDoorOpenNow < 0.08;
+      const openDarkBedroom = inBedroom && !bedLightsOn && bedDoorOpenNow >= 0.08;
+      const sealedDarkBath = inBathroom && !hLights.bath && hLive.bathDoorOpen < 0.08;
+
+      // Under-door sliver of hallway light seeping beneath our closed bedroom door when dark
+      const bedLeak = (!bedLightsOn && bedDoorOpenNow < 0.14)
+        ? (1 - bedDoorOpenNow / 0.14) * spill.leakStrength
+        : 0;
+      arch.setBedroomUnderDoorLeak(bedLeak, spill.hex);
+
+      // True Darkness modulation (pure uniform float updates -> ZERO shader recompiles!)
+      let targetHemi = isNight ? 0.008 : 0.024;
+      let targetBounce = isNight ? 0.0 : 0.005;
+      let targetEnv = isNight ? 0.008 : 0.024;
+      let targetLofiHemi = isNight ? 0.020 : 0.072;
+      let targetLofiKey = isNight ? 0.004 : 0.022;
+      let targetFogDens = isNight ? 0.00020 : 0.00024;
+
+      if (sealedDarkBedroom || sealedDarkBath) {
+        // Sealed dark room with door closed & lights OFF -> nearly pitch black (only thin under-door crack + PC LEDs!)
+        targetHemi = 0.0035;
+        targetBounce = 0.0;
+        targetEnv = 0.004;
+        targetLofiHemi = 0.011;
+        targetLofiKey = 0.002;
+        targetFogDens = 0.0;
+      } else if (openDarkBedroom) {
+        // Dark bedroom with door open -> deep shadowed room, subtle dim spill from doorway
+        const doorSpillFrac = Math.min(1, bedDoorOpenNow) * (isNight ? 0.25 : 0.65);
+        targetHemi = 0.005 + doorSpillFrac * 0.014;
+        targetBounce = 0.0;
+        targetEnv = 0.006 + doorSpillFrac * 0.012;
+        targetLofiHemi = 0.016 + doorSpillFrac * 0.036;
+        targetLofiKey = 0.003 + doorSpillFrac * 0.008;
+        targetFogDens = 0.00014;
+      }
+
+      const ambAlpha = 1 - Math.exp(-9.0 * Math.min(0.1, dt));
+      if (Math.abs(targetHemi - hemiLight.intensity) > 0.0004 || Math.abs(targetLofiHemi - lofiHemi.intensity) > 0.0008) {
+        hemiLight.intensity += (targetHemi - hemiLight.intensity) * ambAlpha;
+        floorBounceLight.intensity += (targetBounce - floorBounceLight.intensity) * ambAlpha;
+        scene.environmentIntensity += (targetEnv - scene.environmentIntensity) * ambAlpha;
+        lofiHemi.intensity += (targetLofiHemi - lofiHemi.intensity) * ambAlpha;
+        lofiKeyDir.intensity += (targetLofiKey - lofiKeyDir.intensity) * ambAlpha;
+        if (scene.fog) scene.fog.density += (targetFogDens - scene.fog.density) * ambAlpha;
+        renderBudget = Math.max(renderBudget, 1);
+      } else {
+        hemiLight.intensity = targetHemi;
+        floorBounceLight.intensity = targetBounce;
+        scene.environmentIntensity = targetEnv;
+        lofiHemi.intensity = targetLofiHemi;
+        lofiKeyDir.intensity = targetLofiKey;
+        if (scene.fog) scene.fog.density = targetFogDens;
+      }
+      if (scene.fog) {
+        scene.fog.color.set(isNight || sealedDarkBedroom || sealedDarkBath ? '#06070a' : '#181511');
       }
 
       interactiveAudio.updateSpatialAmbience({

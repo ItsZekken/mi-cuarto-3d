@@ -1725,9 +1725,9 @@ export function createFirstPersonController({
       onUpdate?.(getState());
     }
 
-    // Periodic center-reticle proximity raycast (~20 Hz)
+    // Periodic center-reticle proximity raycast (~12 Hz; clicks always run an immediate fresh raycast!)
     inspectAccum += cdt;
-    if (inspectAccum >= 0.05 || moved) {
+    if (inspectAccum >= 0.082) {
       inspectAccum = 0;
       currentTarget = interactables?.inspectCenter(getState()) || null;
       emitPrompt(false);

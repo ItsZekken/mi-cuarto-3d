@@ -1010,6 +1010,77 @@ export function buildRoomArchitecture(scene, camera) {
   doorKnobPivot.add(brassHardware);
   doorPanel.add(doorKnobPivot);
   doorLeafGroup.add(doorPanel);
+
+  // Subtle realistic under-door light crack & floor spill (visible inside bedroom when door is closed & dark!)
+  const leakCanvas = document.createElement('canvas');
+  leakCanvas.width = 64;
+  leakCanvas.height = 64;
+  const lctx = leakCanvas.getContext('2d');
+  const lgrad = lctx.createLinearGradient(0, 64, 0, 0);
+  lgrad.addColorStop(0.0, 'rgba(255, 244, 214, 0.90)');
+  lgrad.addColorStop(0.18, 'rgba(255, 234, 186, 0.36)');
+  lgrad.addColorStop(0.55, 'rgba(255, 224, 165, 0.07)');
+  lgrad.addColorStop(1.0, 'rgba(255, 224, 165, 0.0)');
+  lctx.fillStyle = lgrad;
+  lctx.fillRect(0, 0, 64, 64);
+  // Soft horizontal edge feathering so floor spill has zero hard rectangular edges
+  lctx.globalCompositeOperation = 'destination-in';
+  const hgrad = lctx.createLinearGradient(0, 0, 64, 0);
+  hgrad.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+  hgrad.addColorStop(0.10, 'rgba(255,255,255,1.0)');
+  hgrad.addColorStop(0.90, 'rgba(255,255,255,1.0)');
+  hgrad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  lctx.fillStyle = hgrad;
+  lctx.fillRect(0, 0, 64, 64);
+  const leakTex = new THREE.CanvasTexture(leakCanvas);
+  leakTex.colorSpace = THREE.SRGBColorSpace;
+
+  const underDoorCrackMat = new THREE.MeshBasicMaterial({
+    color: '#e6c078',
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false
+  });
+  const underDoorCrack = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_GEOM.width - 1.5, 1.05), underDoorCrackMat);
+  underDoorCrack.position.set(0, -101.9, -2.42);
+  underDoorCrack.rotation.y = Math.PI;
+  underDoorCrack.userData.isContactShadow = true;
+  underDoorCrack.userData.skipMirror = true;
+  underDoorCrack.userData.noFidelitySwap = true;
+
+  const underDoorSpillMat = new THREE.MeshBasicMaterial({
+    color: '#e6c078',
+    map: leakTex,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false
+  });
+  const underDoorSpill = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_GEOM.width + 6, 36), underDoorSpillMat);
+  underDoorSpill.rotation.x = -Math.PI / 2;
+  underDoorSpill.position.set(0, -102.12, -20.2);
+  underDoorSpill.userData.isContactShadow = true;
+  underDoorSpill.userData.skipMirror = true;
+  underDoorSpill.userData.noFidelitySwap = true;
+  doorFrameGroup.add(underDoorCrack, underDoorSpill);
+
+  function setBedroomUnderDoorLeak(strength = 0, hexColor = '#e6c078') {
+    const s = THREE.MathUtils.clamp(Number(strength) || 0, 0, 1);
+    const vis = s > 0.005;
+    underDoorCrack.visible = vis;
+    underDoorSpill.visible = vis;
+    if (vis) {
+      underDoorCrackMat.color.set(hexColor);
+      underDoorSpillMat.color.set(hexColor);
+      underDoorCrackMat.opacity = s * 0.72;
+      underDoorSpillMat.opacity = s * 0.42;
+    }
+  }
+  setBedroomUnderDoorLeak(0);
+
   shellGroup.add(doorFrameGroup);
 
   function setDoorKnobTurn(t = 0) {
@@ -1159,15 +1230,20 @@ export function buildRoomArchitecture(scene, camera) {
     hwArtPivot.rotation.z = rad;
   }
 
-  // Pale overcast corridor ambient bounce PointLight (intensity 0 when hidden -> 0 shader recompiles!)
-  const hallwayLight = new THREE.PointLight('#d2d9e2', 0, 480, 1.3);
-  hallwayLight.position.set(-140, H - 18, 412);
+  // Warm yellowish Sala-curtain corridor bounce PointLight (intensity 0 when hidden -> 0 shader recompiles!)
+  const hallwayLight = new THREE.PointLight('#d4a65a', 0, 460, 1.0);
+  hallwayLight.position.set(-140, H - 45, 412);
   hallwayGroup.add(hallwayLight);
+
+  function setHallwayBounce(intensity = 0, hexColor = '#d4a65a') {
+    hallwayLight.intensity = Math.max(0, Number(intensity) || 0);
+    hallwayLight.color.set(hexColor);
+  }
 
   function setHallwayVisible(visible) {
     const show = !!visible;
     liminalHouse.setVisible(show);
-    hallwayLight.intensity = show ? 34 : 0;
+    if (!show) hallwayLight.intensity = 0;
   }
 
   // ---------------------------------------------------------------------------
@@ -2613,6 +2689,8 @@ export function buildRoomArchitecture(scene, camera) {
     setDoorColor,
     setLightSwitchVisual,
     setHallwayVisible,
+    setHallwayBounce,
+    setBedroomUnderDoorLeak,
     setAcVisual,
     setShirtSway,
     setBasketPull,

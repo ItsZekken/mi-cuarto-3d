@@ -175,6 +175,8 @@ export function createInteractablesSystem({
 
   function collectRaycastTargets() {
     const targets = [];
+    const cx = camera.position.x;
+    const cz = camera.position.z;
     for (let i = 0; i < arch.archInteractables.length; i++) {
       const m = arch.archInteractables[i];
       if (m && isObjectHierarchyVisible(m)) targets.push(m);
@@ -182,6 +184,9 @@ export function createInteractablesSystem({
     for (let i = 0; i < movableItems.length; i++) {
       const item = movableItems[i];
       if (!item || !item.group || !item.group.visible || item.isRug) continue;
+      const dx = item.group.position.x - cx;
+      const dz = item.group.position.z - cz;
+      if (dx * dx + dz * dz > 520 * 520) continue;
       targets.push(item.group);
     }
     return targets;
@@ -494,11 +499,7 @@ export function createInteractablesSystem({
   }
 
   function raycastAt(ndcVec, fpState) {
-    camera.updateMatrixWorld(true);
-    arch.shellGroup.updateMatrixWorld(true);
-    if (arch.hallwayGroup && arch.hallwayGroup.visible) {
-      arch.hallwayGroup.updateMatrixWorld(true);
-    }
+    camera.updateMatrixWorld();
     raycaster.setFromCamera(ndcVec, camera);
 
     // 1. Compute nearest solid architectural wall / ceiling / partition hit to block clicks through walls!
@@ -516,7 +517,6 @@ export function createInteractablesSystem({
 
     // 2. Raycast against interactables & furniture, rejecting anything behind a solid wall (+2.5 cm grace for flush switches/mirrors)
     const targets = collectRaycastTargets();
-    for (let i = 0; i < targets.length; i++) targets[i].updateMatrixWorld(true);
     const hits = raycaster.intersectObjects(targets, true);
     for (let i = 0; i < hits.length; i++) {
       const h = hits[i];

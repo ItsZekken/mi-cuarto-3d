@@ -1836,21 +1836,104 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
   bathTilesMesh.userData.isOccluder = true;
   houseGroup.add(bathTilesMesh);
 
-  // Bathroom Full-Swing Door (Z = 185, X = 314..380, hinged right at X = 380, swings inward toward -Z)
+  // Bathroom Full-Swing Door — 100% OPAQUE MATTE BLACK ALUMINUM (no windows!) at Z = 185, X = 314..380
+  const bathDoorJamb = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(3.0, 205, 8.6), pos: [315.5, 102.5, 185] },
+      { geo: new THREE.BoxGeometry(3.0, 205, 8.6), pos: [378.5, 102.5, 185] },
+      { geo: new THREE.BoxGeometry(66.0, 3.0, 8.6), pos: [347.0, 203.8, 185] }
+    ]),
+    blackAlumMat
+  );
+  houseGroup.add(bathDoorJamb);
+
   const bathDoorPivot = new THREE.Group();
-  bathDoorPivot.position.set(380, 0, 183);
-  const bathDoorLeaf = new THREE.Mesh(new THREE.BoxGeometry(65, 204, 4.0), whiteAlumMat);
-  bathDoorLeaf.position.set(-32.5, 102, 0);
+  bathDoorPivot.position.set(378, 0, 183);
+  const bathDoorMatInner = new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.44, metalness: 0.56 });
+  const bathDoorLeaf = new THREE.Mesh(
+    mergeStaticGeometries([
+      // Solid opaque black aluminum outer stiles & horizontal rails
+      { geo: new THREE.BoxGeometry(6.0, 203, 4.0), pos: [-3.0, 101.5, 0] },
+      { geo: new THREE.BoxGeometry(6.0, 203, 4.0), pos: [-60.0, 101.5, 0] },
+      { geo: new THREE.BoxGeometry(53.0, 6.5, 4.0), pos: [-31.5, 199.8, 0] },
+      { geo: new THREE.BoxGeometry(53.0, 5.5, 4.0), pos: [-31.5, 101.5, 0] },
+      { geo: new THREE.BoxGeometry(53.0, 8.0, 4.0), pos: [-31.5, 4.0, 0] }
+    ]),
+    blackAlumMat
+  );
+  // 100% solid opaque black aluminum recessed upper & lower infill panels (ZERO glass!)
+  const bathDoorPanels = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(51.5, 92.5, 2.8), pos: [-31.5, 150.5, 0] },
+      { geo: new THREE.BoxGeometry(51.5, 91.5, 2.8), pos: [-31.5, 53.2, 0] }
+    ]),
+    bathDoorMatInner
+  );
   const bathDoorKnobs = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.SphereGeometry(2.3, 12, 10), pos: [-57, 98, 3.6] },
-      { geo: new THREE.SphereGeometry(2.3, 12, 10), pos: [-57, 98, -3.6] }
+      { geo: new THREE.BoxGeometry(3.2, 11.5, 1.0), pos: [-57, 98, 2.4] },
+      { geo: new THREE.BoxGeometry(9.2, 1.8, 1.5), pos: [-53, 98, 5.0] },
+      { geo: new THREE.BoxGeometry(3.2, 11.5, 1.0), pos: [-57, 98, -2.4] },
+      { geo: new THREE.BoxGeometry(9.2, 1.8, 1.5), pos: [-53, 98, -5.0] }
     ]),
     chromeMat
   );
-  bathDoorPivot.add(bathDoorLeaf, bathDoorKnobs);
+  bathDoorPivot.add(bathDoorLeaf, bathDoorPanels, bathDoorKnobs);
   tagInteract(bathDoorPivot, 'house_bath_door');
   houseGroup.add(bathDoorPivot);
+
+  // Subtle under-door light crack & floor spill on bathroom floor (Z < 181) when black door is closed & dark!
+  const bathLeakCanvas = document.createElement('canvas');
+  bathLeakCanvas.width = 64;
+  bathLeakCanvas.height = 64;
+  const blCtx = bathLeakCanvas.getContext('2d');
+  const blGrad = blCtx.createLinearGradient(0, 64, 0, 0);
+  blGrad.addColorStop(0.0, 'rgba(255, 244, 214, 0.88)');
+  blGrad.addColorStop(0.20, 'rgba(255, 234, 186, 0.34)');
+  blGrad.addColorStop(0.58, 'rgba(255, 224, 165, 0.07)');
+  blGrad.addColorStop(1.0, 'rgba(255, 224, 165, 0.0)');
+  blCtx.fillStyle = blGrad;
+  blCtx.fillRect(0, 0, 64, 64);
+  blCtx.globalCompositeOperation = 'destination-in';
+  const blHGrad = blCtx.createLinearGradient(0, 0, 64, 0);
+  blHGrad.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+  blHGrad.addColorStop(0.10, 'rgba(255,255,255,1.0)');
+  blHGrad.addColorStop(0.90, 'rgba(255,255,255,1.0)');
+  blHGrad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  blCtx.fillStyle = blHGrad;
+  blCtx.fillRect(0, 0, 64, 64);
+  const bathLeakTex = new THREE.CanvasTexture(bathLeakCanvas);
+  bathLeakTex.colorSpace = THREE.SRGBColorSpace;
+
+  const bathUnderCrackMat = new THREE.MeshBasicMaterial({
+    color: '#d8c29a',
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false
+  });
+  const bathUnderCrack = new THREE.Mesh(new THREE.PlaneGeometry(61, 1.0), bathUnderCrackMat);
+  bathUnderCrack.position.set(347, 0.55, 180.6);
+  bathUnderCrack.rotation.y = Math.PI;
+  bathUnderCrack.userData.isContactShadow = true;
+  bathUnderCrack.userData.noFidelitySwap = true;
+
+  const bathUnderSpillMat = new THREE.MeshBasicMaterial({
+    color: '#d8c29a',
+    map: bathLeakTex,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false
+  });
+  const bathUnderSpill = new THREE.Mesh(new THREE.PlaneGeometry(65, 32), bathUnderSpillMat);
+  bathUnderSpill.rotation.x = -Math.PI / 2;
+  bathUnderSpill.position.set(347, 0.42, 164.5);
+  bathUnderSpill.userData.isContactShadow = true;
+  bathUnderSpill.userData.noFidelitySwap = true;
+  houseGroup.add(bathUnderCrack, bathUnderSpill);
 
   // Bathroom Pedestal Sink + Faucet + Stream + Mirror (flush against tiled wall X = 241.7, Z = 154)
   const bathSinkGroup = new THREE.Group();
@@ -2469,156 +2552,168 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
   houseGroup.add(bulbSala, bulbKitchen, bulbLaundry, bulbBath);
 
   // ---------------------------------------------------------------------------
-  // 12. ZONED HOUSE POINT LIGHTS (True per-room isolation & liminal overcast atmosphere!)
-  //     Note: scene uses centimeter units, so decay = 1.0 gives physically pleasing falloff
-  //     while tight distance cutoffs isolate each room cleanly!
+  // 12. ZONED HOUSE POINT LIGHTS (ZERO shader recompiles — lights stay visible=true,
+  //     only .intensity & .color change! True darkness + warm yellowish Sala curtain!)
   // ---------------------------------------------------------------------------
-  // 1) Soft melancholic overcast-afternoon amber daylight filtered through the ochre damask Sala curtain
-  const salaOrangeLight = new THREE.PointLight('#dfb980', 0, 560, 1.0);
+  // 1) Warm yellowish afternoon daylight filtered through the ochre damask Sala curtain
+  const salaOrangeLight = new THREE.PointLight('#e8b55a', 0, 620, 1.0);
   salaOrangeLight.position.set(-718, 168, 223);
 
-  // 2) Sala ceiling fill (warm-neutral daylight bounce when OFF, crisp indoor warm-white when ON)
-  const salaCeilingLight = new THREE.PointLight('#d8be98', 0, 520, 1.0);
+  // 2) Sala ceiling switch bulb (OFF = 0 so yellowish curtain daylight dominates naturally!)
+  const salaCeilingLight = new THREE.PointLight('#f8efe0', 0, 500, 1.0);
   salaCeilingLight.position.set(-565, H - 18, 285);
 
-  // 3) Kitchen light (localized inside Kitchen; shifts cool-cyan when Haceb fridge opens)
-  const kitchenLight = new THREE.PointLight('#d6dde6', 0, 340, 1.0);
+  // 3) Kitchen light (OFF = faint Sala amber spill; Fridge open = cold cyan; ON = crisp utility bulb)
+  const kitchenLight = new THREE.PointLight('#d6dde6', 0, 330, 1.0);
   kitchenLight.position.set(-372, H - 20, 210);
 
-  // 3B) Mid-corridor overcast daylight bounce (stable moody liminal gradient outside our bedroom, invariant to bedroom switch!)
-  const corridorBounceLight = new THREE.PointLight('#cdd3dc', 0, 420, 1.0);
-  corridorBounceLight.position.set(60, H - 20, 412);
-
-  // 4) Laundry hallway (Pasillo hacia el baño) localized light (warm-neutral bounce when OFF, crisp utility bulb when ON)
-  const laundryLight = new THREE.PointLight('#d6d3cb', 0, 295, 1.0);
+  // 4) Laundry hallway (Pasillo hacia el baño) localized light
+  const laundryLight = new THREE.PointLight('#f6f2ea', 0, 295, 1.0);
   laundryLight.position.set(313, H - 18, 278);
 
-  // 5) Open-sky Patio overcast daylight (bright cool-silver exterior light spilling into corridor ONLY when door opens!)
-  const patioSkyLight = new THREE.PointLight('#dce6f2', 0, 340, 0.95);
+  // 5) Open-sky Patio overcast daylight (spills into laundry/corridor ONLY when Patio door opens!)
+  const patioSkyLight = new THREE.PointLight('#dce6f2', 0, 310, 0.95);
   patioSkyLight.position.set(465, H + 34, 412);
 
-  // 6) Bathroom ceiling light (strictly localized inside Z = 0..185!)
-  const bathLight = new THREE.PointLight('#cfdbe5', 0, 235, 1.05);
+  // 6) Bathroom ceiling light (STRICTLY 0 when OFF & closed -> near-pitch-black bathroom!)
+  const bathLight = new THREE.PointLight('#edf4fa', 0, 230, 1.05);
   bathLight.position.set(313, H - 18, 96);
 
-  houseGroup.add(salaOrangeLight, salaCeilingLight, kitchenLight, corridorBounceLight, laundryLight, patioSkyLight, bathLight);
+  houseGroup.add(salaOrangeLight, salaCeilingLight, kitchenLight, laundryLight, patioSkyLight, bathLight);
 
   // ---------------------------------------------------------------------------
-  // 13. STATE, SMART ZONE LIGHT CULLING & VISUAL SETTERS
+  // 13. STATE, INTENSITY-ONLY ZONE LIGHTING (0 SHADER RECOMPILES!) & VISUAL SETTERS
   // ---------------------------------------------------------------------------
   let visible = false;
+  let nightMode = false;
   const lightsOn = { sala: false, kitchen: false, laundry: false, bath: false };
-  let salaCurtainOpen = 0; // 0 = closed (soft melancholic ochre cast), 1 = slightly parted
+  let salaCurtainOpen = 0; // 0 = closed (warm yellowish-amber cast), 1 = slightly parted
   let fridgeOpen = 0;
   let bathDoorOpen = 0;
   let room2DoorOpen = 0;
   let patioDoorOpen = 0;
-  let lastCullX = 0;
-  let lastCullZ = 400;
-  let lastBedDoor = 1;
 
   function syncLights() {
     if (!visible) {
       salaOrangeLight.intensity = 0;
       salaCeilingLight.intensity = 0;
       kitchenLight.intensity = 0;
-      corridorBounceLight.intensity = 0;
       laundryLight.intensity = 0;
       patioSkyLight.intensity = 0;
       bathLight.intensity = 0;
+      bathUnderCrack.visible = false;
+      bathUnderSpill.visible = false;
       return;
     }
 
-    // 1) Sala window overcast-amber afternoon daylight
-    salaOrangeLight.color.set(salaCurtainOpen > 0.3 ? '#ebd5b0' : '#dfb980');
-    salaOrangeLight.intensity = 135 + salaCurtainOpen * 35;
+    const dayMul = nightMode ? 0.08 : 1.0;
 
-    // 2) Sala ceiling switch
+    // Sky dome & Sala window backdrop day/night tint
+    skyDome.material.color.set(nightMode ? '#141c28' : '#ffffff');
+    salaSkyBackdrop.material.color.set(nightMode ? '#0e1420' : '#ebd498');
+
+    // 1) Sala window warm yellowish daylight filtered through the orange/ochre damask curtain
+    salaOrangeLight.color.set(
+      nightMode ? '#3a4a66' : (salaCurtainOpen > 0.3 ? '#f2cf84' : '#e6ae52')
+    );
+    salaOrangeLight.intensity = (132 + salaCurtainOpen * 38) * dayMul;
+
+    // 2) Sala ceiling switch (OFF = 0 so daytime Sala stays authentically yellowish from curtain, night stays dark!)
     if (lightsOn.sala) {
-      salaCeilingLight.color.set('#f8f1e5');
-      salaCeilingLight.intensity = 108;
+      salaCeilingLight.color.set('#f8efe0');
+      salaCeilingLight.intensity = 112;
       bulbSalaMat.emissiveIntensity = 2.4;
     } else {
-      salaCeilingLight.color.set('#d8c2a0');
-      salaCeilingLight.intensity = 42;
+      salaCeilingLight.intensity = 0;
       bulbSalaMat.emissiveIntensity = 0.0;
     }
 
-    // 3) Kitchen switch + fridge cold glow
+    // 3) Kitchen switch + Haceb fridge cold glow
     if (lightsOn.kitchen) {
       kitchenLight.color.set('#edf3fa');
-      kitchenLight.intensity = 92;
+      kitchenLight.intensity = 96;
       bulbKitchenMat.emissiveIntensity = 2.2;
-    } else if (fridgeOpen > 0.15) {
-      kitchenLight.color.set('#a8d2ee');
-      kitchenLight.intensity = 22 + fridgeOpen * 42;
+    } else if (fridgeOpen > 0.12) {
+      kitchenLight.color.set('#96cef0');
+      kitchenLight.intensity = 8 * dayMul + fridgeOpen * 48;
       bulbKitchenMat.emissiveIntensity = 0.0;
     } else {
-      kitchenLight.color.set('#cbd2dc');
-      kitchenLight.intensity = 20;
+      kitchenLight.color.set('#c99c52');
+      kitchenLight.intensity = 11 * dayMul + (lightsOn.sala ? 10 : 0);
       bulbKitchenMat.emissiveIntensity = 0.0;
     }
     fridgeInnerMat.emissiveIntensity = fridgeOpen * 1.8;
 
-    // 3B) Mid-corridor quiet overcast bounce (keeps corridor readable & atmospheric even with bedroom dark!)
-    corridorBounceLight.intensity = 34 + salaCurtainOpen * 6 + patioDoorOpen * 10 + (lightsOn.sala ? 10 : 0);
-
-    // 4) Laundry hallway (Pasillo hacia el baño) switch
+    // 4) Laundry hallway (Pasillo hacia el baño) switch — dark when OFF & Patio closed!
     if (lightsOn.laundry) {
       laundryLight.color.set('#f6f2ea');
-      laundryLight.intensity = 96;
+      laundryLight.intensity = 102;
       bulbLaundryMat.emissiveIntensity = 2.4;
     } else {
-      laundryLight.color.set('#c7cdd4');
-      laundryLight.intensity = 22 + patioDoorOpen * 16 + (lightsOn.bath ? bathDoorOpen * 14 : 0);
+      const patioSpill = patioDoorOpen * (nightMode ? 4 : 44);
+      const bathSpill = lightsOn.bath ? bathDoorOpen * 26 : 0;
+      laundryLight.color.set(patioSpill > bathSpill && patioSpill > 8 ? '#cfd8e4' : '#c6a468');
+      laundryLight.intensity = 5 * dayMul + patioSpill + bathSpill;
       bulbLaundryMat.emissiveIntensity = 0.0;
     }
 
-    // 5) Open-sky Patio daylight (bright exterior overcast sky; spills into corridor only when patio door opens)
-    patioSkyLight.intensity = 165 + patioDoorOpen * 25;
-    patioSkyLight.distance = patioDoorOpen > 0.2 ? 520 : 320;
+    // 5) Open-sky Patio daylight (spills into corridor/laundry ONLY when patio door opens)
+    patioSkyLight.color.set(nightMode ? '#4a6080' : '#dce6f2');
+    patioSkyLight.intensity = nightMode ? (16 + patioDoorOpen * 4) : (164 + patioDoorOpen * 24);
+    patioSkyLight.distance = patioDoorOpen > 0.2 ? 500 : 300;
 
-    // 6) Bathroom switch (strictly isolated inside bathroom)
+    // 6) Bathroom switch — STRICTLY 0 when OFF & closed -> near-pitch-black bathroom!
     if (lightsOn.bath) {
       bathLight.color.set('#edf4fa');
-      bathLight.intensity = 104;
+      bathLight.intensity = 106;
       bulbBathMat.emissiveIntensity = 2.4;
     } else {
-      bathLight.color.set('#bcc8d4');
-      bathLight.intensity = 16 + bathDoorOpen * (lightsOn.laundry ? 24 : 10);
+      const outsideStrength = lightsOn.laundry ? 34 : (patioDoorOpen > 0.2 ? (nightMode ? 2 : 18) : (4 * dayMul));
+      bathLight.color.set(lightsOn.laundry ? '#f2ece0' : '#c6cbd4');
+      bathLight.intensity = bathDoorOpen * outsideStrength;
       bulbBathMat.emissiveIntensity = 0.0;
     }
 
-    updateZoneLighting(lastCullX, lastCullZ, lastBedDoor);
+    // Bathroom under-door light crack (subtle sliver seeping under closed black door when outside has light)
+    const outsideLaundryBright = lightsOn.laundry ? 0.95 : Math.min(0.75, patioDoorOpen * (nightMode ? 0.05 : 0.65) + (nightMode ? 0.0 : 0.22));
+    const bathLeak = (!lightsOn.bath && bathDoorOpen < 0.14) ? (1 - bathDoorOpen / 0.14) * outsideLaundryBright : 0;
+    const showBathLeak = bathLeak > 0.02;
+    bathUnderCrack.visible = showBathLeak;
+    bathUnderSpill.visible = showBathLeak;
+    if (showBathLeak) {
+      const col = lightsOn.laundry ? '#f5ead4' : (patioDoorOpen > 0.2 ? '#d2dce8' : '#d6b06a');
+      bathUnderCrackMat.color.set(col);
+      bathUnderSpillMat.color.set(col);
+      bathUnderCrackMat.opacity = bathLeak * 0.72;
+      bathUnderSpillMat.opacity = bathLeak * 0.42;
+    }
   }
 
-  // Smart Zone Light Culling: disables far-away room point lights behind solid walls for faster GPU shading!
-  function updateZoneLighting(px = 0, pz = 400, bedroomDoorOpen = 1) {
-    lastCullX = px;
-    lastCullZ = pz;
-    lastBedDoor = bedroomDoorOpen;
-    if (!visible) return;
+  // Intensity-only hook (NEVER toggles .visible on lights -> ZERO WebGL shader recompilations!)
+  function updateZoneLighting() {
+    // Intentionally keeps all house PointLights permanently visible=true with localized cutoff distances
+    // so crossing room boundaries NEVER triggers Three.js shader recompilation stalls!
+  }
 
-    const sealedInBedroom = pz <= 352 && px >= -52 && px <= 230 && bedroomDoorOpen < 0.06;
-    if (sealedInBedroom) {
-      salaOrangeLight.visible = false;
-      salaCeilingLight.visible = false;
-      kitchenLight.visible = false;
-      corridorBounceLight.visible = false;
-      laundryLight.visible = false;
-      patioSkyLight.visible = false;
-      bathLight.visible = false;
-      return;
-    }
+  function setNightMode(isNight) {
+    const next = !!isNight;
+    if (nightMode === next) return;
+    nightMode = next;
+    syncLights();
+  }
 
-    // Only activate lights within relevant sightline zones
-    salaOrangeLight.visible = px < 220;
-    salaCeilingLight.visible = px < 260;
-    kitchenLight.visible = px < 260;
-    corridorBounceLight.visible = px > -460 && px < 420;
-    laundryLight.visible = px > -260;
-    patioSkyLight.visible = px > -120;
-    bathLight.visible = px > 120 && (pz < 370 || bathDoorOpen > 0.15);
+  // Returns current hallway light intensity & hex outside our bedroom (for corridor bounce + under-door crack!)
+  function getHallwaySpill() {
+    const dayMul = nightMode ? 0.05 : 1.0;
+    const salaBoost = lightsOn.sala ? 16 : 0;
+    const laundryBoost = lightsOn.laundry ? 14 : 0;
+    const patioBoost = patioDoorOpen * (nightMode ? 1 : 18);
+    const bounceIntensity = (13 + salaCurtainOpen * 5) * dayMul + salaBoost + laundryBoost * 0.6 + patioBoost * 0.7;
+    const hex = (patioBoost > 10 && !lightsOn.sala)
+      ? '#cbd5e2'
+      : (lightsOn.sala || lightsOn.laundry ? '#ebd9b4' : (nightMode ? '#4a5a74' : '#d8a956'));
+    const leakStrength = THREE.MathUtils.clamp(bounceIntensity / 30, nightMode ? 0.0 : 0.16, 0.92);
+    return { bounceIntensity, leakStrength, hex, nightMode };
   }
 
   function setVisible(show) {
@@ -2790,6 +2885,8 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     getLightsState: () => ({ ...lightsOn }),
     setRoomLight,
     updateZoneLighting,
+    setNightMode,
+    getHallwaySpill,
     setRockerAngle,
     setSalaCurtain,
     setRoom3Curtain,

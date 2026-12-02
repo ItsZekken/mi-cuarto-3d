@@ -564,7 +564,7 @@ export function createMirrorPortalSystem({
   function setMood(mood, ledScale) {
     const mul = mood === 'noche' ? 0.30 : (mood === 'calido' ? 0.88 : 1.0);
     const clampedLed = Math.max(0, Math.min(1.5, Number(ledScale) || 0));
-    const dim = Math.max(0.045, 0.03 + clampedLed * 0.75) * mul;
+    const dim = Math.max(0.006, 0.006 + clampedLed * 0.78) * mul;
     if (mood === 'rgb') {
       mirrorHemi.color.set('#93c5fd');
       mirrorHemi.groundColor.set('#282563');
