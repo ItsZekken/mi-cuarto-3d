@@ -83,7 +83,7 @@ function buildPolyEdges(poly) {
   });
 }
 
-function buildUnifiedHousePoly({ bedroomOpen = false, bathOpen = false } = {}) {
+function buildUnifiedHousePoly({ bedroomOpen = false, bathOpen = false, patioOpen = false } = {}) {
   const pts = [
     { x: HOUSE_LAYOUT.sala.minX, z: 0.0 },
     { x: HOUSE_LAYOUT.sala.maxX, z: 0.0 },
@@ -117,6 +117,7 @@ function buildUnifiedHousePoly({ bedroomOpen = false, bathOpen = false } = {}) {
     );
   }
 
+  // Open entrance from corridor into Pasillo hacia el baño (Lavandería)
   pts.push(
     { x: HOUSE_LAYOUT.bathVestibule.minX, z: HOUSE_LAYOUT.corridorMinZ },
     { x: HOUSE_LAYOUT.bathVestibule.minX, z: HOUSE_LAYOUT.bathDoor.z }
@@ -124,8 +125,9 @@ function buildUnifiedHousePoly({ bedroomOpen = false, bathOpen = false } = {}) {
 
   if (bathOpen) {
     pts.push(
-      { x: HOUSE_LAYOUT.bathVestibule.minX, z: HOUSE_LAYOUT.bathDoor.z - 4.0 },
-      { x: HOUSE_LAYOUT.bathroom.minX, z: HOUSE_LAYOUT.bathDoor.z - 4.0 },
+      { x: HOUSE_LAYOUT.bathDoor.xLeft, z: HOUSE_LAYOUT.bathDoor.z },
+      { x: HOUSE_LAYOUT.bathDoor.xLeft, z: HOUSE_LAYOUT.bathDoor.z - 5.0 },
+      { x: HOUSE_LAYOUT.bathroom.minX, z: HOUSE_LAYOUT.bathDoor.z - 5.0 },
       { x: HOUSE_LAYOUT.bathroom.minX, z: 0.0 },
       { x: HOUSE_LAYOUT.bathroom.maxX, z: 0.0 }
     );
@@ -133,10 +135,20 @@ function buildUnifiedHousePoly({ bedroomOpen = false, bathOpen = false } = {}) {
     pts.push({ x: HOUSE_LAYOUT.bathVestibule.maxX, z: HOUSE_LAYOUT.bathDoor.z });
   }
 
-  pts.push(
-    { x: HOUSE_LAYOUT.corridorMaxX, z: HOUSE_LAYOUT.corridorMaxZ },
-    { x: HOUSE_LAYOUT.corridorMinX, z: HOUSE_LAYOUT.corridorMaxZ }
-  );
+  // Corridor end (X = 385): Black aluminum patio door opening into Patio (X = 385..545, Z = 361.8..462)
+  if (patioOpen) {
+    pts.push(
+      { x: HOUSE_LAYOUT.corridorMaxX, z: HOUSE_LAYOUT.patioDoor.zMin - 2.0 },
+      { x: HOUSE_LAYOUT.corridorMaxX + 6.0, z: HOUSE_LAYOUT.patioDoor.zMin - 2.0 },
+      { x: HOUSE_LAYOUT.corridorMaxX + 6.0, z: HOUSE_LAYOUT.patio.minZ },
+      { x: HOUSE_LAYOUT.patio.maxX, z: HOUSE_LAYOUT.patio.minZ },
+      { x: HOUSE_LAYOUT.patio.maxX, z: HOUSE_LAYOUT.patio.maxZ }
+    );
+  } else {
+    pts.push({ x: HOUSE_LAYOUT.corridorMaxX, z: HOUSE_LAYOUT.corridorMaxZ });
+  }
+
+  pts.push({ x: HOUSE_LAYOUT.corridorMinX, z: HOUSE_LAYOUT.corridorMaxZ });
   return pts;
 }
 
@@ -147,12 +159,25 @@ const BATHROOM_CLOSED_POLY = [
   { x: HOUSE_LAYOUT.bathroom.minX, z: HOUSE_LAYOUT.bathroom.maxZ }
 ];
 
+const PATIO_CLOSED_POLY = [
+  { x: HOUSE_LAYOUT.patio.minX, z: HOUSE_LAYOUT.patio.minZ },
+  { x: HOUSE_LAYOUT.patio.maxX, z: HOUSE_LAYOUT.patio.minZ },
+  { x: HOUSE_LAYOUT.patio.maxX, z: HOUSE_LAYOUT.patio.maxZ },
+  { x: HOUSE_LAYOUT.patio.minX, z: HOUSE_LAYOUT.patio.maxZ }
+];
+
 const POLY_ROOM = { poly: WALKABLE_POLY, edges: buildPolyEdges(WALKABLE_POLY) };
 const POLY_BATH = { poly: BATHROOM_CLOSED_POLY, edges: buildPolyEdges(BATHROOM_CLOSED_POLY) };
-const POLY_HOUSE_00 = (() => { const p = buildUnifiedHousePoly({ bedroomOpen: false, bathOpen: false }); return { poly: p, edges: buildPolyEdges(p) }; })();
-const POLY_HOUSE_10 = (() => { const p = buildUnifiedHousePoly({ bedroomOpen: true, bathOpen: false }); return { poly: p, edges: buildPolyEdges(p) }; })();
-const POLY_HOUSE_01 = (() => { const p = buildUnifiedHousePoly({ bedroomOpen: false, bathOpen: true }); return { poly: p, edges: buildPolyEdges(p) }; })();
-const POLY_HOUSE_11 = (() => { const p = buildUnifiedHousePoly({ bedroomOpen: true, bathOpen: true }); return { poly: p, edges: buildPolyEdges(p) }; })();
+const POLY_PATIO = { poly: PATIO_CLOSED_POLY, edges: buildPolyEdges(PATIO_CLOSED_POLY) };
+const POLY_HOUSE_CACHE = {};
+for (let b = 0; b <= 1; b++) {
+  for (let ba = 0; ba <= 1; ba++) {
+    for (let pa = 0; pa <= 1; pa++) {
+      const p = buildUnifiedHousePoly({ bedroomOpen: !!b, bathOpen: !!ba, patioOpen: !!pa });
+      POLY_HOUSE_CACHE[`${b}${ba}${pa}`] = { poly: p, edges: buildPolyEdges(p) };
+    }
+  }
+}
 
 function clampPointToPoly(x, z, poly, edges, pad) {
   let rx = x;
@@ -334,13 +359,19 @@ export function createFirstPersonController({
   }
 
   function isPointInBathroomInterior(x, z) {
-    return x >= 229.0 && x <= 386.0 && z <= 233.5;
+    return x >= HOUSE_LAYOUT.bathroom.minX - 2.0 && x <= HOUSE_LAYOUT.bathroom.maxX + 1.0 && z <= HOUSE_LAYOUT.bathroom.maxZ - 1.5;
+  }
+
+  function isPointInPatioInterior(x, z) {
+    return x >= HOUSE_LAYOUT.patio.minX + 1.5 && x <= HOUSE_LAYOUT.patio.maxX + 2.0
+      && z >= HOUSE_LAYOUT.patio.minZ - 1.0 && z <= HOUSE_LAYOUT.patio.maxZ + 2.0;
   }
 
   function getActiveWalkPoly({ chairOnlyRoom = false } = {}) {
     if (chairOnlyRoom) return POLY_ROOM;
     const bedOpen = (arch ? (arch.doorOpen || 0) : 0) >= 0.35;
     const bathOpen = (arch?.house ? (arch.house.bathDoorOpen || 0) : 0) >= 0.35;
+    const patioOpen = (arch?.house ? (arch.house.patioDoorOpen || 0) : 0) >= 0.35;
 
     if (!bedOpen && isPointInBedroomInterior(pos.x, pos.z)) {
       return POLY_ROOM;
@@ -348,10 +379,10 @@ export function createFirstPersonController({
     if (!bathOpen && isPointInBathroomInterior(pos.x, pos.z)) {
       return POLY_BATH;
     }
-    if (bedOpen && bathOpen) return POLY_HOUSE_11;
-    if (bedOpen && !bathOpen) return POLY_HOUSE_10;
-    if (!bedOpen && bathOpen) return POLY_HOUSE_01;
-    return POLY_HOUSE_00;
+    if (!patioOpen && isPointInPatioInterior(pos.x, pos.z)) {
+      return POLY_PATIO;
+    }
+    return POLY_HOUSE_CACHE[`${bedOpen ? 1 : 0}${bathOpen ? 1 : 0}${patioOpen ? 1 : 0}`];
   }
 
   function resolveCollisions(nx, nz, radius, { ignoreChair = false, chairOnlyRoom = false, ignoreRocker = false } = {}) {

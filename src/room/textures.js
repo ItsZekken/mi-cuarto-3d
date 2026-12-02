@@ -2054,7 +2054,7 @@ export function makeVenetianPlasterOrangePBR(repX = 2.0, repY = 1.6) {
 
 // 2. Vertical Kitchen Ceramic Wall Tiles (25 cm wide x 40 cm tall — warm pale stone grey)
 export function makeKitchenTilePBR(repX = 4, repY = 3) {
-  return getCached(`kitchen_tile_25x40_v2|${repX}|${repY}`, () => {
+  return getCached(`kitchen_tile_28x40_v3|${repX}|${repY}`, () => {
     const w = 512;
     const h = 512;
     const rng = createRng(8812);
@@ -2068,7 +2068,7 @@ export function makeKitchenTilePBR(repX = 4, repY = 3) {
     cH.height = h;
     const hCtx = cH.getContext('2d', { willReadFrequently: true });
 
-    const cols = 4;
+    const cols = 2;
     const rows = 2;
     const tw = w / cols;
     const th = h / rows;
@@ -3070,6 +3070,330 @@ export function makeInvictaLidTexture() {
     return tex;
   });
 }
+
+// 18. Cerámica San Lorenzo Stacked-Stone Wall Tile (Fachaleta — Pasillo Lavandería & Patio walls)
+//     Wide landscape ceramic tile (~48 x 30 cm) bordered by subtle pale grout, composed of rough-hewn
+//     horizontal stone strips in travertine cream, sand beige, warm gray, rust brown & charcoal umber.
+export function makeStoneFachaletaTilePBR(repX = 1, repY = 1) {
+  return getCached(`stone_fachaleta_san_lorenzo_v1|${repX}|${repY}`, () => {
+    const w = 512;
+    const h = 320;
+    const rng = createRng(9417);
+    const cDiff = document.createElement('canvas');
+    cDiff.width = w;
+    cDiff.height = h;
+    const ctx = cDiff.getContext('2d');
+
+    const cH = document.createElement('canvas');
+    cH.width = w;
+    cH.height = h;
+    const hCtx = cH.getContext('2d', { willReadFrequently: true });
+
+    // Outer ceramic tile pale-cream grout seam
+    ctx.fillStyle = '#ddd8ce';
+    ctx.fillRect(0, 0, w, h);
+    hCtx.fillStyle = '#242424';
+    hCtx.fillRect(0, 0, w, h);
+
+    // Inner stone-panel region inside the tile grout
+    const pad = 4;
+    const iw = w - pad * 2;
+    const ih = h - pad * 2;
+    ctx.fillStyle = '#5c554c';
+    ctx.fillRect(pad, pad, iw, ih);
+    hCtx.fillStyle = '#404040';
+    hCtx.fillRect(pad, pad, iw, ih);
+
+    // Authentic San Lorenzo stacked-stone palette (travertine cream, sand, warm gray, rust terracotta, dark umber)
+    const palette = [
+      { r: 208, g: 199, b: 183, h: 215 }, // travertine cream
+      { r: 196, g: 183, b: 162, h: 195 }, // warm sand
+      { r: 184, g: 178, b: 169, h: 205 }, // pale weathered stone gray
+      { r: 146, g: 112, b: 84,  h: 170 }, // medium warm brown
+      { r: 118, g: 79,  b: 51,  h: 160 }, // rich rust-terracotta stone
+      { r: 88,  g: 82,  b: 72,  h: 145 }, // dark charcoal-umber slate
+      { r: 214, g: 205, b: 190, h: 225 }  // bright limestone highlight
+    ];
+
+    // 6 uneven horizontal courses of split-stone blocks matching the reference composition
+    const rowHeights = [36, 54, 48, 42, 62, ih - (36 + 54 + 48 + 42 + 62)];
+    let curY = pad;
+    for (let r = 0; r < rowHeights.length; r++) {
+      const rh = rowHeights[r];
+      let curX = pad;
+      let segIdx = 0;
+      while (curX < pad + iw - 4) {
+        const remaining = pad + iw - curX;
+        let sw = remaining < 120 ? remaining : Math.round(78 + rng() * 115);
+        if (remaining - sw < 58) sw = remaining;
+
+        // Deterministic accent accents so each tile has balanced dark, rust-brown & cream blocks
+        let pIdx = Math.floor(rng() * palette.length);
+        if (r === 2 && segIdx === 1) pIdx = 4; // iconic rust-brown center ledger
+        if (r === 0 && segIdx === 1) pIdx = 5; // dark charcoal top strip
+        if (r === 4 && segIdx === 0) pIdx = 3; // warm terracotta lower-left block
+        const col = palette[pIdx];
+        const j = Math.round((rng() - 0.5) * 14);
+        const cr = Math.max(40, Math.min(240, col.r + j));
+        const cg = Math.max(36, Math.min(236, col.g + j));
+        const cb = Math.max(32, Math.min(228, col.b + j));
+
+        // Base block with slight beveled shadow bottom & light top lip
+        const bx = curX + 1;
+        const by = curY + 1;
+        const bw = Math.max(2, sw - 2);
+        const bh = Math.max(2, rh - 2);
+
+        const grad = ctx.createLinearGradient(bx, by, bx, by + bh);
+        grad.addColorStop(0, `rgb(${Math.min(245, cr + 18)},${Math.min(242, cg + 16)},${Math.min(235, cb + 14)})`);
+        grad.addColorStop(0.55, `rgb(${cr},${cg},${cb})`);
+        grad.addColorStop(1, `rgb(${Math.max(24, cr - 22)},${Math.max(20, cg - 20)},${Math.max(18, cb - 18)})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(bx, by, bw, bh);
+
+        // Chiseled rocky facets & mineral veins clipped inside each stone strip
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(bx, by, bw, bh);
+        ctx.clip();
+        for (let k = 0; k < 5; k++) {
+          const vx = bx + rng() * bw;
+          const vy = by + rng() * bh;
+          ctx.strokeStyle = k % 2 === 0 ? 'rgba(252,248,238,0.16)' : 'rgba(32,26,20,0.16)';
+          ctx.lineWidth = 2 + rng() * 5;
+          ctx.beginPath();
+          ctx.moveTo(vx - 26, vy + (rng() - 0.5) * 10);
+          ctx.lineTo(vx + 28, vy + (rng() - 0.5) * 10);
+          ctx.stroke();
+        }
+        // Subtle fine mineral grain speckles
+        for (let s = 0; s < 14; s++) {
+          const sx = bx + rng() * bw;
+          const sy = by + rng() * bh;
+          ctx.fillStyle = rng() > 0.5 ? 'rgba(255,252,244,0.12)' : 'rgba(28,22,16,0.14)';
+          ctx.fillRect(sx, sy, 2 + rng() * 4, 1.5 + rng() * 3);
+        }
+        ctx.restore();
+
+        // Height relief per stone block for tactile 3D normal-map chiseled depth
+        const hv = Math.max(95, Math.min(245, col.h + Math.round((rng() - 0.5) * 38)));
+        hCtx.fillStyle = `rgb(${hv},${hv},${hv})`;
+        hCtx.fillRect(bx + 1, by + 1, Math.max(1, bw - 2), Math.max(1, bh - 2));
+        hCtx.fillStyle = `rgb(${Math.min(255, hv + 18)},${Math.min(255, hv + 18)},${Math.min(255, hv + 18)})`;
+        hCtx.fillRect(bx + 2, by + 2, Math.max(1, bw - 4), Math.max(1, Math.floor(bh * 0.35)));
+
+        curX += sw;
+        segIdx++;
+      }
+      curY += rh;
+    }
+
+    // Crisp outer ceramic tile grout outline on top so tiles tile cleanly
+    ctx.strokeStyle = '#e2ddd4';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
+
+    return {
+      map: makeColorTexture(cDiff, repX, repY),
+      normalMap: heightCanvasToNormalTexture(cH, 2.2, repX, repY)
+    };
+  });
+}
+
+// 19. Patio Square Beige Ceramic Floor Tiles (30 x 30 cm — warm matte/satin ceramic)
+export function makePatioBeigeTilePBR(repX = 1, repY = 1) {
+  return getCached(`patio_beige_30x30_v1|${repX}|${repY}`, () => {
+    const w = 512;
+    const h = 512;
+    const rng = createRng(5241);
+    const cDiff = document.createElement('canvas');
+    cDiff.width = w;
+    cDiff.height = h;
+    const ctx = cDiff.getContext('2d');
+
+    const cH = document.createElement('canvas');
+    cH.width = w;
+    cH.height = h;
+    const hCtx = cH.getContext('2d', { willReadFrequently: true });
+
+    // 2x2 square tiles per repeat -> 60 cm world repeat = exact 30 x 30 cm tiles!
+    const cols = 2;
+    const rows = 2;
+    const tw = w / cols;
+    const th = h / rows;
+
+    ctx.fillStyle = '#9c9386'; // warm exterior grout
+    ctx.fillRect(0, 0, w, h);
+    hCtx.fillStyle = '#3a3a3a';
+    hCtx.fillRect(0, 0, w, h);
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x = c * tw;
+        const y = r * th;
+        const shift = Math.round((rng() - 0.5) * 9);
+        const cr = 212 + shift;
+        const cg = 197 + shift;
+        const cb = 174 + shift;
+        ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+        ctx.fillRect(x + 4, y + 4, tw - 8, th - 8);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + 4, y + 4, tw - 8, th - 8);
+        ctx.clip();
+        // Soft natural stone/ceramic clouding & fine anti-slip patio speckles
+        for (let k = 0; k < 8; k++) {
+          const sx = x + rng() * tw;
+          const sy = y + rng() * th;
+          const rad = 28 + rng() * 55;
+          const g = ctx.createRadialGradient(sx, sy, 2, sx, sy, rad);
+          g.addColorStop(0, k % 2 === 0 ? 'rgba(176,158,134,0.14)' : 'rgba(238,228,210,0.14)');
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(sx - rad, sy - rad, rad * 2, rad * 2);
+        }
+        for (let s = 0; s < 48; s++) {
+          ctx.fillStyle = rng() > 0.5 ? 'rgba(148,132,110,0.16)' : 'rgba(242,235,222,0.18)';
+          ctx.fillRect(x + 6 + rng() * (tw - 12), y + 6 + rng() * (th - 12), 2.2, 2.2);
+        }
+        ctx.restore();
+
+        hCtx.fillStyle = '#dfdfdf';
+        hCtx.fillRect(x + 5, y + 5, tw - 10, th - 10);
+      }
+    }
+
+    return {
+      map: makeColorTexture(cDiff, repX, repY),
+      normalMap: heightCanvasToNormalTexture(cH, 1.4, repX, repY)
+    };
+  });
+}
+
+// 20. Hollow Woven Lattice Laundry Basket PBR (Open rattan/mecedora-style weave with alpha cutouts!)
+export function makeWovenBasketLatticePBR(baseHex = '#cfc8bc', repX = 10, repY = 5) {
+  return getCached(`woven_basket_lattice_v1|${baseHex}|${repX}|${repY}`, () => {
+    const size = 256;
+    const cDiff = document.createElement('canvas');
+    cDiff.width = size;
+    cDiff.height = size;
+    const ctx = cDiff.getContext('2d');
+
+    const cAlpha = document.createElement('canvas');
+    cAlpha.width = size;
+    cAlpha.height = size;
+    const aCtx = cAlpha.getContext('2d');
+
+    const cH = document.createElement('canvas');
+    cH.width = size;
+    cH.height = size;
+    const hCtx = cH.getContext('2d', { willReadFrequently: true });
+
+    // Background = hollow cutout (alpha 0)
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, size, size);
+    aCtx.fillStyle = '#000000';
+    aCtx.fillRect(0, 0, size, size);
+    hCtx.fillStyle = '#000000';
+    hCtx.fillRect(0, 0, size, size);
+
+    const col = new THREE.Color(baseHex);
+    const lightHex = '#' + col.clone().offsetHSL(0, 0, 0.08).getHexString();
+    const midHex = baseHex;
+    const darkHex = '#' + col.clone().offsetHSL(0, 0, -0.12).getHexString();
+
+    // Diagonal criss-cross woven lattice strips (classic hollow cane / mecedora / plastic rattan weave!)
+    const step = 64;
+    const bandW = 20;
+
+    function drawDiag(dir) {
+      for (let off = -size; off <= size * 2; off += step) {
+        const x0 = off;
+        const y0 = 0;
+        const x1 = off + dir * size;
+        const y1 = size;
+
+        // Alpha mask = opaque along woven strip
+        aCtx.strokeStyle = '#ffffff';
+        aCtx.lineWidth = bandW;
+        aCtx.lineCap = 'square';
+        aCtx.beginPath();
+        aCtx.moveTo(x0, y0);
+        aCtx.lineTo(x1, y1);
+        aCtx.stroke();
+
+        // Dark outer edge of strip
+        ctx.strokeStyle = darkHex;
+        ctx.lineWidth = bandW;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+
+        // Mid woven fiber body
+        ctx.strokeStyle = midHex;
+        ctx.lineWidth = bandW - 4;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+
+        // Center ridge highlight
+        ctx.strokeStyle = lightHex;
+        ctx.lineWidth = Math.max(4, bandW * 0.34);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+
+        // Rounded height profile for crisp 3D weave normal map
+        hCtx.strokeStyle = '#8a8a8a';
+        hCtx.lineWidth = bandW;
+        hCtx.beginPath();
+        hCtx.moveTo(x0, y0);
+        hCtx.lineTo(x1, y1);
+        hCtx.stroke();
+
+        hCtx.strokeStyle = '#ececec';
+        hCtx.lineWidth = Math.max(5, bandW * 0.45);
+        hCtx.beginPath();
+        hCtx.moveTo(x0, y0);
+        hCtx.lineTo(x1, y1);
+        hCtx.stroke();
+      }
+    }
+
+    drawDiag(1);
+    drawDiag(-1);
+
+    // Subtle horizontal thin stabilizing strand every 64px (authentic woven hamper rib)
+    for (let y = 32; y < size; y += 64) {
+      aCtx.fillStyle = '#ffffff';
+      aCtx.fillRect(0, y - 4, size, 8);
+      ctx.fillStyle = darkHex;
+      ctx.fillRect(0, y - 4, size, 8);
+      ctx.fillStyle = midHex;
+      ctx.fillRect(0, y - 2.5, size, 5);
+      hCtx.fillStyle = '#c8c8c8';
+      hCtx.fillRect(0, y - 3, size, 6);
+    }
+
+    const alphaTex = new THREE.CanvasTexture(cAlpha);
+    alphaTex.colorSpace = THREE.NoColorSpace;
+    alphaTex.wrapS = THREE.RepeatWrapping;
+    alphaTex.wrapT = THREE.RepeatWrapping;
+    alphaTex.repeat.set(repX, repY);
+    alphaTex.anisotropy = 4;
+
+    return {
+      map: makeColorTexture(cDiff, repX, repY),
+      alphaMap: alphaTex,
+      normalMap: heightCanvasToNormalTexture(cH, 2.0, repX, repY)
+    };
+  });
+}
+
 
 
 

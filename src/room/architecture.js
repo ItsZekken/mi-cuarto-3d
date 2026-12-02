@@ -1093,7 +1093,7 @@ export function buildRoomArchitecture(scene, camera) {
   // ---------------------------------------------------------------------------
   // 5B. LIMINAL OVERCAST-AFTERNOON REST OF HOUSE (Visible only in Play Mode "Habitar")
   // ---------------------------------------------------------------------------
-  const liminalHouse = buildLiminalHouse(scene, { plasterClean, floorPBR });
+  const liminalHouse = buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR });
   const hallwayGroup = liminalHouse.group;
 
   // Keep the subtle Kid A mountain print mounted on the opposite corridor wall right outside bedroom door

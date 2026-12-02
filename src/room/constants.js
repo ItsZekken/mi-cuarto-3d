@@ -458,15 +458,26 @@ export const HOUSE_LAYOUT = {
   divider: { minX: -470.0, maxX: -440.0, minZ: 0.0, maxZ: 361.8 },
   kitchen: { minX: -440.0, maxX: -295.0, minZ: 0.0, maxZ: 361.8 },
   room2: { minX: -295.0, maxX: -53.0, minZ: 0.0, maxZ: 350.8 },
-  bathVestibule: { minX: 310.0, maxX: 385.0, minZ: 235.0, maxZ: 361.8 },
-  bathroom: { minX: 241.5, maxX: 385.0, minZ: 0.0, maxZ: 235.0 },
-  patio: { minX: 241.5, maxX: 310.0, minZ: 235.0, maxZ: 351.0 },
-  room3: { minX: 385.0, maxX: 545.0, minZ: 0.0, maxZ: 462.0 },
+  // Pasillo hacia el baño (lavandería con paredes de baldosa, 2 canastas y lavadora)
+  bathVestibule: { minX: 241.5, maxX: 385.0, minZ: 185.0, maxZ: 361.8 },
+  // Baño justo al lado de la lavadora
+  bathroom: { minX: 241.5, maxX: 385.0, minZ: 0.0, maxZ: 185.0 },
+  // Patio al final del pasillo principal (puerta negra de aluminio en X = 385)
+  patio: { minX: 385.0, maxX: 545.0, minZ: 361.8, maxZ: 462.0 },
+  // Cuarto 3 (entrada con cortina desde el pasillo hacia el baño)
+  room3: { minX: 385.0, maxX: 545.0, minZ: 0.0, maxZ: 361.8 },
   bathDoor: {
     xLeft: 314.0,
     xRight: 380.0,
-    z: 235.0,
+    z: 185.0,
     width: 66.0,
+    height: 205.0
+  },
+  patioDoor: {
+    x: 385.0,
+    zMin: 370.0,
+    zMax: 454.0,
+    width: 84.0,
     height: 205.0
   }
 };
@@ -495,27 +506,35 @@ export const HOUSE_OBB_COLLIDERS = [
   { id: 'pilaster_1', cx: -635, cz: 453, hx: 12, hz: 9.5, rotY: 0 },
   { id: 'pilaster_2', cx: -340, cz: 453, hx: 12, hz: 9.5, rotY: 0 },
   { id: 'pilaster_3', cx: -55,  cz: 453, hx: 12, hz: 9.5, rotY: 0 },
-  // Bathroom vanity & toilet along X = 241.6
-  { id: 'bath_vanity', cx: 263, cz: 178, hx: 22, hz: 27, rotY: 0 },
-  { id: 'bath_toilet', cx: 269, cz: 114, hx: 28, hz: 22, rotY: 0 }
+  // Laundry hallway (Pasillo hacia el baño): 2 large round woven dirty-laundry baskets + washing machine along X = 241.5
+  { id: 'laundry_basket_1', cx: 266, cz: 337, hx: 23.5, hz: 23.5, rotY: 0 },
+  { id: 'laundry_basket_2', cx: 266, cz: 284, hx: 23, hz: 23, rotY: 0 },
+  { id: 'washing_machine', cx: 271, cz: 217, hx: 28, hz: 28, rotY: 0 },
+  // Bathroom vanity & toilet along X = 241.6 (Z = 0..185)
+  { id: 'bath_vanity', cx: 261, cz: 154, hx: 20, hz: 24, rotY: 0 },
+  { id: 'bath_toilet', cx: 267, cz: 104, hx: 26, hz: 20, rotY: 0 },
+  // Patio: dark-green trash tank beside door, light-gray water tank at far end, concrete batea
+  { id: 'patio_trash', cx: 407, cz: 380, hx: 15.5, hz: 15.5, rotY: 0 },
+  { id: 'patio_water_tank', cx: 516, cz: 434, hx: 24.5, hz: 24.5, rotY: 0 },
+  { id: 'patio_batea', cx: 512, cz: 384, hx: 30, hz: 20, rotY: 0 }
 ];
 
 // 3D Spatialized Audio Anchor Points (cm)
 export const HOUSE_AUDIO_SOURCES = {
   fridge: { x: -327, y: 90, z: 310 },
   salaWindow: { x: -775, y: 150, z: 223 },
-  bathDrip: { x: 308, y: 40, z: 34 },
-  bathSink: { x: 263, y: 86, z: 178 },
+  bathDrip: { x: 266, y: 40, z: 34 },
+  bathSink: { x: 261, y: 86, z: 154 },
   kitchenSink: { x: -325, y: 88, z: 128 },
-  patioDoor: { x: 270, y: 140, z: 352 },
-  room3Curtain: { x: 385, y: 135, z: 412 },
+  patioDoor: { x: 385, y: 140, z: 412 },
+  room3Curtain: { x: 385, y: 135, z: 315 },
   rocker: { x: ROCKER_SPAWN.seatPos.x, y: 18, z: ROCKER_SPAWN.seatPos.z }
 };
 
 export function detectHouseZone(x, z) {
   if (z <= 354.5 && x >= -54 && x <= 231) return 'bedroom';
-  if (x >= 229 && x <= 386 && z <= 237) return 'bathroom';
-  if (x >= 308 && x <= 386 && z <= 362) return 'bathroom';
+  if (x >= 238 && x <= 386 && z <= 362) return 'bathroom';
+  if (x >= 385 && z >= 361) return 'patio';
   if (x <= -469) return 'sala';
   if (x >= -442 && x <= -294 && z <= 363) return 'kitchen';
   return 'corridor';

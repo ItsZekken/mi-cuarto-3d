@@ -1083,8 +1083,8 @@ export function createInteractiveAudio() {
 
     // 1. Dynamic zone-adaptive room acoustics (reverb character shifts per room!)
     if (reverbSend && tileReverbSend) {
-      const tileMap = { bedroom: 0.05, sala: 0.16, kitchen: 0.28, corridor: 0.36, bathroom: 0.58 };
-      const warmMap = { bedroom: 0.24, sala: 0.30, kitchen: 0.18, corridor: 0.20, bathroom: 0.14 };
+      const tileMap = { bedroom: 0.05, sala: 0.16, kitchen: 0.28, corridor: 0.36, bathroom: 0.58, patio: 0.42 };
+      const warmMap = { bedroom: 0.24, sala: 0.30, kitchen: 0.18, corridor: 0.20, bathroom: 0.14, patio: 0.10 };
       tileReverbSend.gain.setTargetAtTime(tileMap[zone] ?? 0.20, now, 0.25);
       reverbSend.gain.setTargetAtTime(warmMap[zone] ?? 0.24, now, 0.25);
     }

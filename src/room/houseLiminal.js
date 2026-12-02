@@ -11,7 +11,10 @@ import {
   makeTranslucentCurtainTex,
   makeReindeerPillowTex,
   makeContactShadowTex,
-  getFabricWeaveNormalMap
+  getFabricWeaveNormalMap,
+  makeStoneFachaletaTilePBR,
+  makePatioBeigeTilePBR,
+  makeWovenBasketLatticePBR
 } from './textures.js';
 import { mergeStaticGeometries } from './optimizer.js';
 
@@ -27,12 +30,12 @@ import { mergeStaticGeometries } from './optimizer.js';
 //     opposite parallel wall (Z = 462), espresso wood + glossy glass dining set,
 //     and structurally exact coastal wooden rocking chair (mecedora costeña).
 //   - 30 cm matte aged golden-ochre Venetian-plaster divider wall with pass-through.
-//   - Kitchen: pale warm-grey 25x40 vertical tiles + terracotta/espresso square
+//   - Kitchen: pale warm-grey 28x40 vertical tiles + terracotta/espresso square
 //     cenefa, Haceb matte-black top-freezer fridge with chrome vertical handle
 //     bars & water dispenser, 4-burner stove, sink, microwave, air fryers & blender.
 // =============================================================================
 
-export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
+export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
   const houseGroup = new THREE.Group();
   houseGroup.name = 'liminal_rest_of_house';
   houseGroup.visible = false;
@@ -59,7 +62,9 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   // ---------------------------------------------------------------------------
   const fabricNormal = getFabricWeaveNormalMap();
   const venetianOchre = makeVenetianPlasterOrangePBR(2.0, 1.5);
-  const kitchenTile = makeKitchenTilePBR(4.0, 2.8);
+  const kitchenTile = makeKitchenTilePBR(1.0, 1.0);
+  const stoneFachaleta = makeStoneFachaletaTilePBR(1.0, 1.0);
+  const patioBeigeTile = makePatioBeigeTilePBR(1.0, 1.0);
   const kitchenCenefaTex = makeKitchenCenefaTex(6.0);
   const goldenRugPBR = makeGoldenShagRugPBR();
   const wovenFiber = makeWovenCostenaFiberTex();
@@ -109,9 +114,16 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
     envMapIntensity: 0.48
   });
   const bathFloorMat = floorTileMat;
-  const patioFloorMat = new THREE.MeshStandardMaterial({
-    color: '#a8a59e',
-    roughness: 0.90
+  // Patio 30x30 cm square warm beige ceramic floor tiles (world-space X,Z UVs / 60 cm = 30x30 cm tiles!)
+  const patioFloorMat = new THREE.MeshPhysicalMaterial({
+    color: '#ffffff',
+    map: patioBeigeTile.map,
+    normalMap: patioBeigeTile.normalMap,
+    normalScale: new THREE.Vector2(0.40, 0.40),
+    roughness: 0.62,
+    metalness: 0.02,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.42
   });
 
   // Matte aged golden-ochre Venetian plaster (lost gloss -> high roughness, subtle 2-tone trowel visual texture)
@@ -124,7 +136,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
     metalness: 0.0
   });
 
-  // Vertical kitchen ceramic tiles 25x40 cm
+  // Vertical ceramic tiles 28x40 cm (shared realistic format in Kitchen & Bathroom via world-space UVs)
   const kitchenWallTileMat = new THREE.MeshPhysicalMaterial({
     color: '#ffffff',
     map: kitchenTile.map,
@@ -142,12 +154,22 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   });
 
   const bathTileMat = new THREE.MeshPhysicalMaterial({
-    color: '#e2e7ea',
+    color: '#e6eaec',
     map: kitchenTile.map,
     normalMap: kitchenTile.normalMap,
-    normalScale: new THREE.Vector2(0.32, 0.32),
+    normalScale: new THREE.Vector2(0.34, 0.34),
     roughness: 0.28,
-    clearcoat: 0.40
+    clearcoat: 0.42
+  });
+
+  // Cerámica San Lorenzo stacked-stone fachaleta wall tile (Pasillo lavandería & Patio walls)
+  const stoneFachaletaMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: stoneFachaleta.map,
+    normalMap: stoneFachaleta.normalMap,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughness: 0.78,
+    metalness: 0.02
   });
 
   // Deep royal-cobalt velvet microfiber sofa (desaturated photographic tone from photos 1, 2, 4)
@@ -251,6 +273,20 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
     return geo;
   }
 
+  function applyWorldWallTileUVs(geo, uScale = 64, vScale = 84) {
+    const posAttr = geo.attributes.position;
+    const normAttr = geo.attributes.normal;
+    const uvAttr = geo.attributes.uv;
+    if (!posAttr || !normAttr || !uvAttr) return geo;
+    for (let i = 0; i < posAttr.count; i++) {
+      const nx = Math.abs(normAttr.getX(i));
+      const horiz = nx > 0.5 ? posAttr.getZ(i) : posAttr.getX(i);
+      uvAttr.setXY(i, horiz / uScale, posAttr.getY(i) / vScale);
+    }
+    uvAttr.needsUpdate = true;
+    return geo;
+  }
+
   const floorParts = [
     // Main corridor (X = -775..385, Z = 361.8..462)
     { geo: new THREE.PlaneGeometry(1160, 100.4), pos: [-195, 0.02, 411.9], rot: [-Math.PI / 2, 0, 0] },
@@ -258,24 +294,34 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
     { geo: new THREE.PlaneGeometry(305, 362), pos: [-622.5, 0.02, 180.9], rot: [-Math.PI / 2, 0, 0] },
     // Kitchen floor (X = -440..-295, Z = 0..361.8)
     { geo: new THREE.PlaneGeometry(145, 362), pos: [-367.5, 0.02, 180.9], rot: [-Math.PI / 2, 0, 0] },
-    // Cuarto 2 floor (X = -295..-53, Z = 0..361.8)
+    // Cuarto 1 floor (X = -295..-53, Z = 0..361.8)
     { geo: new THREE.PlaneGeometry(242, 362), pos: [-174, 0.02, 180.9], rot: [-Math.PI / 2, 0, 0] },
     // Bedroom doorway throat continuation (X = 143..225, Z = 350.8..362.5)
     { geo: new THREE.PlaneGeometry(82, 12.2), pos: [184, 0.03, 356.5], rot: [-Math.PI / 2, 0, 0] },
-    // Cuarto 3 dim floor (X = 385..545, Z = 0..462)
-    { geo: new THREE.PlaneGeometry(160, 462), pos: [465, 0.01, 231], rot: [-Math.PI / 2, 0, 0] },
-    // Bathroom + vestibule floor (same large-format square porcelain tiles throughout the entire house!)
-    { geo: new THREE.PlaneGeometry(144, 235), pos: [313, 0.03, 117.5], rot: [-Math.PI / 2, 0, 0] },
-    { geo: new THREE.PlaneGeometry(75, 127), pos: [347.5, 0.03, 298.5], rot: [-Math.PI / 2, 0, 0] }
+    // Pasillo hacia el baño (Lavandería) + Baño (X = 241.5..385, Z = 0..361.8)
+    { geo: new THREE.PlaneGeometry(144, 362), pos: [313.5, 0.03, 180.9], rot: [-Math.PI / 2, 0, 0] },
+    // Cuarto 3 dim floor (X = 385..545, Z = 0..361.8)
+    { geo: new THREE.PlaneGeometry(160, 362), pos: [465, 0.01, 180.9], rot: [-Math.PI / 2, 0, 0] }
   ];
   const mainFloorMesh = new THREE.Mesh(applyWorldXZFloorUVs(mergeStaticGeometries(floorParts)), floorTileMat);
   mainFloorMesh.receiveShadow = true;
   houseGroup.add(mainFloorMesh);
 
-  // Patio concrete floor (X = 241..310, Z = 235..351)
-  const patioFloor = new THREE.Mesh(new THREE.PlaneGeometry(69, 116), patioFloorMat);
-  patioFloor.rotation.x = -Math.PI / 2;
-  patioFloor.position.set(275.5, 0.02, 293);
+  // Patio 30x30 cm square beige ceramic floor tiles (X = 385..545, Z = 361.8..462)
+  const patioFloorGeo = mergeStaticGeometries([
+    { geo: new THREE.PlaneGeometry(160, 100.4), pos: [465, 0.02, 411.9], rot: [-Math.PI / 2, 0, 0] }
+  ]);
+  {
+    const pAttr = patioFloorGeo.attributes.position;
+    const uAttr = patioFloorGeo.attributes.uv;
+    for (let i = 0; i < pAttr.count; i++) {
+      // 2x2 tile texture mapped at 60 cm = exact 30x30 cm square beige tiles!
+      uAttr.setXY(i, pAttr.getX(i) / 60, pAttr.getZ(i) / 60);
+    }
+    uAttr.needsUpdate = true;
+  }
+  const patioFloor = new THREE.Mesh(patioFloorGeo, patioFloorMat);
+  patioFloor.receiveShadow = true;
   houseGroup.add(patioFloor);
 
   // Brushed aluminum threshold strip under our bedroom door
@@ -287,17 +333,16 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   );
   houseGroup.add(bedThreshold);
 
-  // Continuous ceiling covering the entire house (with open sky cutout over the Patio X:241..310, Z:235..351!)
+  // Continuous ceiling covering the entire house EXCEPT the open-sky Patio (X = 391..545, Z = 361.8..462)!
   const ceilParts = [
-    // Corridor + Sala + Kitchen + Cuarto 2 ceiling
+    // Corridor + Sala + Kitchen + Cuarto 1 ceiling
     { geo: new THREE.PlaneGeometry(722, 462), pos: [-414, H, 231], rot: [Math.PI / 2, 0, 0] },
-    // Corridor band in front of our bedroom, patio & vestibule (X: -53..385, Z: 351..462)
-    { geo: new THREE.PlaneGeometry(438, 112), pos: [166, H, 406.5], rot: [Math.PI / 2, 0, 0] },
-    // Bathroom + vestibule ceiling (excluding patio)
-    { geo: new THREE.PlaneGeometry(144, 235), pos: [313, H, 117.5], rot: [Math.PI / 2, 0, 0] },
-    { geo: new THREE.PlaneGeometry(75, 116), pos: [347.5, H, 293], rot: [Math.PI / 2, 0, 0] },
-    // Cuarto 3 ceiling
-    { geo: new THREE.PlaneGeometry(160, 462), pos: [465, H, 231], rot: [Math.PI / 2, 0, 0] }
+    // Corridor band in front of our bedroom & laundry hallway (overlaps wall center X = 389 to seal light!)
+    { geo: new THREE.PlaneGeometry(443, 114), pos: [168.5, H, 407.5], rot: [Math.PI / 2, 0, 0] },
+    // Pasillo hacia el baño (Lavandería) + Baño ceiling (X: 241.5..390, Z: 0..362)
+    { geo: new THREE.PlaneGeometry(149, 364), pos: [315.5, H, 181], rot: [Math.PI / 2, 0, 0] },
+    // Cuarto 3 ceiling (X: 388..546, Z: 0..360)
+    { geo: new THREE.PlaneGeometry(158, 360), pos: [467, H, 180], rot: [Math.PI / 2, 0, 0] }
   ];
   houseGroup.add(new THREE.Mesh(mergeStaticGeometries(ceilParts), ceilMat));
 
@@ -306,13 +351,13 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   const skyParts = [
     // Overcast sky panel behind Sala sole window & white aluminum door
     { geo: new THREE.PlaneGeometry(360, 260), pos: [-808, 128, 250], rot: [0, Math.PI / 2, 0] },
-    // Overcast bright-grey sky canopy above Patio (X = 241..310, Z = 235..351)
-    { geo: new THREE.PlaneGeometry(76, 122), pos: [275.5, H + 42, 293], rot: [Math.PI / 2, 0, 0] },
-    // Pale grey upper patio lightwell shafts
-    { geo: new THREE.BoxGeometry(74, 42, 4), pos: [275.5, H + 21, 234] },
-    { geo: new THREE.BoxGeometry(74, 42, 4), pos: [275.5, H + 21, 352] },
-    { geo: new THREE.BoxGeometry(4, 42, 120), pos: [240, H + 21, 293] },
-    { geo: new THREE.BoxGeometry(4, 42, 120), pos: [311, H + 21, 293] }
+    // Overcast bright-grey sky canopy above Patio (X = 391..545, Z = 361.8..462)
+    { geo: new THREE.PlaneGeometry(162, 108), pos: [469, H + 46, 412], rot: [Math.PI / 2, 0, 0] },
+    // Pale grey upper patio lightwell shafts seated flush atop the Patio perimeter walls
+    { geo: new THREE.BoxGeometry(158, 46, 4), pos: [469, H + 23, 358] },
+    { geo: new THREE.BoxGeometry(158, 46, 4), pos: [469, H + 23, 464] },
+    { geo: new THREE.BoxGeometry(4, 46, 108), pos: [391, H + 23, 412] },
+    { geo: new THREE.BoxGeometry(4, 46, 108), pos: [547, H + 23, 412] }
   ];
   houseGroup.add(new THREE.Mesh(mergeStaticGeometries(skyParts), overcastSkyMat));
 
@@ -320,18 +365,19 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   const doorOuterL = HALLWAY_GEOM.origin.x + HALLWAY_GEOM.doorOuterL; // ~144
   const doorOuterR = HALLWAY_GEOM.origin.x + HALLWAY_GEOM.doorOuterR; // ~224
   const wallParts = [
-    // Far outer corridor wall (Z = 462, X = -775..545)
+    // Far outer corridor & patio wall (Z = 462, X = -775..545)
     { geo: new THREE.BoxGeometry(1332, H, 10), pos: [-115, H / 2, 467] },
     // 3 protruding corridor pilasters/columns along Z = 462 (exact match to floor plan!)
     { geo: new THREE.BoxGeometry(22, H, 18), pos: [-635, H / 2, 453] },
     { geo: new THREE.BoxGeometry(22, H, 18), pos: [-340, H / 2, 453] },
     { geo: new THREE.BoxGeometry(22, H, 18), pos: [-55,  H / 2, 453] },
 
-    // Back continuous house outer wall (Z = 0) for Sala, Cuarto 2, and Cuarto 3 (Kitchen & Bath get tiled overlays)
+    // Back continuous house outer wall (Z = 0) for Sala, Cuarto 1, Baño, and Cuarto 3
     { geo: new THREE.BoxGeometry(336, H, 10), pos: [-608, H / 2, -5] },
     { geo: new THREE.BoxGeometry(246, H, 10), pos: [-174, H / 2, -5] },
+    { geo: new THREE.BoxGeometry(148, H, 10), pos: [313, H / 2, -5] },
     { geo: new THREE.BoxGeometry(166, H, 10), pos: [465, H / 2, -5] },
-    // Far right outer wall of Cuarto 3 (X = 545)
+    // Far right outer wall of Cuarto 3 & Patio (X = 545, Z = 0..462)
     { geo: new THREE.BoxGeometry(10, H, 472), pos: [550, H / 2, 231] },
 
     // SALA FAR-LEFT OUTER WALL (X = -775) with cutouts for:
@@ -344,39 +390,46 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
     { geo: new THREE.BoxGeometry(10, H - 205, 90), pos: [-780, 205 + (H - 205) / 2, 383] }, // transom above front door
     { geo: new THREE.BoxGeometry(10, H, 40), pos: [-780, H / 2, 448] },          // Z = 428..468
 
-    // CUARTO 2 corridor wall (Z = 351..361.8, X = -295..-53) with doorway cutout at X = -140..-60 (Y = 0..205)
+    // CUARTO 1 corridor wall (Z = 351..361.8, X = -295..-53) with doorway cutout at X = -140..-60 (Y = 0..205)
     { geo: new THREE.BoxGeometry(155, H, 11), pos: [-217.5, H / 2, 356.3] },
     { geo: new THREE.BoxGeometry(80, H - 205, 11), pos: [-100, 205 + (H - 205) / 2, 356.3] },
     { geo: new THREE.BoxGeometry(7, H, 11), pos: [-56.5, H / 2, 356.3] },
-    // Wall dividing Kitchen & Cuarto 2 (X = -295, Z = 0..351) — kitchen face gets tile liner
+    // Wall dividing Kitchen & Cuarto 1 (X = -295, Z = 0..351) — kitchen face gets tile liner
     { geo: new THREE.BoxGeometry(10, H, 356), pos: [-290, H / 2, 178] },
-    // Wall dividing Cuarto 2 & our closet/room (X = -53, Z = 0..197.5)
+    // Wall dividing Cuarto 1 & our closet/room (X = -53, Z = 0..197.5)
     { geo: new THREE.BoxGeometry(8, H, 200), pos: [-57, H / 2, 99] },
 
     // Corridor exterior plaster liner along our bedroom (Z = 361.8) with doorway cutout
     { geo: new THREE.BoxGeometry(doorOuterL - (-53) - 0.5, H, 1.2), pos: [(-53 + doorOuterL - 0.5) * 0.5, H / 2, 361.6] },
     { geo: new THREE.BoxGeometry(230 - doorOuterR - 0.5, H, 1.2), pos: [(doorOuterR + 0.5 + 230) * 0.5, H / 2, 361.6] },
     { geo: new THREE.BoxGeometry(doorOuterR - doorOuterL + 1.0, H - 205, 1.2), pos: [(doorOuterL + doorOuterR) * 0.5, 205 + (H - 205) * 0.5, 361.6] },
+    // Bedroom right-wall corridor corner end-cap (X = 230..241.5, Z = 351..361.8) — leaves Pasillo hacia el baño open!
+    { geo: new THREE.BoxGeometry(11.5, H, 11), pos: [235.75, H / 2, 356.3] },
 
-    // PATIO walls & corridor wall around Black Aluminum Patio Door (X = 241..304, Y = 0..205 at Z = 351..361.8)
-    { geo: new THREE.BoxGeometry(11, H, 11), pos: [235.5, H / 2, 356.3] },
-    { geo: new THREE.BoxGeometry(8, H, 11), pos: [308, H / 2, 356.3] },
-    { geo: new THREE.BoxGeometry(64, H - 205, 11), pos: [272, 205 + (H - 205) * 0.5, 356.3] },
-    // Wall separating Patio (X: 241..310) from Bathroom vestibule (X: 310..385) along X = 310, Z = 235..361.8
-    { geo: new THREE.BoxGeometry(8, H, 128), pos: [306, H / 2, 298] },
-    // Wall between Patio & Bathroom (Z = 235, X = 241..310)
-    { geo: new THREE.BoxGeometry(72, H, 8), pos: [275.5, H / 2, 235] },
-    // Bathroom door wall transom & narrow jambs (Z = 235, X = 310..385; door cutout X = 314..380, Y = 0..205)
-    { geo: new THREE.BoxGeometry(5, H, 8), pos: [312, H / 2, 235] },
-    { geo: new THREE.BoxGeometry(6, H, 8), pos: [383, H / 2, 235] },
-    { geo: new THREE.BoxGeometry(66, H - 205, 8), pos: [347, 205 + (H - 205) * 0.5, 235] },
+    // PARTITION WALL BETWEEN PASILLO HACIA EL BAÑO (Lavandería) & BAÑO (Z = 185, X = 241.5..385)
+    // Solid behind washing machine (X = 241.5..314), bathroom door cutout at X = 314..380 (Y = 0..205)
+    { geo: new THREE.BoxGeometry(72.5, H, 8), pos: [277.75, H / 2, 185] },
+    { geo: new THREE.BoxGeometry(5, H, 8), pos: [382.5, H / 2, 185] },
+    { geo: new THREE.BoxGeometry(66, H - 205, 8), pos: [347, 205 + (H - 205) * 0.5, 185] },
 
-    // Wall separating Bathroom/Vestibule from Cuarto 3 (X = 385, Z = 0..362)
-    { geo: new THREE.BoxGeometry(10, H, 366), pos: [390, H / 2, 181] },
-    // Wall at right end of corridor (X = 385, Z = 362..462) with OPEN 80 cm doorway for Cuarto 3 yellow curtain (Z = 372..452, Y = 0..208)
-    { geo: new THREE.BoxGeometry(10, H, 12), pos: [390, H / 2, 366] },
-    { geo: new THREE.BoxGeometry(10, H, 12), pos: [390, H / 2, 458] },
-    { geo: new THREE.BoxGeometry(10, H - 208, 80), pos: [390, 208 + (H - 208) * 0.5, 412] }
+    // WALL SEPARATING BAÑO & PASILLO FROM CUARTO 3 (X = 385..393, Z = 0..362)
+    // Solid Z = 0..276, OPEN 78 cm curtain doorway to Cuarto 3 at Z = 276..354 (Y = 0..208)
+    { geo: new THREE.BoxGeometry(8, H, 276), pos: [389, H / 2, 138] },
+    { geo: new THREE.BoxGeometry(8, H - 208, 78), pos: [389, 208 + (H - 208) * 0.5, 315] },
+    { geo: new THREE.BoxGeometry(8, H, 8), pos: [389, H / 2, 358] },
+
+    // WALL AT END OF MAIN CORRIDOR SEPARATING CORRIDOR & PATIO (X = 385..393, Z = 362..462)
+    // Doorway cutout for Black Aluminum Patio Door at Z = 370..454 (Y = 0..205)
+    { geo: new THREE.BoxGeometry(8, H, 8), pos: [389, H / 2, 366] },
+    { geo: new THREE.BoxGeometry(8, H, 8), pos: [389, H / 2, 458] },
+    { geo: new THREE.BoxGeometry(8, H - 205, 84), pos: [389, 205 + (H - 205) * 0.5, 412] },
+
+    // WALL SEPARATING CUARTO 3 & PATIO (Z = 354..362, X = 393..545)
+    // High 60 x 30 cm landscape window cutout at X = 462..522, Y = 175..205 (~1.9 m height, over batea edge!)
+    { geo: new THREE.BoxGeometry(69, H, 8), pos: [427.5, H / 2, 358] },
+    { geo: new THREE.BoxGeometry(23, H, 8), pos: [533.5, H / 2, 358] },
+    { geo: new THREE.BoxGeometry(60, 175, 8), pos: [492, 87.5, 358] },
+    { geo: new THREE.BoxGeometry(60, H - 205, 8), pos: [492, 205 + (H - 205) * 0.5, 358] }
   ];
   const whiteWallsMesh = new THREE.Mesh(mergeStaticGeometries(wallParts), whiteWallMat);
   whiteWallsMesh.receiveShadow = true;
@@ -388,9 +441,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
     { geo: new THREE.BoxGeometry(305, 8, 1.2), pos: [-622.5, 4, 0.6] },
     { geo: new THREE.BoxGeometry(1.2, 8, 338), pos: [-774.4, 4, 169] },
     { geo: new THREE.BoxGeometry(doorOuterL - (-53) - 1, 8, 1.2), pos: [(-53 + doorOuterL) * 0.5, 4, 362.4] },
-    { geo: new THREE.BoxGeometry(155, 8, 1.2), pos: [-217.5, 4, 362.4] },
-    { geo: new THREE.BoxGeometry(1.2, 8, 126), pos: [310.6, 4, 298] },
-    { geo: new THREE.BoxGeometry(1.2, 8, 126), pos: [384.4, 4, 298] }
+    { geo: new THREE.BoxGeometry(155, 8, 1.2), pos: [-217.5, 4, 362.4] }
   ];
   houseGroup.add(new THREE.Mesh(mergeStaticGeometries(bbParts), baseboardMat));
 
@@ -424,7 +475,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   // ---------------------------------------------------------------------------
   // 4. SALA / COMEDOR — LIMINAL LATE-AFTERNOON ORANGE LIVING ROOM
   // ---------------------------------------------------------------------------
-  // 4A. White Aluminum Front Door (X = -775, Z = 338..428, locked rattle)
+  // 4A. White Aluminum Front Door (X = -775, Z = 338..428, 100% opaque solid aluminum, locked rattle)
   const frontDoorGroup = new THREE.Group();
   frontDoorGroup.position.set(-775, 0, 383);
   const frontDoorFrame = new THREE.Mesh(
@@ -432,23 +483,25 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
       { geo: new THREE.BoxGeometry(5.5, 205, 4.5), pos: [0, 102.5, -43] },
       { geo: new THREE.BoxGeometry(5.5, 205, 4.5), pos: [0, 102.5, 43] },
       { geo: new THREE.BoxGeometry(5.5, 4.5, 90), pos: [0, 203, 0] },
-      // Door leaf aluminum stiles & horizontal mullions
-      { geo: new THREE.BoxGeometry(4.0, 202, 5.5), pos: [0.6, 101, -39] },
-      { geo: new THREE.BoxGeometry(4.0, 202, 5.5), pos: [0.6, 101, 39] },
-      { geo: new THREE.BoxGeometry(4.0, 82, 74), pos: [0.6, 41, 0] },       // solid white aluminum lower panel
-      { geo: new THREE.BoxGeometry(4.0, 6.0, 74), pos: [0.6, 122, 0] },
-      { geo: new THREE.BoxGeometry(4.0, 6.0, 74), pos: [0.6, 162, 0] },
-      { geo: new THREE.BoxGeometry(4.0, 7.0, 74), pos: [0.6, 198, 0] }
+      // Solid opaque white aluminum door leaf stiles, rails & recessed aluminum infill panels
+      { geo: new THREE.BoxGeometry(4.2, 202, 5.5), pos: [0.6, 101, -39] },
+      { geo: new THREE.BoxGeometry(4.2, 202, 5.5), pos: [0.6, 101, 39] },
+      { geo: new THREE.BoxGeometry(3.2, 198, 74), pos: [0.6, 101, 0] },      // full 100% opaque white aluminum core
+      { geo: new THREE.BoxGeometry(4.2, 7.0, 74), pos: [0.6, 4.5, 0] },      // bottom rail
+      { geo: new THREE.BoxGeometry(4.2, 5.5, 74), pos: [0.6, 68, 0] },       // horizontal aluminum panel rail
+      { geo: new THREE.BoxGeometry(4.2, 5.5, 74), pos: [0.6, 134, 0] },      // horizontal aluminum panel rail
+      { geo: new THREE.BoxGeometry(4.2, 7.0, 74), pos: [0.6, 198.5, 0] }     // top rail
     ]),
     whiteAlumMat
   );
-  const frontDoorGlass = new THREE.Mesh(
+  // Subtle horizontal anodized panel grooves for crisp solid aluminum texture
+  const frontDoorGrooves = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(1.0, 34, 72), pos: [0.6, 102, 0] },
-      { geo: new THREE.BoxGeometry(1.0, 34, 72), pos: [0.6, 142, 0] },
-      { geo: new THREE.BoxGeometry(1.0, 30, 72), pos: [0.6, 180, 0] }
+      { geo: new THREE.BoxGeometry(3.6, 0.8, 72), pos: [0.6, 36, 0] },
+      { geo: new THREE.BoxGeometry(3.6, 0.8, 72), pos: [0.6, 101, 0] },
+      { geo: new THREE.BoxGeometry(3.6, 0.8, 72), pos: [0.6, 166, 0] }
     ]),
-    frostedGlassMat
+    new THREE.MeshStandardMaterial({ color: '#c4c9cf', roughness: 0.45, metalness: 0.35 })
   );
   const frontDoorHandlePivot = new THREE.Group();
   frontDoorHandlePivot.position.set(2.8, 98, -32);
@@ -460,7 +513,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
     steelMat
   );
   frontDoorHandlePivot.add(frontDoorHandle);
-  frontDoorGroup.add(frontDoorFrame, frontDoorGlass, frontDoorHandlePivot);
+  frontDoorGroup.add(frontDoorFrame, frontDoorGrooves, frontDoorHandlePivot);
   tagInteract(frontDoorGroup, 'house_front_door');
   houseGroup.add(frontDoorGroup);
 
@@ -1109,15 +1162,21 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   addContactShadow(ROCKER_SPAWN.seatPos.x, ROCKER_SPAWN.seatPos.z, 62, 84, 0.40, ROCKER_SPAWN.chairRotY);
 
   // ---------------------------------------------------------------------------
-  // 5. COCINA (X = -440..-295, Z = 0..351) — 25x40 VERTICAL TILES + 7x30 CENEFA
+  // 5. COCINA (X = -440..-295, Z = 0..351) — 28x40 VERTICAL TILES + 7x30 CENEFA
   // ---------------------------------------------------------------------------
-  // Kitchen vertical ceramic tile liners on Back wall (Z=0) & Right wall (X=-295)
-  const kWallBack = new THREE.Mesh(new THREE.PlaneGeometry(145, H), kitchenWallTileMat);
-  kWallBack.position.set(-367.5, H / 2, 0.5);
-  const kWallRight = new THREE.Mesh(new THREE.PlaneGeometry(351, H), kitchenWallTileMat);
-  kWallRight.rotation.y = -Math.PI / 2;
-  kWallRight.position.set(-295.4, H / 2, 175.5);
-  houseGroup.add(kWallBack, kWallRight);
+  // Kitchen vertical ceramic tile liners on Back wall (Z=0) & Right wall (X=-295) — uniform 28x40 cm world UVs!
+  const kWallTiles = new THREE.Mesh(
+    applyWorldWallTileUVs(
+      mergeStaticGeometries([
+        { geo: new THREE.PlaneGeometry(145, H), pos: [-367.5, H / 2, 0.5] },
+        { geo: new THREE.PlaneGeometry(351, H), pos: [-295.4, H / 2, 175.5], rot: [0, -Math.PI / 2, 0] }
+      ]),
+      56,
+      80
+    ),
+    kitchenWallTileMat
+  );
+  houseGroup.add(kWallTiles);
 
   // Continuous horizontal decorative cenefa (7 cm tall x 30 cm wide tile motifs) at Y = 134 cm
   const cenefaBack = new THREE.Mesh(new THREE.PlaneGeometry(145, 7.2), cenefaMat);
@@ -1343,24 +1402,62 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   addContactShadow(-327, 310, 72, 74, 0.55);
 
   // ---------------------------------------------------------------------------
-  // 6. CUARTO 2 (Adjacent Big Bedroom, X = -295..-53) — Door Cracks ~18° Only
+  // 6. CUARTO 1 (Adjacent Big Bedroom, X = -295..-53) — Matte Black Door (matching Cuarto 2 default!)
   // ---------------------------------------------------------------------------
+  const room1JambMat = new THREE.MeshStandardMaterial({ color: '#111317', roughness: 0.5 });
+  const room1Jambs = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(2.4, 205, 11.4), pos: [-139.2, 102.5, 356.3] },
+      { geo: new THREE.BoxGeometry(2.4, 205, 11.4), pos: [-60.8, 102.5, 356.3] },
+      { geo: new THREE.BoxGeometry(82, 2.4, 11.4), pos: [-100, 204.2, 356.3] }
+    ]),
+    room1JambMat
+  );
+  houseGroup.add(room1Jambs);
+
   const room2DoorPivot = new THREE.Group();
   room2DoorPivot.position.set(-60, 0, 353);
-  const room2DoorMat = new THREE.MeshStandardMaterial({ color: '#d8d3c9', roughness: 0.56 });
+  const room2DoorMat = new THREE.MeshPhysicalMaterial({
+    color: doorPBR ? '#ffffff' : '#181a1f',
+    map: doorPBR?.map || null,
+    normalMap: doorPBR?.normalMap || null,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 0.38,
+    metalness: 0.06,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.42,
+    envMapIntensity: 0.42
+  });
   const room2DoorLeaf = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(79, 204, 4.2), pos: [-39.5, 102, 0] }
+      { geo: new THREE.BoxGeometry(79, 204, 4.4), pos: [-39.5, 102, 0] }
     ]),
     room2DoorMat
   );
-  const room2Knob = new THREE.Mesh(new THREE.SphereGeometry(2.4, 12, 10), chromeMat);
-  room2Knob.position.set(-72, 98, 3.6);
-  room2DoorPivot.add(room2DoorLeaf, room2Knob);
+  const room2GrooveMat = new THREE.MeshStandardMaterial({ color: '#0b0c0f', roughness: 0.65 });
+  const room2Grooves = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(77.5, 0.75, 4.65), pos: [-39.5, 70, 0] },
+      { geo: new THREE.BoxGeometry(77.5, 0.75, 4.65), pos: [-39.5, 136, 0] }
+    ]),
+    room2GrooveMat
+  );
+  const room2BrassMat = new THREE.MeshStandardMaterial({ color: '#d4af37', roughness: 0.20, metalness: 0.90 });
+  const room2Knob = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(3.2, 3.2, 0.8, 16), pos: [-72, 98, 2.5], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.CylinderGeometry(1.1, 1.1, 2.2, 12), pos: [-72, 98, 3.4], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.SphereGeometry(2.4, 14, 12), pos: [-72, 98, 4.8] },
+      { geo: new THREE.CylinderGeometry(3.2, 3.2, 0.8, 16), pos: [-72, 98, -2.5], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.SphereGeometry(2.4, 14, 12), pos: [-72, 98, -4.6] }
+    ]),
+    room2BrassMat
+  );
+  room2DoorPivot.add(room2DoorLeaf, room2Grooves, room2Knob);
   tagInteract(room2DoorPivot, 'house_room2_door');
   houseGroup.add(room2DoorPivot);
 
-  // Dim silent silhouette inside Cuarto 2 (visible when door is cracked ~18°)
+  // Dim silent silhouette inside Cuarto 1 (visible when door is cracked ~18°)
   const dimBedMat = new THREE.MeshStandardMaterial({ color: '#6b7280', roughness: 0.92 });
   const room2Interior = new THREE.Mesh(
     mergeStaticGeometries([
@@ -1373,21 +1470,264 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   );
   houseGroup.add(room2Interior);
 
+  // Shared helper for hanging garments on metal/plastic hangers (used in Pasillo lavandería & Patio)
+  const hangerWireMat = new THREE.MeshStandardMaterial({ color: '#c8cfd6', roughness: 0.32, metalness: 0.72 });
+  function makeHangingGarment(colorHex, { width = 34, length = 54, thick = 4.2, isPants = false } = {}) {
+    const g = new THREE.Group();
+    const hParts = [
+      { geo: new THREE.CylinderGeometry(0.28, 0.28, 4.5, 6), pos: [0, -2.2, 0] },
+      { geo: new THREE.CylinderGeometry(0.28, 0.28, width * 0.44, 6), pos: [-width * 0.20, -6.2, 0], rot: [0, 0, 1.15] },
+      { geo: new THREE.CylinderGeometry(0.28, 0.28, width * 0.44, 6), pos: [width * 0.20, -6.2, 0], rot: [0, 0, -1.15] }
+    ];
+    if (isPants) {
+      hParts.push({ geo: new THREE.CylinderGeometry(0.32, 0.32, width * 0.80, 6), pos: [0, -9.2, 0], rot: [0, 0, Math.PI / 2] });
+    }
+    const hanger = new THREE.Mesh(mergeStaticGeometries(hParts), hangerWireMat);
+    const clothMat = new THREE.MeshStandardMaterial({
+      color: colorHex,
+      normalMap: fabricNormal,
+      normalScale: new THREE.Vector2(0.26, 0.26),
+      roughness: 0.90
+    });
+    const clothParts = isPants
+      ? [
+          { geo: new THREE.BoxGeometry(width * 0.72, length, thick), pos: [0, -9.5 - length * 0.5, 0] },
+          { geo: new THREE.BoxGeometry(width * 0.70, 2.2, thick + 0.8), pos: [0, -9.5, 0] }
+        ]
+      : [
+          // Main torso + slight shoulder slopes + hanging sleeves
+          { geo: new THREE.BoxGeometry(width * 0.68, length, thick), pos: [0, -8.5 - length * 0.5, 0] },
+          { geo: new THREE.BoxGeometry(width * 0.86, 8.5, thick * 0.94), pos: [0, -12.5, 0] },
+          { geo: new THREE.BoxGeometry(width * 0.22, length * 0.38, thick * 0.88), pos: [-width * 0.43, -12.5 - length * 0.16, 0], rot: [0, 0, -0.18] },
+          { geo: new THREE.BoxGeometry(width * 0.22, length * 0.38, thick * 0.88), pos: [width * 0.43, -12.5 - length * 0.16, 0], rot: [0, 0, 0.18] }
+        ];
+    const cloth = new THREE.Mesh(mergeStaticGeometries(clothParts), clothMat);
+    g.add(hanger, cloth);
+    return g;
+  }
+
   // ---------------------------------------------------------------------------
-  // 7. BAÑO (100% Walkable, X = 241.5..385, Z = 0..235) + PATIO + CUARTO 3
+  // 7. PASILLO HACIA EL BAÑO (LAVANDERÍA, X = 241.5..385, Z = 185..361.8)
+  //    San Lorenzo stacked-stone fachaleta wall tiles (~48x30 cm), overhead clothes rod,
+  //    2 large tank-sized hollow woven dirty-laundry baskets, and washing machine!
   // ---------------------------------------------------------------------------
-  // Tiled Bathroom Walls (X = 241.6 sits cleanly proud of bedroom's X = 230..241 right wall!)
+  const laundryTileParts = [
+    // Wall shared with our bedroom (X = 241.7, Z = 189..361.8)
+    { geo: new THREE.PlaneGeometry(173, H), pos: [241.7, H / 2, 275.4], rot: [0, Math.PI / 2, 0] },
+    // Bathroom partition laundry face (Z = 189.2): behind washer, above bath door, narrow right pier
+    { geo: new THREE.PlaneGeometry(72.5, H), pos: [277.75, H / 2, 189.2] },
+    { geo: new THREE.PlaneGeometry(66, H - 205), pos: [347, 205 + (H - 205) * 0.5, 189.2] },
+    { geo: new THREE.PlaneGeometry(5, H), pos: [382.5, H / 2, 189.2] },
+    // Wall shared with Cuarto 3 (X = 384.8): solid Z = 189..276, above curtain Z = 276..354, pier Z = 354..361.8
+    { geo: new THREE.PlaneGeometry(87, H), pos: [384.8, H / 2, 232.5], rot: [0, -Math.PI / 2, 0] },
+    { geo: new THREE.PlaneGeometry(78, H - 208), pos: [384.8, 208 + (H - 208) * 0.5, 315], rot: [0, -Math.PI / 2, 0] },
+    { geo: new THREE.PlaneGeometry(8, H), pos: [384.8, H / 2, 357.9], rot: [0, -Math.PI / 2, 0] }
+  ];
+  houseGroup.add(new THREE.Mesh(applyWorldWallTileUVs(mergeStaticGeometries(laundryTileParts), 48, 30), stoneFachaletaMat));
+
+  // 7A. Two Large Tank-Sized Hollow Woven Dirty-Laundry Baskets (Canastas tejidas huecas tipo mecedora)
+  function addLaundryBasket(cx, cz, rBottom, rTop, height, bodyColor, clothColors) {
+    const g = new THREE.Group();
+    g.position.set(cx, 0, cz);
+    const latticePBR = makeWovenBasketLatticePBR(bodyColor, 11, 5);
+    const wovenShellMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      map: latticePBR.map,
+      alphaMap: latticePBR.alphaMap,
+      normalMap: latticePBR.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      alphaTest: 0.45,
+      roughness: 0.72,
+      metalness: 0.04,
+      side: THREE.DoubleSide
+    });
+    const rimMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.64, metalness: 0.05 });
+
+    // Hollow open-weave tapered cylinder wall (openEnded = true so you see clothes right through the woven lattice!)
+    const shell = new THREE.Mesh(
+      new THREE.CylinderGeometry(rTop, rBottom, height, 28, 1, true),
+      wovenShellMat
+    );
+    shell.position.y = height * 0.5;
+    shell.castShadow = true;
+    shell.receiveShadow = true;
+
+    // Molded solid base ring, reinforced top collar rim, curved side carry handles & subtle vertical ribs
+    const frameParts = [
+      { geo: new THREE.CylinderGeometry(rBottom, rBottom, 2.6, 24), pos: [0, 1.3, 0] },
+      { geo: new THREE.TorusGeometry(rTop, 1.65, 10, 28), pos: [0, height, 0], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.TorusGeometry(rBottom + 0.3, 1.0, 8, 24), pos: [0, 2.4, 0], rot: [Math.PI / 2, 0, 0] },
+      // Two lightweight arched carry handles on opposite sides of the top rim
+      { geo: new THREE.TorusGeometry(5.2, 1.0, 8, 14, Math.PI), pos: [0, height + 0.5, rTop - 0.6], rot: [0, 0, 0] },
+      { geo: new THREE.TorusGeometry(5.2, 1.0, 8, 14, Math.PI), pos: [0, height + 0.5, -(rTop - 0.6)], rot: [0, 0, 0] }
+    ];
+    for (let k = 0; k < 4; k++) {
+      const ang = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      const midR = (rBottom + rTop) * 0.5;
+      const tilt = Math.atan2(rTop - rBottom, height);
+      frameParts.push({
+        geo: new THREE.CylinderGeometry(0.65, 0.65, height, 6),
+        pos: [Math.cos(ang) * midR, height * 0.5, Math.sin(ang) * midR],
+        rot: [Math.sin(ang) * tilt, 0, -Math.cos(ang) * tilt]
+      });
+    }
+    const frameMesh = new THREE.Mesh(mergeStaticGeometries(frameParts), rimMat);
+    frameMesh.castShadow = true;
+    frameMesh.receiveShadow = true;
+    g.add(shell, frameMesh);
+
+    // Visible tumbled clothes stacked INSIDE the hollow woven hamper (from lower interior up to the rim!)
+    const clothLayers = [
+      // Lower & mid interior clothes clearly visible through the hollow diamond weave openings
+      [0, 18, 0, rBottom * 0.84, 0.72, 0.1],
+      [-4.2, 34, 3.8, rBottom * 0.78, 0.76, -0.3],
+      [4.6, 42, -3.5, rBottom * 0.80, 0.74, 0.25],
+      [-2.5, 55, -2.8, rTop * 0.76, 0.70, -0.2],
+      // Upper tumbled garments resting near & slightly peeking over the rim
+      [-6.5, height - 4.0, -4.5, 10.5, 0.64, 0.3],
+      [6.2, height - 2.8, 4.2, 10.2, 0.68, -0.35],
+      [-1.8, height - 1.5, 6.2, 9.4, 0.60, 0.45],
+      [4.5, height - 4.2, -6.4, 9.0, 0.62, -0.2]
+    ];
+    clothLayers.forEach(([ox, oy, oz, rad, sy, rz], idx) => {
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(rad, 12, 10),
+        new THREE.MeshStandardMaterial({
+          color: clothColors[idx % clothColors.length],
+          normalMap: fabricNormal,
+          normalScale: new THREE.Vector2(0.28, 0.28),
+          roughness: 0.92
+        })
+      );
+      m.scale.set(1.08, sy, 0.96);
+      m.position.set(ox, oy, oz);
+      m.rotation.set(0.18, idx * 0.85, rz);
+      g.add(m);
+    });
+    houseGroup.add(g);
+    addContactShadow(cx, cz, rTop * 2.35, rTop * 2.35, 0.44);
+  }
+
+  // Large tank-sized hollow woven hampers (~47 cm wide x 70 cm tall, warm rattan/cream & cool stone-taupe)
+  addLaundryBasket(266, 337, 19.5, 23.5, 70, '#cfc4b2', ['#3b4d63', '#d8dce2', '#272b33', '#7a5248', '#9ea6b0', '#3d4c3e']);
+  addLaundryBasket(266, 284, 19.0, 23.0, 68, '#b9afa0', ['#272a30', '#5b6d82', '#d4cfc4', '#4d5d4e', '#7d4949', '#c8cdd4']);
+
+  // 7B. Top-Loading Washing Machine (Lavadora) at (271, 0, 217) right next to the bathroom wall!
+  const washerGroup = new THREE.Group();
+  washerGroup.position.set(271, 0, 217);
+  const washerWhiteMat = new THREE.MeshPhysicalMaterial({
+    color: '#e7e9ec',
+    roughness: 0.28,
+    metalness: 0.08,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.24
+  });
+  const washerTrimMat = new THREE.MeshStandardMaterial({ color: '#b8bfc7', roughness: 0.32, metalness: 0.45 });
+  const washerDarkMat = new THREE.MeshStandardMaterial({ color: '#1b1e24', roughness: 0.42, metalness: 0.22 });
+  const washerGlassMat = new THREE.MeshPhysicalMaterial({
+    color: '#181e27',
+    roughness: 0.08,
+    metalness: 0.14,
+    clearcoat: 0.95,
+    clearcoatRoughness: 0.08
+  });
+
+  const washerBody = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(54, 86, 54), pos: [0, 46, 0] },              // main enameled cabinet
+      { geo: new THREE.BoxGeometry(12, 13, 54), pos: [-21, 95.5, 0] },          // rear raised control console
+      { geo: new THREE.BoxGeometry(4.5, 13, 54), pos: [-14.2, 95.0, 0], rot: [0, 0, -0.28] } // angled console face
+    ]),
+    washerWhiteMat
+  );
+  washerBody.castShadow = true;
+  washerBody.receiveShadow = true;
+  const washerDarkParts = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(52, 3.2, 52), pos: [0, 1.6, 0] },            // dark base plinth
+      { geo: new THREE.BoxGeometry(1.2, 5.2, 48), pos: [-12.0, 95.2, 0], rot: [0, 0, -0.28] }, // dark console strip
+      // Rear inlet & drain hoses tucked against wall X = 242
+      { geo: new THREE.CylinderGeometry(1.3, 1.3, 56, 8), pos: [-28.2, 42, -16] },
+      { geo: new THREE.CylinderGeometry(1.1, 1.1, 68, 8), pos: [-28.2, 50, 14] }
+    ]),
+    washerDarkMat
+  );
+  const washerTrim = new THREE.Mesh(
+    mergeStaticGeometries([
+      // Silver top lid frame bezel + front lift lip
+      { geo: new THREE.BoxGeometry(40, 1.8, 48), pos: [5.5, 89.8, 0] },
+      { geo: new THREE.BoxGeometry(3.2, 1.4, 16), pos: [25.0, 90.4, 0] },
+      // Console chrome program dial & buttons
+      { geo: new THREE.CylinderGeometry(2.6, 2.8, 1.8, 14), pos: [-11.3, 95.5, -11], rot: [0, 0, Math.PI / 2 - 0.28] },
+      { geo: new THREE.BoxGeometry(1.0, 1.6, 3.2), pos: [-11.4, 95.4, 12], rot: [0, 0, -0.28] },
+      { geo: new THREE.BoxGeometry(1.0, 1.6, 3.2), pos: [-11.4, 95.4, 17], rot: [0, 0, -0.28] }
+    ]),
+    washerTrimMat
+  );
+  const washerLidGlass = new THREE.Mesh(new THREE.BoxGeometry(34, 0.8, 41), washerGlassMat);
+  washerLidGlass.position.set(5.5, 90.8, 0);
+  const washerLed = new THREE.Mesh(
+    new THREE.BoxGeometry(0.6, 2.4, 7.5),
+    new THREE.MeshStandardMaterial({ color: '#111827', emissive: '#38bdf8', emissiveIntensity: 0.22, roughness: 0.2 })
+  );
+  washerLed.position.set(-11.4, 95.6, 2);
+  washerLed.rotation.z = -0.28;
+  washerGroup.add(washerBody, washerDarkParts, washerTrim, washerLidGlass, washerLed);
+  houseGroup.add(washerGroup);
+  addContactShadow(271, 217, 64, 64, 0.52);
+
+  // 7C. Overhead Clothes Rod with Hanging Clothes (Tubo con ropa colgada) along X = 264, Z = 190..358
+  const laundryRodMesh = new THREE.Mesh(
+    mergeStaticGeometries([
+      // Main horizontal stainless tube along Z
+      { geo: new THREE.CylinderGeometry(1.3, 1.3, 168, 10), pos: [264, 204, 274], rot: [Math.PI / 2, 0, 0] },
+      // Wall bracket arms anchored into X = 241.7
+      { geo: new THREE.CylinderGeometry(0.85, 0.85, 22.5, 8), pos: [253, 204, 355], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(0.85, 0.85, 22.5, 8), pos: [253, 204, 274], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(0.85, 0.85, 22.5, 8), pos: [253, 204, 194], rot: [0, 0, Math.PI / 2] },
+      // Wall flanges
+      { geo: new THREE.CylinderGeometry(2.6, 2.6, 1.2, 10), pos: [242.2, 204, 355], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(2.6, 2.6, 1.2, 10), pos: [242.2, 204, 274], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(2.6, 2.6, 1.2, 10), pos: [242.2, 204, 194], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(2.6, 2.6, 1.2, 10), pos: [264, 204, 189.6], rot: [Math.PI / 2, 0, 0] }
+    ]),
+    steelMat
+  );
+  houseGroup.add(laundryRodMesh);
+
+  const laundryHangingSpecs = [
+    { z: 342, color: '#3b4d63', width: 31, length: 46 },
+    { z: 328, color: '#c8cdd4', width: 29, length: 44 },
+    { z: 296, color: '#272b33', width: 32, length: 48 },
+    { z: 266, color: '#586959', width: 30, length: 45 },
+    { z: 254, color: '#8e96a0', width: 28, length: 42, isPants: true },
+    { z: 222, color: '#323c4a', width: 31, length: 46 },
+    { z: 207, color: '#d4cfc4', width: 29, length: 44 }
+  ];
+  laundryHangingSpecs.forEach((s) => {
+    const garment = makeHangingGarment(s.color, s);
+    garment.position.set(264, 203.5, s.z);
+    garment.rotation.y = 0.04; // faces along ±Z so hangers sit crosswise on the Z-axis tube!
+    houseGroup.add(garment);
+  });
+
+  // ---------------------------------------------------------------------------
+  // 8. BAÑO (100% Walkable, X = 241.5..385, Z = 0..185)
+  //    28x40 cm ceramic tiles (matching Kitchen) + black-framed sliding acrylic shower door!
+  // ---------------------------------------------------------------------------
   const bathTileParts = [
     { geo: new THREE.PlaneGeometry(144, H), pos: [313, H / 2, 0.6] },
-    { geo: new THREE.PlaneGeometry(235, H), pos: [241.6, H / 2, 117.5], rot: [0, Math.PI / 2, 0] },
-    { geo: new THREE.PlaneGeometry(235, H), pos: [384.4, H / 2, 117.5], rot: [0, -Math.PI / 2, 0] },
-    { geo: new THREE.PlaneGeometry(70, H),  pos: [276, H / 2, 230.6], rot: [0, Math.PI, 0] }
+    { geo: new THREE.PlaneGeometry(182, H), pos: [241.7, H / 2, 91], rot: [0, Math.PI / 2, 0] },
+    { geo: new THREE.PlaneGeometry(182, H), pos: [384.8, H / 2, 91], rot: [0, -Math.PI / 2, 0] },
+    { geo: new THREE.PlaneGeometry(72.5, H), pos: [277.75, H / 2, 180.8], rot: [0, Math.PI, 0] },
+    { geo: new THREE.PlaneGeometry(66, H - 205), pos: [347, 205 + (H - 205) * 0.5, 180.8], rot: [0, Math.PI, 0] },
+    { geo: new THREE.PlaneGeometry(5, H), pos: [382.5, H / 2, 180.8], rot: [0, Math.PI, 0] }
   ];
-  houseGroup.add(new THREE.Mesh(mergeStaticGeometries(bathTileParts), bathTileMat));
+  houseGroup.add(new THREE.Mesh(applyWorldWallTileUVs(mergeStaticGeometries(bathTileParts), 56, 80), bathTileMat));
 
-  // Bathroom Full-Swing Door (Z = 235, X = 314..380, hinged right at X = 380, swings inward toward -Z)
+  // Bathroom Full-Swing Door (Z = 185, X = 314..380, hinged right at X = 380, swings inward toward -Z)
   const bathDoorPivot = new THREE.Group();
-  bathDoorPivot.position.set(380, 0, 233);
+  bathDoorPivot.position.set(380, 0, 183);
   const bathDoorLeaf = new THREE.Mesh(new THREE.BoxGeometry(65, 204, 4.0), whiteAlumMat);
   bathDoorLeaf.position.set(-32.5, 102, 0);
   const bathDoorKnobs = new THREE.Mesh(
@@ -1401,13 +1741,13 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   tagInteract(bathDoorPivot, 'house_bath_door');
   houseGroup.add(bathDoorPivot);
 
-  // Bathroom Pedestal Sink + Faucet + Stream + Bathroom Mirror (flush against tiled wall X = 241.6)
+  // Bathroom Pedestal Sink + Faucet + Stream + Mirror (flush against tiled wall X = 241.7, Z = 154)
   const bathSinkGroup = new THREE.Group();
-  bathSinkGroup.position.set(261, 0, 178);
+  bathSinkGroup.position.set(261, 0, 154);
   const bathSinkPorcelain = new THREE.Mesh(
     mergeStaticGeometries([
       { geo: new THREE.CylinderGeometry(8.5, 11, 74, 14), pos: [-4, 37, 0] },
-      { geo: new THREE.BoxGeometry(36, 12, 50), pos: [0, 80, 0] }
+      { geo: new THREE.BoxGeometry(36, 12, 46), pos: [0, 80, 0] }
     ]),
     porcelainMat
   );
@@ -1425,12 +1765,11 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   tagInteract(bathSinkGroup, 'house_bath_sink');
   houseGroup.add(bathSinkGroup);
 
-  // Bathroom Mirror above sink (mounted flush on tiled wall X = 241.6)
   const bathMirrorGroup = new THREE.Group();
-  bathMirrorGroup.position.set(243, 144, 178);
-  const bathMirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.2, 68, 52), whiteAlumMat);
+  bathMirrorGroup.position.set(243, 144, 154);
+  const bathMirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.2, 66, 48), whiteAlumMat);
   const bathMirrorGlass = new THREE.Mesh(
-    new THREE.PlaneGeometry(48, 64),
+    new THREE.PlaneGeometry(44, 62),
     new THREE.MeshPhysicalMaterial({ color: '#45505e', roughness: 0.08, metalness: 0.85, clearcoat: 1.0 })
   );
   bathMirrorGlass.rotation.y = Math.PI / 2;
@@ -1439,15 +1778,15 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   tagInteract(bathMirrorGroup, 'house_bath_mirror');
   houseGroup.add(bathMirrorGroup);
 
-  // Bathroom Toilet (Inodoro, X = 267, Z = 114, tank flush against tiled wall X = 241.6)
+  // Bathroom Toilet (Inodoro, X = 267, Z = 104, tank flush against tiled wall X = 241.7)
   const toiletGroup = new THREE.Group();
-  toiletGroup.position.set(267, 0, 114);
+  toiletGroup.position.set(267, 0, 104);
   const toiletMesh = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(18, 44, 38), pos: [-16, 62, 0] },    // cistern tank
-      { geo: new THREE.CylinderGeometry(13, 10, 38, 16), pos: [4, 19, 0] },
-      { geo: new THREE.CylinderGeometry(17, 15, 6, 18), pos: [5, 40, 0], scale: [1.18, 1, 0.92] },
-      { geo: new THREE.CylinderGeometry(17.2, 17.2, 2.2, 18), pos: [5, 44, 0], scale: [1.18, 1, 0.92] }
+      { geo: new THREE.BoxGeometry(18, 44, 36), pos: [-16, 62, 0] },
+      { geo: new THREE.CylinderGeometry(12.5, 10, 38, 16), pos: [4, 19, 0] },
+      { geo: new THREE.CylinderGeometry(16.5, 14.5, 6, 18), pos: [5, 40, 0], scale: [1.18, 1, 0.90] },
+      { geo: new THREE.CylinderGeometry(16.7, 16.7, 2.2, 18), pos: [5, 44, 0], scale: [1.18, 1, 0.90] }
     ]),
     porcelainMat
   );
@@ -1457,106 +1796,104 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   tagInteract(toiletGroup, 'house_bath_toilet');
   houseGroup.add(toiletGroup);
 
-  // Shower Zone (Z = 0..76) with curb, chrome showerhead, periodic falling 3D drip droplet & full spray!
+  // Shower Zone (Z = 0..68) with curb, black-framed sliding acrylic enclosure, showerhead, drain, drip & spray!
   const showerCurb = new THREE.Mesh(new THREE.BoxGeometry(144, 6, 7), porcelainMat);
-  showerCurb.position.set(313, 3, 76);
+  showerCurb.position.set(313, 3, 68);
   houseGroup.add(showerCurb);
 
+  // Sliding Colorless Semi-Translucent Acrylic Shower Enclosure (black aluminum outer track + fixed left + sliding right leaf!)
+  const showerAcrylicMat = new THREE.MeshPhysicalMaterial({
+    color: '#eef2f5',
+    normalMap: plasterClean.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.34,
+    metalness: 0.02,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.24,
+    transparent: true,
+    opacity: 0.40,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  // Outer matte-black aluminum perimeter frame & dual sliding tracks on top of shower curb (Z = 68, Y = 6..196)
+  const showerFrameTrack = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(143, 3.2, 5.2), pos: [313.2, 7.6, 68] },      // bottom track rail
+      { geo: new THREE.BoxGeometry(143, 3.6, 5.2), pos: [313.2, 194.8, 68] },    // top header track
+      { geo: new THREE.BoxGeometry(3.0, 190, 4.8), pos: [243.2, 101.2, 68] },    // left wall jamb
+      { geo: new THREE.BoxGeometry(3.0, 190, 4.8), pos: [383.3, 101.2, 68] }     // right wall jamb
+    ]),
+    blackAlumMat
+  );
+  // Fixed left acrylic panel (X = 244..315, Y = 9..193, back track Z = 66.8)
+  const showerFixedFrame = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(72, 2.2, 1.8), pos: [279.5, 10.2, 66.8] },
+      { geo: new THREE.BoxGeometry(72, 2.2, 1.8), pos: [279.5, 192.0, 66.8] },
+      { geo: new THREE.BoxGeometry(2.2, 184, 1.8), pos: [244.6, 101.1, 66.8] },
+      { geo: new THREE.BoxGeometry(2.2, 184, 1.8), pos: [314.4, 101.1, 66.8] }
+    ]),
+    blackAlumMat
+  );
+  const showerFixedAcrylic = new THREE.Mesh(new THREE.BoxGeometry(68.2, 180, 0.7), showerAcrylicMat);
+  showerFixedAcrylic.position.set(279.5, 101.1, 66.8);
+
+  // Sliding right acrylic door leaf (X = 311..382, Y = 9..193, front track Z = 69.2, slides toward -X!)
+  const showerDoorSlide = new THREE.Group();
+  showerDoorSlide.position.set(0, 0, 0);
+  const showerSlideFrame = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(72, 2.2, 1.8), pos: [346.5, 10.2, 69.2] },
+      { geo: new THREE.BoxGeometry(72, 2.2, 1.8), pos: [346.5, 192.0, 69.2] },
+      { geo: new THREE.BoxGeometry(2.2, 184, 1.8), pos: [311.6, 101.1, 69.2] },
+      { geo: new THREE.BoxGeometry(2.2, 184, 1.8), pos: [381.4, 101.1, 69.2] },
+      // Sleek matte-black vertical pull handles on both sides of the sliding leaf
+      { geo: new THREE.BoxGeometry(1.4, 22, 3.6), pos: [318, 104, 71.2] },
+      { geo: new THREE.BoxGeometry(1.4, 22, 3.6), pos: [318, 104, 67.2] }
+    ]),
+    blackAlumMat
+  );
+  const showerSlideAcrylic = new THREE.Mesh(new THREE.BoxGeometry(68.2, 180, 0.7), showerAcrylicMat);
+  showerSlideAcrylic.position.set(346.5, 101.1, 69.2);
+  showerDoorSlide.add(showerSlideFrame, showerSlideAcrylic);
+  tagInteract(showerDoorSlide, 'house_shower_door');
+  houseGroup.add(showerFrameTrack, showerFixedFrame, showerFixedAcrylic, showerDoorSlide);
+
+  const showerDrain = new THREE.Mesh(new THREE.BoxGeometry(11, 0.35, 11), chromeMat);
+  showerDrain.position.set(313, 0.2, 34);
+  houseGroup.add(showerDrain);
+
   const showerGroup = new THREE.Group();
-  showerGroup.position.set(313, 0, 6);
+  showerGroup.position.set(243, 0, 34);
   const showerHeadMesh = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.CylinderGeometry(1.1, 1.1, 24, 10), pos: [0, 206, 12], rot: [Math.PI / 2, 0, 0] },
-      { geo: new THREE.CylinderGeometry(5.5, 2.0, 4.5, 16), pos: [0, 202, 22], rot: [0.35, 0, 0] },
-      // Chrome valve handle at Y = 112
-      { geo: new THREE.CylinderGeometry(3.2, 3.6, 4.5, 12), pos: [0, 112, 2.5], rot: [Math.PI / 2, 0, 0] }
+      { geo: new THREE.CylinderGeometry(1.1, 1.1, 24, 10), pos: [12, 206, 0], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(5.5, 2.0, 4.5, 16), pos: [22, 202, 0], rot: [0, 0, -0.35] },
+      { geo: new THREE.CylinderGeometry(3.2, 3.6, 4.5, 12), pos: [2.5, 112, 0], rot: [0, 0, Math.PI / 2] }
     ]),
     chromeMat
   );
-  // Falling single water droplet (animated periodically for eerie stillness!)
   const dripDroplet = new THREE.Mesh(new THREE.SphereGeometry(0.85, 8, 8), waterMat);
-  dripDroplet.position.set(0, 198, 23);
+  dripDroplet.position.set(23, 198, 0);
   dripDroplet.visible = false;
 
-  // Full shower water spray cone (when shower valve is turned on)
   const showerSpray = new THREE.Mesh(
     new THREE.CylinderGeometry(4.5, 18, 196, 12, 1, true),
     new THREE.MeshBasicMaterial({ color: '#d0ebf7', transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false })
   );
-  showerSpray.position.set(0, 100, 26);
+  showerSpray.position.set(26, 100, 0);
   showerSpray.visible = false;
   showerGroup.add(showerHeadMesh, dripDroplet, showerSpray);
   tagInteract(showerGroup, 'house_bath_shower');
   houseGroup.add(showerGroup);
 
   // ---------------------------------------------------------------------------
-  // 8. PATIO CHIQUITO (Black Aluminum Door + Batea + 2 Vertical Laundry Poles)
+  // 9. CUARTO 3 (X = 385..545, Z = 0..361.8) — CURTAIN ONLY (No Door!)
+  //    Entered off the Pasillo hacia el baño at X = 385, Z = 276..354
   // ---------------------------------------------------------------------------
-  const patioDoorPivot = new THREE.Group();
-  patioDoorPivot.position.set(304, 0, 355);
-  const patioDoorFrame = new THREE.Mesh(
-    mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(5.0, 204, 4.2), pos: [-2.5, 102, 0] },
-      { geo: new THREE.BoxGeometry(5.0, 204, 4.2), pos: [-61.5, 102, 0] },
-      { geo: new THREE.BoxGeometry(64, 76, 4.2), pos: [-32, 38, 0] },     // lower black aluminum panel
-      { geo: new THREE.BoxGeometry(64, 5.5, 4.2), pos: [-32, 138, 0] },
-      { geo: new THREE.BoxGeometry(64, 6.0, 4.2), pos: [-32, 201, 0] }
-    ]),
-    blackAlumMat
-  );
-  const patioDoorGlass = new THREE.Mesh(
-    mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(54, 56, 1.0), pos: [-32, 106, 0] },
-      { geo: new THREE.BoxGeometry(54, 56, 1.0), pos: [-32, 169, 0] }
-    ]),
-    new THREE.MeshPhysicalMaterial({ color: '#d4dde6', roughness: 0.16, transparent: true, opacity: 0.42 })
-  );
-  const patioHandle = new THREE.Mesh(new THREE.BoxGeometry(9, 2.2, 3.2), steelMat);
-  patioHandle.position.set(-55, 98, 3.2);
-  patioDoorPivot.add(patioDoorFrame, patioDoorGlass, patioHandle);
-  tagInteract(patioDoorPivot, 'house_patio_door');
-  houseGroup.add(patioDoorPivot);
-
-  // Patio contents visible through the black aluminum door: Batea (concrete lavadero) + 2 vertical laundry poles!
-  const bateaMat = new THREE.MeshStandardMaterial({ color: '#c4bfb6', roughness: 0.78 });
-  const bateaMesh = new THREE.Mesh(
-    mergeStaticGeometries([
-      // Concrete legs & ribbed washboard basin against X = 241.5
-      { geo: new THREE.BoxGeometry(42, 72, 6), pos: [264, 36, 250] },
-      { geo: new THREE.BoxGeometry(42, 72, 6), pos: [264, 36, 316] },
-      { geo: new THREE.BoxGeometry(46, 22, 74), pos: [264, 82, 283] },
-      { geo: new THREE.BoxGeometry(34, 4, 28), pos: [262, 94, 268], rot: [0, 0, -0.22] } // slanted washboard
-    ]),
-    bateaMat
-  );
-  // 2 Vertical Metal Poles for hanging clothes (exact match to user description!)
-  const patioPoles = new THREE.Mesh(
-    mergeStaticGeometries([
-      { geo: new THREE.CylinderGeometry(2.1, 2.1, 215, 10), pos: [294, 107.5, 258] },
-      { geo: new THREE.CylinderGeometry(2.1, 2.1, 215, 10), pos: [294, 107.5, 330] },
-      // Clotheslines strung between the two poles
-      { geo: new THREE.CylinderGeometry(0.25, 0.25, 72, 6), pos: [294, 174, 294], rot: [Math.PI / 2, 0, 0] },
-      { geo: new THREE.CylinderGeometry(0.25, 0.25, 72, 6), pos: [294, 162, 294], rot: [Math.PI / 2, 0, 0] }
-    ]),
-    steelMat
-  );
-  // One faded pale cloth hanging liminally on the patio line (sways gently in the afternoon draft!)
-  const patioLaundryPivot = new THREE.Group();
-  patioLaundryPivot.position.set(294, 174, 294);
-  const patioCloth = new THREE.Mesh(
-    new THREE.BoxGeometry(2.2, 44, 34),
-    new THREE.MeshStandardMaterial({ color: '#d7dce2', roughness: 0.92 })
-  );
-  patioCloth.position.set(0, -22, 0);
-  patioLaundryPivot.add(patioCloth);
-  houseGroup.add(bateaMesh, patioPoles, patioLaundryPivot);
-
-  // ---------------------------------------------------------------------------
-  // 9. CUARTO 3 (Far Right Corridor End, X = 385) — NO DOOR, YELLOW CURTAIN ONLY!
-  // ---------------------------------------------------------------------------
-  const r3Rod = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 84, 10), blackAlumMat);
+  const r3Rod = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 82, 10), blackAlumMat);
   r3Rod.rotation.x = Math.PI / 2;
-  r3Rod.position.set(385, 206, 412);
+  r3Rod.position.set(385.6, 206, 315);
   houseGroup.add(r3Rod);
 
   const r3CurtainMat = new THREE.MeshStandardMaterial({
@@ -1568,26 +1905,390 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
     side: THREE.DoubleSide
   });
   const room3CurtainPivot = new THREE.Group();
-  room3CurtainPivot.position.set(385.5, 206, 412);
-  const room3CurtainMesh = new THREE.Mesh(makePleatedCurtainGeo(80, 198), r3CurtainMat);
+  room3CurtainPivot.position.set(386.0, 206, 315);
+  const room3CurtainMesh = new THREE.Mesh(makePleatedCurtainGeo(78, 198), r3CurtainMat);
   room3CurtainMesh.rotation.y = -Math.PI / 2;
   room3CurtainMesh.position.set(0, -99, 0);
   room3CurtainPivot.add(room3CurtainMesh);
   tagInteract(room3CurtainPivot, 'house_room3_curtain');
   houseGroup.add(room3CurtainPivot);
 
-  // Dim dusty silhouette inside Cuarto 3 (bare bed frame & low table hinted past the yellow curtain)
-  const room3Silhouette = new THREE.Mesh(
+  // Cuarto 3 interior matching the floor plan (bed along X = 393, closet clothes rod along X = 532, corner dresser)
+  const room3BedMat = new THREE.MeshStandardMaterial({ color: '#4c535d', roughness: 0.94 });
+  const room3PillowMat = new THREE.MeshStandardMaterial({ color: '#9ca3af', roughness: 0.92 });
+  const room3WoodMat = new THREE.MeshStandardMaterial({ color: '#3b322b', roughness: 0.86 });
+  const room3InteriorBed = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.BoxGeometry(118, 42, 185), pos: [478, 21, 185] },
-      { geo: new THREE.BoxGeometry(44, 72, 130), pos: [520, 36, 365] }
+      { geo: new THREE.BoxGeometry(84, 38, 166), pos: [436, 19, 178] } // bed against X = 393
     ]),
-    new THREE.MeshStandardMaterial({ color: '#454950', roughness: 0.96 })
+    room3BedMat
   );
-  houseGroup.add(room3Silhouette);
+  const room3Pillows = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(28, 10, 24), pos: [418, 42, 114] },
+      { geo: new THREE.BoxGeometry(28, 10, 24), pos: [454, 42, 114] }
+    ]),
+    room3PillowMat
+  );
+  const room3Furniture = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(44, 72, 66), pos: [520, 36, 318] },   // corner desk/dresser near patio wall
+      { geo: new THREE.BoxGeometry(46, 190, 4), pos: [522, 95, 260] }    // closet vertical side partition
+    ]),
+    room3WoodMat
+  );
+  const room3ClosetRod = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 248, 8), steelMat);
+  room3ClosetRod.rotation.x = Math.PI / 2;
+  room3ClosetRod.position.set(526, 176, 134);
+  houseGroup.add(room3InteriorBed, room3Pillows, room3Furniture, room3ClosetRod);
+  [215, 188, 162, 134, 108, 76, 46].forEach((cz, idx) => {
+    const g = makeHangingGarment(['#39414c', '#58606b', '#2b3038', '#685f56'][idx % 4], { width: 32, length: 56 });
+    g.position.set(526, 175.5, cz);
+    houseGroup.add(g);
+  });
 
   // ---------------------------------------------------------------------------
-  // 10. WALL LIGHT SWITCHES (1.50 m Height — Sala, Cocina, Baño) — Start OFF!
+  // 10. PATIO (X = 385..545, Z = 361.8..462) — AT CORRIDOR END!
+  //     100% opaque black aluminum door, San Lorenzo stone fachaleta walls,
+  //     30x30 cm beige square floor tiles, dark-green trash tank, light-gray
+  //     water tank, 2 parallel clothes tubes, concrete batea, wall-hung mops
+  //     & brooms, and high 60x30 cm window (Y = 1.9 m) into Cuarto 3!
+  // ---------------------------------------------------------------------------
+  // San Lorenzo stacked-stone fachaleta ceramic tiles on ALL 4 interior walls of the Patio
+  const patioStoneWallParts = [
+    // Back patio wall (X = 544.5, facing -X)
+    { geo: new THREE.PlaneGeometry(100, H), pos: [544.5, H / 2, 412], rot: [0, -Math.PI / 2, 0] },
+    // Outer corridor-side patio wall (Z = 461.4, facing -Z)
+    { geo: new THREE.PlaneGeometry(152, H), pos: [469, H / 2, 461.4], rot: [0, Math.PI, 0] },
+    // Right patio wall shared with Cuarto 3 (Z = 362.4, facing +Z) with cutout for 60x30 cm high window (X = 462..522, Y = 175..205)
+    { geo: new THREE.PlaneGeometry(69, H), pos: [427.5, H / 2, 362.4] },
+    { geo: new THREE.PlaneGeometry(23, H), pos: [533.5, H / 2, 362.4] },
+    { geo: new THREE.PlaneGeometry(60, 175), pos: [492, 87.5, 362.4] },
+    { geo: new THREE.PlaneGeometry(60, H - 205), pos: [492, 205 + (H - 205) * 0.5, 362.4] },
+    // Patio-side face of corridor end wall (X = 393.3, facing +X) around door cutout (Z = 370..454, Y = 0..205)
+    { geo: new THREE.PlaneGeometry(8, H), pos: [393.3, H / 2, 366], rot: [0, Math.PI / 2, 0] },
+    { geo: new THREE.PlaneGeometry(8, H), pos: [393.3, H / 2, 458], rot: [0, Math.PI / 2, 0] },
+    { geo: new THREE.PlaneGeometry(84, H - 205), pos: [393.3, 205 + (H - 205) * 0.5, 412], rot: [0, Math.PI / 2, 0] }
+  ];
+  const patioStoneWallsMesh = new THREE.Mesh(
+    applyWorldWallTileUVs(mergeStaticGeometries(patioStoneWallParts), 48, 30),
+    stoneFachaletaMat
+  );
+  patioStoneWallsMesh.receiveShadow = true;
+  houseGroup.add(patioStoneWallsMesh);
+
+  // Fixed black aluminum outer jamb frame at X = 385..393, Z = 370..454
+  const patioDoorJambs = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(8.4, 205, 3.2), pos: [389, 102.5, 371.0] },
+      { geo: new THREE.BoxGeometry(8.4, 205, 3.2), pos: [389, 102.5, 453.0] },
+      { geo: new THREE.BoxGeometry(8.4, 3.2, 84), pos: [389, 203.8, 412] }
+    ]),
+    blackAlumMat
+  );
+  houseGroup.add(patioDoorJambs);
+
+  // Full-swing 100% OPAQUE Black Aluminum Patio Door (hinged at Z = 453, swings into -X corridor along outer wall Z = 462!)
+  const patioDoorPivot = new THREE.Group();
+  patioDoorPivot.position.set(385.0, 0, 452.5);
+  const patioDoorFrame = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(4.2, 203, 5.2), pos: [0, 101.5, -2.6] },    // hinge stile
+      { geo: new THREE.BoxGeometry(4.2, 203, 5.2), pos: [0, 101.5, -78.4] },   // latch stile
+      { geo: new THREE.BoxGeometry(3.2, 198, 76), pos: [0, 101.5, -40.5] },    // full 100% opaque black aluminum core
+      { geo: new THREE.BoxGeometry(4.2, 7.0, 81), pos: [0, 4.5, -40.5] },      // bottom rail
+      { geo: new THREE.BoxGeometry(4.2, 5.5, 81), pos: [0, 72, -40.5] },       // lower horizontal aluminum rail
+      { geo: new THREE.BoxGeometry(4.2, 5.5, 81), pos: [0, 138, -40.5] },      // upper horizontal aluminum rail
+      { geo: new THREE.BoxGeometry(4.2, 6.0, 81), pos: [0, 200, -40.5] }       // top rail
+    ]),
+    blackAlumMat
+  );
+  // Subtle horizontal matte-charcoal aluminum slat grooves on both faces (zero glass!)
+  const patioDoorGrooves = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(3.6, 0.85, 72), pos: [0, 38, -40.5] },
+      { geo: new THREE.BoxGeometry(3.6, 0.85, 72), pos: [0, 105, -40.5] },
+      { geo: new THREE.BoxGeometry(3.6, 0.85, 72), pos: [0, 169, -40.5] }
+    ]),
+    new THREE.MeshStandardMaterial({ color: '#0d0f13', roughness: 0.55, metalness: 0.42 })
+  );
+  const patioHandles = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(1.2, 15, 3.6), pos: [-2.5, 98, -73] },
+      { geo: new THREE.BoxGeometry(2.8, 2.0, 10.5), pos: [-4.0, 99, -69] },
+      { geo: new THREE.BoxGeometry(1.2, 15, 3.6), pos: [2.5, 98, -73] },
+      { geo: new THREE.BoxGeometry(2.8, 2.0, 10.5), pos: [4.0, 99, -69] }
+    ]),
+    steelMat
+  );
+  patioDoorPivot.add(patioDoorFrame, patioDoorGrooves, patioHandles);
+  tagInteract(patioDoorPivot, 'house_patio_door');
+  houseGroup.add(patioDoorPivot);
+
+  // Patio square floor drain (center-ish of concrete floor, matching floor plan)
+  const patioDrain = new THREE.Mesh(new THREE.BoxGeometry(11, 0.3, 11), new THREE.MeshStandardMaterial({ color: '#5c6168', roughness: 0.55, metalness: 0.6 }));
+  patioDrain.position.set(472, 0.15, 412);
+  houseGroup.add(patioDrain);
+
+  // 10A. Dark-Green Trash Tank (Tanque verde oscuro para la basura) beside patio door at (410, 0, 379)
+  const darkGreenTrashMat = new THREE.MeshStandardMaterial({ color: '#1b432b', roughness: 0.56, metalness: 0.05 });
+  const trashBinGroup = new THREE.Group();
+  trashBinGroup.position.set(410, 0, 379);
+  const trashBody = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(15.2, 13.0, 64, 22), pos: [0, 32, 0] },
+      { geo: new THREE.TorusGeometry(15.2, 1.3, 8, 24), pos: [0, 63.5, 0], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.TorusGeometry(14.3, 0.65, 6, 22), pos: [0, 42, 0], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.TorusGeometry(13.6, 0.65, 6, 22), pos: [0, 22, 0], rot: [Math.PI / 2, 0, 0] },
+      // Side molded handles + fitted lid + top grab handle
+      { geo: new THREE.BoxGeometry(3.5, 3.0, 9.0), pos: [15.5, 58, 0] },
+      { geo: new THREE.BoxGeometry(3.5, 3.0, 9.0), pos: [-15.5, 58, 0] },
+      { geo: new THREE.CylinderGeometry(14.6, 16.0, 3.8, 22), pos: [0, 66.2, 0] },
+      { geo: new THREE.BoxGeometry(10.5, 2.6, 2.8), pos: [0, 69.2, 0] }
+    ]),
+    darkGreenTrashMat
+  );
+  trashBody.castShadow = true;
+  trashBody.receiveShadow = true;
+  // Subtle black trash bag rim tucked under the lid
+  const trashBagRim = new THREE.Mesh(
+    new THREE.TorusGeometry(15.4, 0.85, 6, 22),
+    new THREE.MeshStandardMaterial({ color: '#16181c', roughness: 0.48 })
+  );
+  trashBagRim.rotation.x = Math.PI / 2;
+  trashBagRim.position.y = 64.4;
+  trashBinGroup.add(trashBody, trashBagRim);
+  houseGroup.add(trashBinGroup);
+  addContactShadow(410, 379, 36, 36, 0.48);
+
+  // 10B. Light-Gray Water Tank (Tanque gris claro para el agua) at far end of patio (518, 0, 435)
+  const waterTankMat = new THREE.MeshStandardMaterial({ color: '#c4cbd1', roughness: 0.50, metalness: 0.06 });
+  const waterTankLidMat = new THREE.MeshStandardMaterial({ color: '#9aa2aa', roughness: 0.55, metalness: 0.08 });
+  const waterTankGroup = new THREE.Group();
+  waterTankGroup.position.set(518, 0, 435);
+  const waterTankMesh = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(23.5, 23.5, 82, 26), pos: [0, 41, 0] },
+      // Horizontal reinforcement ribs
+      { geo: new THREE.TorusGeometry(23.7, 1.1, 8, 26), pos: [0, 24, 0], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.TorusGeometry(23.7, 1.1, 8, 26), pos: [0, 48, 0], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.TorusGeometry(23.7, 1.1, 8, 26), pos: [0, 72, 0], rot: [Math.PI / 2, 0, 0] },
+      // Slightly sloped upper shoulder
+      { geo: new THREE.CylinderGeometry(18.5, 23.5, 10, 26), pos: [0, 87, 0] }
+    ]),
+    waterTankMat
+  );
+  waterTankMesh.castShadow = true;
+  waterTankMesh.receiveShadow = true;
+  const waterTankLid = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(14.5, 15.2, 4.2, 22), pos: [0, 93.8, 0] },
+      { geo: new THREE.BoxGeometry(16, 2.0, 2.6), pos: [0, 96.4, 0] }
+    ]),
+    waterTankLidMat
+  );
+  const waterTankValve = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(1.4, 1.4, 7, 10), pos: [-25, 10, -4], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.BoxGeometry(2.2, 4.2, 2.0), pos: [-27.5, 12.2, -4] }
+    ]),
+    steelMat
+  );
+  waterTankGroup.add(waterTankMesh, waterTankLid, waterTankValve);
+  houseGroup.add(waterTankGroup);
+  addContactShadow(518, 435, 56, 56, 0.52);
+
+  // 10C. Concrete Batea para lavar (Washbasin) at bottom-right corner (X = 485..543, Z = 363..403)
+  const bateaMat = new THREE.MeshStandardMaterial({ color: '#c4bfb6', roughness: 0.80 });
+  const bateaWetMat = new THREE.MeshStandardMaterial({ color: '#9a968e', roughness: 0.45 });
+  const bateaMesh = new THREE.Mesh(
+    mergeStaticGeometries([
+      // Sturdy concrete side support legs
+      { geo: new THREE.BoxGeometry(6, 70, 38), pos: [488, 35, 383] },
+      { geo: new THREE.BoxGeometry(6, 70, 38), pos: [540, 35, 383] },
+      // Hollow basin bottom floor & 4 outer perimeter walls (Y = 70..92)
+      { geo: new THREE.BoxGeometry(58, 5, 40), pos: [514, 72.5, 383] },
+      { geo: new THREE.BoxGeometry(58, 22, 4.5), pos: [514, 81, 365.2] },   // back wall against Cuarto 3 (Z = 362)
+      { geo: new THREE.BoxGeometry(58, 22, 4.5), pos: [514, 81, 400.8] },   // front rim facing patio
+      { geo: new THREE.BoxGeometry(4.5, 22, 32), pos: [487.2, 81, 383] },   // left rim (-X)
+      { geo: new THREE.BoxGeometry(4.5, 22, 32), pos: [540.8, 81, 383] },   // right rim (+X against back wall)
+      // Slanted ribbed washboard (restregadero) on the -X side of the batea
+      { geo: new THREE.BoxGeometry(22, 3.8, 31), pos: [499, 84.5, 383], rot: [0, 0, -0.26] },
+      { geo: new THREE.BoxGeometry(1.4, 1.4, 28), pos: [493, 87.2, 383] },
+      { geo: new THREE.BoxGeometry(1.4, 1.4, 28), pos: [497, 86.1, 383] },
+      { geo: new THREE.BoxGeometry(1.4, 1.4, 28), pos: [501, 85.0, 383] },
+      { geo: new THREE.BoxGeometry(1.4, 1.4, 28), pos: [505, 83.9, 383] }
+    ]),
+    bateaMat
+  );
+  bateaMesh.castShadow = true;
+  bateaMesh.receiveShadow = true;
+  const bateaTroughFloor = new THREE.Mesh(new THREE.BoxGeometry(28, 0.8, 31), bateaWetMat);
+  bateaTroughFloor.position.set(524, 75.3, 383);
+  // Blue bar of laundry soap (Jabón Azul) on the batea corner ledge + chrome wall faucet on X = 544
+  const blueSoap = new THREE.Mesh(
+    new THREE.BoxGeometry(7.5, 3.2, 5.2),
+    new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.42 })
+  );
+  blueSoap.position.set(538, 93.6, 366.5);
+  blueSoap.rotation.y = 0.14;
+  const bateaFaucet = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(2.2, 2.2, 1.4, 10), pos: [544.2, 104, 383], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(1.0, 1.0, 12, 10), pos: [538.5, 104, 383], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(0.9, 0.8, 4.5, 10), pos: [533, 102, 383] },
+      { geo: new THREE.BoxGeometry(1.2, 4.5, 5.2), pos: [539.5, 107.2, 383] }
+    ]),
+    chromeMat
+  );
+  houseGroup.add(bateaMesh, bateaTroughFloor, blueSoap, bateaFaucet);
+  addContactShadow(514, 383, 64, 44, 0.48);
+
+  // 10D. Mops & Brooms (Traperos y escobas) hung on the right patio wall (Z = 362.5, X = 434..472)
+  const broomRackGroup = new THREE.Group();
+  const rackRail = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(46, 4.2, 2.2), pos: [453, 120, 363.2] },
+      { geo: new THREE.BoxGeometry(3.4, 3.4, 3.2), pos: [436, 120, 364.8] },
+      { geo: new THREE.BoxGeometry(3.4, 3.4, 3.2), pos: [448, 120, 364.8] },
+      { geo: new THREE.BoxGeometry(3.4, 3.4, 3.2), pos: [460, 120, 364.8] },
+      { geo: new THREE.BoxGeometry(3.4, 3.4, 3.2), pos: [471, 120, 364.8] }
+    ]),
+    blackAlumMat
+  );
+  // Broom 1 (Escoba roja con cabo de madera) at X = 436
+  const woodHandleMat = new THREE.MeshStandardMaterial({ color: '#b78d5e', roughness: 0.72 });
+  const broom1Handle = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 114, 8), woodHandleMat);
+  broom1Handle.position.set(436, 77, 365.5);
+  const broom1Cap = new THREE.Mesh(
+    new THREE.BoxGeometry(22, 6.5, 4.2),
+    new THREE.MeshStandardMaterial({ color: '#992b2b', roughness: 0.50 })
+  );
+  broom1Cap.position.set(436, 19.5, 365.5);
+  const broom1Bristles = new THREE.Mesh(
+    new THREE.BoxGeometry(24, 12.5, 4.0),
+    new THREE.MeshStandardMaterial({ color: '#272a30', roughness: 0.94 })
+  );
+  broom1Bristles.position.set(436, 10.5, 365.5);
+
+  // Mop (Trapero con cabo azul y mechas de algodón) at X = 448
+  const mopHandle = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.05, 1.05, 114, 8),
+    new THREE.MeshStandardMaterial({ color: '#2b5d8c', roughness: 0.45 })
+  );
+  mopHandle.position.set(448, 79, 365.5);
+  const mopCollar = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.4, 3.6, 5.5, 10),
+    new THREE.MeshStandardMaterial({ color: '#dde1e6', roughness: 0.5 })
+  );
+  mopCollar.position.set(448, 22, 365.5);
+  const mopStrandsMat = new THREE.MeshStandardMaterial({ color: '#d5d2c8', roughness: 0.96 });
+  const mopHead = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(3.2, 6.8, 17, 10), pos: [448, 12.5, 365.5] },
+      { geo: new THREE.CylinderGeometry(1.4, 2.2, 16, 6), pos: [444.5, 12.0, 366.5], rot: [0, 0, -0.14] },
+      { geo: new THREE.CylinderGeometry(1.4, 2.2, 16, 6), pos: [451.5, 12.0, 366.5], rot: [0, 0, 0.14] }
+    ]),
+    mopStrandsMat
+  );
+
+  // Broom 2 (Escoba gris/petróleo) at X = 460
+  const broom2Handle = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.0, 1.0, 112, 8),
+    new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.48 })
+  );
+  broom2Handle.position.set(460, 77, 365.5);
+  const broom2Cap = new THREE.Mesh(
+    new THREE.BoxGeometry(20, 6.0, 4.0),
+    new THREE.MeshStandardMaterial({ color: '#2b6b73', roughness: 0.48 })
+  );
+  broom2Cap.position.set(460, 20.5, 365.5);
+  const broom2Bristles = new THREE.Mesh(
+    new THREE.BoxGeometry(22, 12.0, 3.8),
+    new THREE.MeshStandardMaterial({ color: '#8f969e', roughness: 0.94 })
+  );
+  broom2Bristles.position.set(460, 11.8, 365.5);
+
+  // Dustpan (Recogedor) clipped at X = 471
+  const dustpanMat = new THREE.MeshStandardMaterial({ color: '#5b6470', roughness: 0.56 });
+  const dustpanMesh = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(0.85, 0.85, 76, 8), pos: [471, 86, 365.5] },
+      { geo: new THREE.BoxGeometry(22, 18, 5.0), pos: [471, 40, 366.2] }
+    ]),
+    dustpanMat
+  );
+
+  broomRackGroup.add(
+    rackRail,
+    broom1Handle, broom1Cap, broom1Bristles,
+    mopHandle, mopCollar, mopHead,
+    broom2Handle, broom2Cap, broom2Bristles,
+    dustpanMesh
+  );
+  houseGroup.add(broomRackGroup);
+
+  // 10E. Two Parallel Overhead Laundry Tubes (2 tubos paralelos para la ropa) running X = 393..545 at Y = 214
+  const patioTubesMesh = new THREE.Mesh(
+    mergeStaticGeometries([
+      // Tube 1 (left side of patio in floor plan, closer to Z = 462)
+      { geo: new THREE.CylinderGeometry(1.3, 1.3, 152, 10), pos: [469, 214, 438], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(2.6, 2.6, 1.2, 10), pos: [393.6, 214, 438], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(2.6, 2.6, 1.2, 10), pos: [544.4, 214, 438], rot: [0, 0, Math.PI / 2] },
+      // Tube 2 (right side of patio in floor plan, closer to Z = 362)
+      { geo: new THREE.CylinderGeometry(1.3, 1.3, 152, 10), pos: [469, 214, 386], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(2.6, 2.6, 1.2, 10), pos: [393.6, 214, 386], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(2.6, 2.6, 1.2, 10), pos: [544.4, 214, 386], rot: [0, 0, Math.PI / 2] }
+    ]),
+    steelMat
+  );
+  houseGroup.add(patioTubesMesh);
+
+  // Hanging clothes along BOTH parallel tubes (leaving the high 60x30 cm window at X = 462..522 unobstructed!)
+  const patioLaundryPivots = [];
+  const patioGarmentsSpec = [
+    // Tube 1 (Z = 438)
+    { x: 412, z: 438, color: '#d7dce2', width: 30, length: 42 },
+    { x: 438, z: 438, color: '#2d3a4b', width: 32, length: 44 },
+    { x: 466, z: 438, color: '#586978', width: 28, length: 40, isPants: true },
+    { x: 492, z: 438, color: '#8f969e', width: 30, length: 42 },
+    // Tube 2 (Z = 386) — clustered on the door half so the high Cuarto 3 window over the batea stays clearly visible!
+    { x: 414, z: 386, color: '#39434f', width: 28, length: 42 },
+    { x: 434, z: 386, color: '#cfd4da', width: 30, length: 44 },
+    { x: 452, z: 386, color: '#4d6054', width: 28, length: 40 }
+  ];
+  patioGarmentsSpec.forEach((s, idx) => {
+    const piv = new THREE.Group();
+    piv.position.set(s.x, 213.5, s.z);
+    const garment = makeHangingGarment(s.color, s);
+    // Tube runs along X -> garment hangs crosswise (plane along Z, normal along X)
+    garment.rotation.y = Math.PI / 2;
+    piv.add(garment);
+    piv.userData.phaseOffset = idx * 0.7;
+    houseGroup.add(piv);
+    patioLaundryPivots.push(piv);
+  });
+
+  // 10F. High 60x30 cm Window between Cuarto 3 & Patio (Y = 1.9 m, centered over edge of batea at X = 492)
+  const patioWindowFrame = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(62, 2.8, 9.0), pos: [492, 175.4, 358] },  // bottom sill
+      { geo: new THREE.BoxGeometry(62, 2.8, 9.0), pos: [492, 204.6, 358] },  // top head
+      { geo: new THREE.BoxGeometry(2.8, 30, 9.0), pos: [462.4, 190, 358] },  // left jamb
+      { geo: new THREE.BoxGeometry(2.8, 30, 9.0), pos: [521.6, 190, 358] },  // right jamb
+      { geo: new THREE.BoxGeometry(2.0, 28, 3.5), pos: [492, 190, 358] }     // center sliding mullion
+    ]),
+    blackAlumMat
+  );
+  const patioWindowGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(57, 26, 0.8),
+    new THREE.MeshPhysicalMaterial({ color: '#cfd9e3', roughness: 0.22, transparent: true, opacity: 0.44 })
+  );
+  patioWindowGlass.position.set(492, 190, 358);
+  houseGroup.add(patioWindowFrame, patioWindowGlass);
+
+  // ---------------------------------------------------------------------------
+  // 11. WALL LIGHT SWITCHES (1.50 m Height — Sala, Cocina, Baño) — Start OFF!
   // ---------------------------------------------------------------------------
   const switchPlateMat = new THREE.MeshStandardMaterial({ color: '#ecebe6', roughness: 0.34 });
   function makeWallSwitch(x, z, rotY, interactId) {
@@ -1611,7 +2312,8 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
 
   const swSala = makeWallSwitch(-470.5, 336, -Math.PI / 2, 'house_switch_sala');
   const swKitchen = makeWallSwitch(-439.5, 336, Math.PI / 2, 'house_switch_kitchen');
-  const swBath = makeWallSwitch(311.5, 254, Math.PI / 2, 'house_switch_bath');
+  // Bathroom switch mounted right beside the bathroom door frame on the laundry-hallway face (Z = 189.5)
+  const swBath = makeWallSwitch(306.5, 189.5, 0, 'house_switch_bath');
 
   // Ceiling bulb fixtures (start unlit for dim overcast afternoon)
   const bulbSalaMat = new THREE.MeshStandardMaterial({ color: '#dfe2e6', emissive: '#ffebd0', emissiveIntensity: 0.0 });
@@ -1622,11 +2324,11 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   const bulbKitchen = new THREE.Mesh(new THREE.BoxGeometry(10, 2.2, 95), bulbKitchenMat);
   bulbKitchen.position.set(-372, H - 1.2, 185);
   const bulbBath = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 1.2, 20), bulbBathMat);
-  bulbBath.position.set(308, H - 0.8, 128);
+  bulbBath.position.set(313, H - 0.8, 96);
   houseGroup.add(bulbSala, bulbKitchen, bulbBath);
 
   // ---------------------------------------------------------------------------
-  // 11. INVARIANT HOUSE POINT LIGHTS (Photorealistic desaturated overcast daylight)
+  // 12. INVARIANT HOUSE POINT LIGHTS (Photorealistic desaturated overcast daylight)
   // ---------------------------------------------------------------------------
   // 1) Soft melancholic overcast-afternoon amber light filtered through the ochre damask Sala curtain
   const salaOrangeLight = new THREE.PointLight('#d8b27c', 0, 720, 1.15);
@@ -1640,13 +2342,13 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   const kitchenLight = new THREE.PointLight('#d6dde6', 0, 480, 1.25);
   kitchenLight.position.set(-372, H - 20, 210);
 
-  // 4) Pale overcast afternoon daylight spilling from the Patio skylight down the corridor
-  const patioSkyLight = new THREE.PointLight('#cbd2dc', 0, 560, 1.2);
-  patioSkyLight.position.set(275, H - 16, 336);
+  // 4) Pale overcast afternoon daylight inside the open-sky Patio spilling down the corridor & laundry hallway
+  const patioSkyLight = new THREE.PointLight('#d3dbe4', 0, 660, 1.15);
+  patioSkyLight.position.set(465, H - 12, 412);
 
   // 5) Bathroom ceiling light (dim overcast bounce when OFF, bright cool tile bulb when ON)
-  const bathLight = new THREE.PointLight('#cfdbe5', 0, 340, 1.3);
-  bathLight.position.set(313, H - 18, 132);
+  const bathLight = new THREE.PointLight('#cfdbe5', 0, 360, 1.25);
+  bathLight.position.set(313, H - 18, 96);
 
   houseGroup.add(salaOrangeLight, salaCeilingLight, kitchenLight, patioSkyLight, bathLight);
 
@@ -1703,16 +2405,16 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
     fridgeInnerMat.emissiveIntensity = fridgeOpen * 1.8;
 
     // Overcast grey patio daylight
-    patioSkyLight.intensity = 68 + patioDoorOpen * 18;
+    patioSkyLight.intensity = 92 + patioDoorOpen * 24;
 
     // Bathroom switch
     if (lightsOn.bath) {
       bathLight.color.set('#edf4fa');
-      bathLight.intensity = 84;
+      bathLight.intensity = 88;
       bulbBathMat.emissiveIntensity = 2.3;
     } else {
       bathLight.color.set('#c4ced8');
-      bathLight.intensity = 20 + bathDoorOpen * 12;
+      bathLight.intensity = 24 + bathDoorOpen * 14;
       bulbBathMat.emissiveIntensity = 0.0;
     }
   }
@@ -1754,7 +2456,11 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   }
 
   function setPatioLaundrySway(sway = 0) {
-    patioLaundryPivot.rotation.z = sway * 0.08;
+    for (let i = 0; i < patioLaundryPivots.length; i++) {
+      const piv = patioLaundryPivots[i];
+      const off = piv.userData.phaseOffset || 0;
+      piv.rotation.z = Math.sin(sway * 1.4 + off) * 0.055;
+    }
   }
 
   function setFrontDoorRattle(t = 0) {
@@ -1795,7 +2501,8 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
 
   function setBathDoorOpen(t = 0) {
     bathDoorOpen = THREE.MathUtils.clamp(t, 0, 1);
-    bathDoorPivot.rotation.y = bathDoorOpen * 1.48;
+    // Negative rotation swings bathroom door cleanly INWARD (-Z) toward Cuarto 3 wall (matches floor plan!)
+    bathDoorPivot.rotation.y = -bathDoorOpen * 1.48;
     syncLights();
   }
 
@@ -1807,6 +2514,11 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
   function setShowerOn(on = false, pulse = 0) {
     showerSpray.visible = !!on;
     if (on) showerSpray.material.opacity = 0.20 + pulse * 0.07;
+  }
+
+  function setShowerDoorOpen(t = 0) {
+    const clamped = THREE.MathUtils.clamp(t, 0, 1);
+    showerDoorSlide.position.x = -clamped * 62;
   }
 
   function setDripDropProgress(p = -1) {
@@ -1821,7 +2533,8 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
 
   function setPatioDoorOpen(t = 0, rattle = 0) {
     patioDoorOpen = THREE.MathUtils.clamp(t, 0, 1);
-    patioDoorPivot.rotation.y = patioDoorOpen * 0.22 + rattle * 0.03;
+    // Swings ~85° into -X corridor flat along Z = 462 outer wall (exact floor-plan swing arc!)
+    patioDoorPivot.rotation.y = patioDoorOpen * 1.48 + rattle * 0.025;
     syncLights();
   }
 
@@ -1849,6 +2562,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR }) {
     get bathDoorOpen() { return bathDoorOpen; },
     setBathSinkOn,
     setShowerOn,
+    setShowerDoorOpen,
     setDripDropProgress,
     setPatioDoorOpen,
     get patioDoorOpen() { return patioDoorOpen; },

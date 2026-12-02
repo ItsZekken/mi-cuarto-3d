@@ -82,6 +82,8 @@ export function createInteractablesSystem({
   let houseBathDoorGoal = 0;
   let houseBathSinkOn = false;
   let houseShowerOn = false;
+  let houseShowerDoorCur = 0;
+  let houseShowerDoorGoal = 0;
   let housePatioCur = 0;
   let housePatioGoal = 0;
   let housePatioRattleT = 0;
@@ -660,6 +662,14 @@ export function createInteractablesSystem({
         return { handled: true };
       }
 
+      case 'house_shower_door': {
+        const opening = houseShowerDoorGoal < 0.5;
+        houseShowerDoorGoal = opening ? 1 : 0;
+        audio.playClosetSlide ? audio.playClosetSlide(opening) : audio.playDoorSwing(opening);
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
       case 'house_bath_toilet': {
         audio.playToiletFlush();
         onVisualChange?.(false);
@@ -676,7 +686,7 @@ export function createInteractablesSystem({
         const opening = housePatioGoal < 0.5;
         housePatioGoal = opening ? 1 : 0;
         housePatioRattleT = 0.01;
-        audio.playAluminumRattle();
+        audio.playDoorSwing(opening);
         onVisualChange?.(true);
         return { handled: true };
       }
@@ -1246,6 +1256,14 @@ export function createInteractablesSystem({
         houseBathDoorCur += (houseBathDoorGoal - houseBathDoorCur) * (1 - Math.exp(-7.2 * cdt));
         if (Math.abs(houseBathDoorGoal - houseBathDoorCur) < 0.003) houseBathDoorCur = houseBathDoorGoal;
         house.setBathDoorOpen(houseBathDoorCur);
+        dirty = true;
+      }
+
+      // Bathroom sliding acrylic shower door
+      if (Math.abs(houseShowerDoorGoal - houseShowerDoorCur) > 0.002) {
+        houseShowerDoorCur += (houseShowerDoorGoal - houseShowerDoorCur) * (1 - Math.exp(-7.8 * cdt));
+        if (Math.abs(houseShowerDoorGoal - houseShowerDoorCur) < 0.003) houseShowerDoorCur = houseShowerDoorGoal;
+        house.setShowerDoorOpen?.(houseShowerDoorCur);
         dirty = true;
       }
 
