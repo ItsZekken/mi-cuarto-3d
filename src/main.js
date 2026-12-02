@@ -184,10 +184,23 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
   scene.add(lofiHemi, lofiKeyDir, lofiKeyDir.target);
 
   function syncLofiLights() {
+    const inHousePlay = !!(arch.house && arch.house.isVisible());
     const bFix = ceilingLightState.getFixture('back');
     const fFix = ceilingLightState.getFixture('front');
     const activeFrac = (bFix.enabled ? 0.5 * bFix.intensity : 0) + (fFix.enabled ? 0.5 * fFix.intensity : 0);
-    const dim = 0.25 + 0.75 * ledScale * (0.35 + 0.65 * Math.min(1.3, activeFrac));
+    // In Play Mode (whole house), global Lo-Fi ambient stays fixed at a moody overcast baseline
+    // so flipping the bedroom wall switch NEVER darkens the corridor, Sala, kitchen, bathroom or patio!
+    const dim = inHousePlay
+      ? 0.66
+      : (0.25 + 0.75 * ledScale * (0.35 + 0.65 * Math.min(1.3, activeFrac)));
+    if (inHousePlay) {
+      lofiHemi.color.set('#dce2ec');
+      lofiHemi.groundColor.set('#818792');
+      lofiKeyDir.color.set('#f2ece2');
+      lofiHemi.intensity = 0.64;
+      lofiKeyDir.intensity = 0.36;
+      return;
+    }
     if (currentMood === 'calido') {
       lofiHemi.color.set('#fef3c7');
       lofiHemi.groundColor.set('#8c7154');
@@ -2111,6 +2124,8 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       fpPlayerBody.update({ visible: false });
       mirrorPortal.updatePlayerAvatar({ visible: false });
       arch.setHallwayVisible(false);
+      scene.fog = null;
+      updateCeilingLightsIntensity();
       arch.cutawayMode = 'auto';
       camera.near = 8;
       camera.updateProjectionMatrix();
@@ -2157,6 +2172,8 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
 
     arch.cutawayMode = 'cerrado';
     arch.setHallwayVisible(true);
+    scene.fog = new THREE.FogExp2('#cfd6de', 0.00042);
+    updateCeilingLightsIntensity();
     arch.updateSmartCutaway(true);
     syncClosetDoorAutoHide();
     interactables.syncDoorGoal(arch.doorOpen || 0);
@@ -3335,6 +3352,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
   // Lighting & Independent Kelvin + Dimmer Controls
   function updateCeilingLightsIntensity() {
     const isPhoto = renderQuality === 'photo';
+    const inHousePlay = !!(arch.house && arch.house.isVisible());
     let anyCeilingOn = false;
     ceilingLightsRig.forEach((rig) => {
       const fix = ceilingLightState.getFixture(rig.id);
@@ -3344,26 +3362,43 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       rig.enabled = fix.enabled;
       rig.spot.visible = isPhoto;
       rig.spot.color.set(fix.hex);
-      rig.spot.intensity = on ? (currentMood === 'noche' ? 48 : 112) * effScale : 0;
-      rig.fill.visible = isPhoto;
+      // Tighten cone & cutoff in Play Mode so bedroom ceiling LEDs never bleed through walls into the rest of the house!
+      rig.spot.distance = inHousePlay ? 325 : 650;
+      rig.spot.angle = inHousePlay ? 1.02 : 1.32;
+      rig.spot.penumbra = inHousePlay ? 0.88 : 0.94;
+      rig.spot.intensity = on ? (currentMood === 'noche' ? 54 : (inHousePlay ? 124 : 112)) * effScale : 0;
+
+      // In Lo-Fi Play Mode, keep localized bedroom fill active when ON so bedroom switch creates true local contrast
+      rig.fill.visible = isPhoto || (inHousePlay && on);
       rig.fill.color.set(fix.hex);
-      rig.fill.intensity = on ? (currentMood === 'noche' ? 9 : 22) * effScale : 0;
+      rig.fill.distance = inHousePlay ? 225 : 450;
+      rig.fill.intensity = on ? (currentMood === 'noche' ? 10 : (inHousePlay ? (isPhoto ? 24 : 58) : 22)) * effScale : 0;
+
       rig.fixture.enabled = on;
       rig.fixture.coreMat.emissive.set(fix.hex);
       rig.fixture.coreMat.emissiveIntensity = on ? (currentMood === 'noche' ? 1.4 : 3.2 * effScale) : 0.0;
       rig.fixture.halo.visible = on && isPhoto;
     });
 
-    // Modulate ambient room bounce realistically when the wall switch turns both ceiling LEDs OFF
-    const baseHemi = currentMood === 'noche' ? 0.14 : (currentMood === 'calido' ? 0.28 : (currentMood === 'rgb' ? 0.24 : 0.36));
-    const baseBounce = currentMood === 'noche' ? 0.04 : (currentMood === 'calido' ? 0.13 : (currentMood === 'rgb' ? 0.08 : 0.20));
-    const baseTransom = currentMood === 'noche' ? 0.04 : (currentMood === 'calido' ? 0.09 : (currentMood === 'rgb' ? 0.08 : 0.14));
-    const baseEnv = currentMood === 'noche' ? 0.20 : (currentMood === 'calido' ? 0.30 : (currentMood === 'rgb' ? 0.28 : 0.36));
-    const roomLightFactor = anyCeilingOn ? 1.0 : 0.22;
-    hemiLight.intensity = baseHemi * roomLightFactor;
-    floorBounceLight.intensity = baseBounce * roomLightFactor;
-    transomFill.intensity = baseTransom * roomLightFactor;
-    scene.environmentIntensity = baseEnv * (anyCeilingOn ? 1.0 : 0.32);
+    if (inHousePlay) {
+      // Whole-house Play Mode: keep global ambient bounce strictly invariant to the bedroom switch!
+      // Each room (Bedroom, Sala, Kitchen, Laundry Hallway, Bathroom, Patio) owns its own localized lighting.
+      hemiLight.intensity = 0.14;
+      floorBounceLight.intensity = 0.05;
+      transomFill.intensity = 0.03;
+      scene.environmentIntensity = 0.16;
+    } else {
+      // Orbit / Design Mode: modulate bedroom-only ambient bounce when ceiling LEDs toggle
+      const baseHemi = currentMood === 'noche' ? 0.14 : (currentMood === 'calido' ? 0.28 : (currentMood === 'rgb' ? 0.24 : 0.36));
+      const baseBounce = currentMood === 'noche' ? 0.04 : (currentMood === 'calido' ? 0.13 : (currentMood === 'rgb' ? 0.08 : 0.20));
+      const baseTransom = currentMood === 'noche' ? 0.04 : (currentMood === 'calido' ? 0.09 : (currentMood === 'rgb' ? 0.08 : 0.14));
+      const baseEnv = currentMood === 'noche' ? 0.20 : (currentMood === 'calido' ? 0.30 : (currentMood === 'rgb' ? 0.28 : 0.36));
+      const roomLightFactor = anyCeilingOn ? 1.0 : 0.22;
+      hemiLight.intensity = baseHemi * roomLightFactor;
+      floorBounceLight.intensity = baseBounce * roomLightFactor;
+      transomFill.intensity = baseTransom * roomLightFactor;
+      scene.environmentIntensity = baseEnv * (anyCeilingOn ? 1.0 : 0.32);
+    }
 
     arch.setLightSwitchVisual(anyCeilingOn);
     syncLofiLights();
@@ -4391,17 +4426,31 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     const fpStateNow = fpCtrl.isActive() ? fpCtrl.getState() : null;
     const intMoving = interactables.update(dt, audioEnergy, fpStateNow);
 
-    // Sync Radiohead Kid A Mnesia stylized mirror avatar & 3D spatial house ambience during Play Mode
+    // Sync Radiohead Kid A Mnesia stylized mirror avatar, smart zone light culling & 3D spatial house ambience during Play Mode
     let mirrorAvatarActive = false;
+    const skipMirrorPass = !!(fpStateNow && (fpStateNow.pos.x > 240 || fpStateNow.pos.x < -60 || fpStateNow.pos.z > 372));
     if (fpStateNow) {
       const hLive = interactables.getHouseLiveState();
+      const bedDoorOpenNow = interactables.getDoorOpen();
+      arch.house?.updateZoneLighting(fpStateNow.pos.x, fpStateNow.pos.z, bedDoorOpenNow);
+
+      // Smart GPU culling for bedroom ceiling spotlights when player is far away in Sala/Kitchen or deep Patio
+      const farFromBedroom = fpStateNow.pos.x < -210 || fpStateNow.pos.x > 410;
+      const isPhotoNow = renderQuality === 'photo';
+      for (let i = 0; i < ceilingLightsRig.length; i++) {
+        const rig = ceilingLightsRig[i];
+        const fixOn = rig.fixture.enabled;
+        rig.spot.visible = isPhotoNow && !farFromBedroom;
+        rig.fill.visible = !farFromBedroom && (isPhotoNow || fixOn);
+      }
+
       interactiveAudio.updateSpatialAmbience({
         active: true,
         x: fpStateNow.pos.x,
         z: fpStateNow.pos.z,
         yaw: fpStateNow.yaw,
         zone: fpStateNow.zone,
-        bedroomDoorOpen: interactables.getDoorOpen(),
+        bedroomDoorOpen: bedDoorOpenNow,
         bathDoorOpen: hLive.bathDoorOpen,
         fridgeOpen: hLive.fridgeOpen,
         salaCurtainOpen: hLive.salaCurtainOpen,
@@ -4409,6 +4458,8 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
         kitchenSinkOn: hLive.kitchenSinkOn,
         bathSinkOn: hLive.bathSinkOn,
         showerOn: hLive.showerOn,
+        bateaFaucetOn: hLive.bateaFaucetOn,
+        washerOn: hLive.washerOn,
         dt,
         timeSec: now * 0.001
       });
@@ -4431,33 +4482,39 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
         timeSec: now * 0.001
       };
       fpPlayerBody.update(avatarPayload);
-      mirrorPortal.updatePlayerAvatar(avatarPayload);
-      if (mirrorPortal.isMirrorVisible(camera)) {
-        const idleIntervalMs = Math.max(45, lastRenderMs * 3.0);
-        if (camMoving || intMoving || (now - lastIdleMirrorMs) >= idleIntervalMs) {
-          mirrorAvatarActive = true;
-          lastIdleMirrorMs = now;
+      if (!skipMirrorPass) {
+        mirrorPortal.updatePlayerAvatar(avatarPayload);
+        if (mirrorPortal.isMirrorVisible(camera)) {
+          const idleIntervalMs = Math.max(45, lastRenderMs * 3.0);
+          if (camMoving || intMoving || (now - lastIdleMirrorMs) >= idleIntervalMs) {
+            mirrorAvatarActive = true;
+            lastIdleMirrorMs = now;
+          }
         }
       }
     }
 
-    const cutMoving = arch.updateSmartCutaway(false);
-    syncClosetDoorAutoHide();
-    if (cutMoving && n8aoPass && renderQuality === 'photo') n8aoPass.firstFrame();
+    // Skip Design-Mode per-frame cutaway, clearances, and labels while walking in First-Person Play Mode!
+    let cutMoving = false;
+    if (!fpStateNow) {
+      cutMoving = arch.updateSmartCutaway(false);
+      syncClosetDoorAutoHide();
+      if (cutMoving && n8aoPass && renderQuality === 'photo') n8aoPass.firstFrame();
 
-    updateLiveClearances();
+      updateLiveClearances();
 
-    if (cotasOn) {
-      cotasTags.forEach(({ mid, el }) => projectToScreen(mid, el));
-    }
+      if (cotasOn) {
+        cotasTags.forEach(({ mid, el }) => projectToScreen(mid, el));
+      }
 
-    if (laserPts.length === 2) {
-      projectToScreen(laserPts[0].clone().add(laserPts[1]).multiplyScalar(0.5), tagLaser);
-    }
+      if (laserPts.length === 2) {
+        projectToScreen(laserPts[0].clone().add(laserPts[1]).multiplyScalar(0.5), tagLaser);
+      }
 
-    notesManager.projectLabels(camera, container.clientWidth, container.clientHeight);
-    if (spatialOverlays.isAcousticsEnabled() || spatialOverlays.isXRayEnabled()) {
-      spatialOverlays.updateLabels(camera, container.clientWidth, container.clientHeight);
+      notesManager.projectLabels(camera, container.clientWidth, container.clientHeight);
+      if (spatialOverlays.isAcousticsEnabled() || spatialOverlays.isXRayEnabled()) {
+        spatialOverlays.updateLabels(camera, container.clientWidth, container.clientHeight);
+      }
     }
 
     const needsRender = camMoving || intMoving || mirrorAvatarActive || !!camCtrl.action || cutMoving || vibeRunning || renderBudget > 0 || shadowDirty;
@@ -4475,7 +4532,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     }
 
     const beautyTarget = isPhoto && composer && n8aoPass ? n8aoPass.beautyRenderTarget : null;
-    lastMirrorDrawn = mirrorPortal.renderMainAndMirror(renderer, scene, beautyTarget, movableItems);
+    lastMirrorDrawn = mirrorPortal.renderMainAndMirror(renderer, scene, beautyTarget, movableItems, skipMirrorPass);
 
     if (isPhoto && composer) {
       composer.render();

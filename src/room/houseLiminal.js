@@ -14,7 +14,8 @@ import {
   getFabricWeaveNormalMap,
   makeStoneFachaletaTilePBR,
   makePatioBeigeTilePBR,
-  makeWovenBasketLatticePBR
+  makeWovenBasketLatticePBR,
+  makeOvercastLiminalSkyTex
 } from './textures.js';
 import { mergeStaticGeometries } from './optimizer.js';
 
@@ -344,22 +345,119 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     // Cuarto 3 ceiling (X: 388..546, Z: 0..360)
     { geo: new THREE.PlaneGeometry(158, 360), pos: [467, H, 180], rot: [Math.PI / 2, 0, 0] }
   ];
-  houseGroup.add(new THREE.Mesh(mergeStaticGeometries(ceilParts), ceilMat));
+  const ceilMesh = new THREE.Mesh(mergeStaticGeometries(ceilParts), ceilMat);
+  ceilMesh.userData.isOccluder = true;
+  houseGroup.add(ceilMesh);
 
-  // Pale overcast timeless afternoon sky dome/planes behind Sala window & above Patio
-  const overcastSkyMat = new THREE.MeshBasicMaterial({ color: '#cfd6de', side: THREE.DoubleSide });
-  const skyParts = [
-    // Overcast sky panel behind Sala sole window & white aluminum door
-    { geo: new THREE.PlaneGeometry(360, 260), pos: [-808, 128, 250], rot: [0, Math.PI / 2, 0] },
-    // Overcast bright-grey sky canopy above Patio (X = 391..545, Z = 361.8..462)
-    { geo: new THREE.PlaneGeometry(162, 108), pos: [469, H + 46, 412], rot: [Math.PI / 2, 0, 0] },
-    // Pale grey upper patio lightwell shafts seated flush atop the Patio perimeter walls
-    { geo: new THREE.BoxGeometry(158, 46, 4), pos: [469, H + 23, 358] },
-    { geo: new THREE.BoxGeometry(158, 46, 4), pos: [469, H + 23, 464] },
-    { geo: new THREE.BoxGeometry(4, 46, 108), pos: [391, H + 23, 412] },
-    { geo: new THREE.BoxGeometry(4, 46, 108), pos: [547, H + 23, 412] }
-  ];
-  houseGroup.add(new THREE.Mesh(mergeStaticGeometries(skyParts), overcastSkyMat));
+  // ---------------------------------------------------------------------------
+  // 2B. OPEN OVERCAST LATE-AFTERNOON SKY DOME + 3-STORY PATIO BUILDING FACADE
+  //     Top wall (X = 385 in plan) and Right wall (Z = 361.8 in plan) rise 3 stories (~7.6 m),
+  //     while Left (Z = 462) and Far-end (X = 545) remain 1-story walls open to the sky!
+  // ---------------------------------------------------------------------------
+  const overcastSkyTex = makeOvercastLiminalSkyTex();
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(2100, 24, 14),
+    new THREE.MeshBasicMaterial({
+      map: overcastSkyTex,
+      side: THREE.BackSide,
+      fog: false,
+      depthWrite: false
+    })
+  );
+  skyDome.position.set(465, 220, 412);
+  skyDome.userData.isSkyDome = true;
+  houseGroup.add(skyDome);
+
+  // Overcast backdrop plane right outside Sala window so Sala curtain sees bright overcast glow
+  const salaSkyBackdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(360, 260),
+    new THREE.MeshBasicMaterial({ color: '#d4dce4', side: THREE.DoubleSide, fog: false })
+  );
+  salaSkyBackdrop.rotation.y = Math.PI / 2;
+  salaSkyBackdrop.position.set(-808, 128, 250);
+  salaSkyBackdrop.userData.isSkyDome = true;
+  houseGroup.add(salaSkyBackdrop);
+
+  // Weathered exterior concrete/stucco for 2nd & 3rd stories rising on Top (X = 385) and Right (Z = 361.8) of Patio
+  const exteriorStuccoMat = new THREE.MeshStandardMaterial({
+    color: '#d8d5ce',
+    map: plasterClean.map,
+    normalMap: plasterClean.normalMap,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughness: 0.92,
+    metalness: 0.0
+  });
+  const exteriorTrimMat = new THREE.MeshStandardMaterial({ color: '#b9b5ac', roughness: 0.86 });
+  const pvcPipeMat = new THREE.MeshStandardMaterial({ color: '#9ea3a8', roughness: 0.56 });
+
+  const UPPER_H = 530; // +2 upper stories (Floor 2 + Floor 3) rising from Y = 233 to Y = 763 cm (~3 pisos!)
+  const upperBaseY = H + UPPER_H * 0.5; // 498 cm
+  const upperBuildingWalls = new THREE.Mesh(
+    mergeStaticGeometries([
+      // TOP WALL OF PATIO IN PLAN (X = 389, Z = 354..470) rising 3 stories!
+      { geo: new THREE.BoxGeometry(10, UPPER_H, 118), pos: [388, upperBaseY, 412] },
+      // RIGHT WALL OF PATIO IN PLAN (Z = 358, X = 393..554) rising 3 stories!
+      { geo: new THREE.BoxGeometry(162, UPPER_H, 10), pos: [474, upperBaseY, 357] },
+      // Subtle exterior returns so no paper-thin edges show from steep upward angles
+      { geo: new THREE.BoxGeometry(140, UPPER_H, 8), pos: [318, upperBaseY, 467] },
+      { geo: new THREE.BoxGeometry(8, UPPER_H, 120), pos: [550, upperBaseY, 297] }
+    ]),
+    exteriorStuccoMat
+  );
+  upperBuildingWalls.userData.isOccluder = true;
+  houseGroup.add(upperBuildingWalls);
+
+  // Concrete floor-slab drip ledges (Floor 2, Floor 3, roof parapet) + 1-story coping caps on open-sky walls (Z=462 & X=545)
+  const exteriorLedges = new THREE.Mesh(
+    mergeStaticGeometries([
+      // Floor 2 slab drip lip (Y = 486) on Top (X=393) & Right (Z=362)
+      { geo: new THREE.BoxGeometry(6, 7, 108), pos: [394, 486, 412] },
+      { geo: new THREE.BoxGeometry(158, 7, 6), pos: [471, 486, 363] },
+      // Floor 3 slab drip lip (Y = 740) & roof parapet cap (Y = 765)
+      { geo: new THREE.BoxGeometry(6, 7, 108), pos: [394, 740, 412] },
+      { geo: new THREE.BoxGeometry(158, 7, 6), pos: [471, 740, 363] },
+      { geo: new THREE.BoxGeometry(14, 6, 118), pos: [389, 765, 412] },
+      { geo: new THREE.BoxGeometry(164, 6, 14), pos: [473, 765, 357] },
+      // 1-story parapet coping caps atop the LEFT (Z = 462) and FAR-END (X = 545) Patio walls — open sky above!
+      { geo: new THREE.BoxGeometry(162, 7, 13), pos: [471, H + 3.5, 466.5] },
+      { geo: new THREE.BoxGeometry(13, 7, 112), pos: [549.5, H + 3.5, 412] }
+    ]),
+    exteriorTrimMat
+  );
+  houseGroup.add(exteriorLedges);
+
+  // Upper-floor neighbor frosted windows & vertical rainwater PVC downspout in the 3-story Patio corner
+  const upperNeighborFrames = new THREE.Mesh(
+    mergeStaticGeometries([
+      // 2nd & 3rd floor high windows on Right 3-story wall (Z = 362.5) echoing our ground-floor 60x30 window
+      { geo: new THREE.BoxGeometry(64, 34, 3.2), pos: [492, 422, 362.5] },
+      { geo: new THREE.BoxGeometry(64, 34, 3.2), pos: [492, 672, 362.5] },
+      // 2nd & 3rd floor frosted stairwell/laundry windows on Top 3-story wall (X = 393.5)
+      { geo: new THREE.BoxGeometry(3.2, 74, 52), pos: [393.5, 385, 416] },
+      { geo: new THREE.BoxGeometry(3.2, 74, 52), pos: [393.5, 635, 416] }
+    ]),
+    blackAlumMat
+  );
+  const upperNeighborGlass = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.BoxGeometry(58, 28, 1.2), pos: [492, 422, 363.2] },
+      { geo: new THREE.BoxGeometry(58, 28, 1.2), pos: [492, 672, 363.2] },
+      { geo: new THREE.BoxGeometry(1.2, 68, 46), pos: [394.2, 385, 416] },
+      { geo: new THREE.BoxGeometry(1.2, 68, 46), pos: [394.2, 635, 416] }
+    ]),
+    new THREE.MeshStandardMaterial({ color: '#58626e', roughness: 0.25, metalness: 0.35 })
+  );
+  // Vertical 3-story gray PVC rainwater pipe tucked in inner Patio corner (X = 395, Z = 364.5)
+  const patioDownspout = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(2.6, 2.6, 748, 10), pos: [395.2, 374, 364.5] },
+      { geo: new THREE.TorusGeometry(3.1, 0.7, 6, 12), pos: [395.2, 240, 364.5], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.TorusGeometry(3.1, 0.7, 6, 12), pos: [395.2, 480, 364.5], rot: [Math.PI / 2, 0, 0] },
+      { geo: new THREE.TorusGeometry(3.1, 0.7, 6, 12), pos: [395.2, 700, 364.5], rot: [Math.PI / 2, 0, 0] }
+    ]),
+    pvcPipeMat
+  );
+  houseGroup.add(upperNeighborFrames, upperNeighborGlass, patioDownspout);
 
   // White structural masonry walls across the house
   const doorOuterL = HALLWAY_GEOM.origin.x + HALLWAY_GEOM.doorOuterL; // ~144
@@ -433,6 +531,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
   ];
   const whiteWallsMesh = new THREE.Mesh(mergeStaticGeometries(wallParts), whiteWallMat);
   whiteWallsMesh.receiveShadow = true;
+  whiteWallsMesh.userData.isOccluder = true;
   houseGroup.add(whiteWallsMesh);
 
   // Corridor & Sala baseboards
@@ -462,6 +561,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
   ];
   const dividerMesh = new THREE.Mesh(mergeStaticGeometries(dividerParts), venetianOrangeMat);
   dividerMesh.receiveShadow = true;
+  dividerMesh.userData.isOccluder = true;
   houseGroup.add(dividerMesh);
 
   // Smooth pale stone/marble pass-through counter slab top at Y = 120 cm
@@ -1176,6 +1276,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     ),
     kitchenWallTileMat
   );
+  kWallTiles.userData.isOccluder = true;
   houseGroup.add(kWallTiles);
 
   // Continuous horizontal decorative cenefa (7 cm tall x 30 cm wide tile motifs) at Y = 134 cm
@@ -1523,7 +1624,9 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     { geo: new THREE.PlaneGeometry(78, H - 208), pos: [384.8, 208 + (H - 208) * 0.5, 315], rot: [0, -Math.PI / 2, 0] },
     { geo: new THREE.PlaneGeometry(8, H), pos: [384.8, H / 2, 357.9], rot: [0, -Math.PI / 2, 0] }
   ];
-  houseGroup.add(new THREE.Mesh(applyWorldWallTileUVs(mergeStaticGeometries(laundryTileParts), 48, 30), stoneFachaletaMat));
+  const laundryTilesMesh = new THREE.Mesh(applyWorldWallTileUVs(mergeStaticGeometries(laundryTileParts), 48, 30), stoneFachaletaMat);
+  laundryTilesMesh.userData.isOccluder = true;
+  houseGroup.add(laundryTilesMesh);
 
   // 7A. Two Large Tank-Sized Hollow Woven Dirty-Laundry Baskets (Canastas tejidas huecas tipo mecedora)
   function addLaundryBasket(cx, cz, rBottom, rTop, height, bodyColor, clothColors) {
@@ -1606,11 +1709,15 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     });
     houseGroup.add(g);
     addContactShadow(cx, cz, rTop * 2.35, rTop * 2.35, 0.44);
+    return g;
   }
 
   // Large tank-sized hollow woven hampers (~47 cm wide x 70 cm tall, warm rattan/cream & cool stone-taupe)
-  addLaundryBasket(266, 337, 19.5, 23.5, 70, '#cfc4b2', ['#3b4d63', '#d8dce2', '#272b33', '#7a5248', '#9ea6b0', '#3d4c3e']);
-  addLaundryBasket(266, 284, 19.0, 23.0, 68, '#b9afa0', ['#272a30', '#5b6d82', '#d4cfc4', '#4d5d4e', '#7d4949', '#c8cdd4']);
+  const laundryBaskets = [
+    addLaundryBasket(266, 337, 19.5, 23.5, 70, '#cfc4b2', ['#3b4d63', '#d8dce2', '#272b33', '#7a5248', '#9ea6b0', '#3d4c3e']),
+    addLaundryBasket(266, 284, 19.0, 23.0, 68, '#b9afa0', ['#272a30', '#5b6d82', '#d4cfc4', '#4d5d4e', '#7d4949', '#c8cdd4'])
+  ];
+  laundryBaskets.forEach((b, idx) => tagInteract(b, 'house_laundry_basket', { basketIdx: idx }));
 
   // 7B. Top-Loading Washing Machine (Lavadora) at (271, 0, 217) right next to the bathroom wall!
   const washerGroup = new THREE.Group();
@@ -1666,13 +1773,12 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
   );
   const washerLidGlass = new THREE.Mesh(new THREE.BoxGeometry(34, 0.8, 41), washerGlassMat);
   washerLidGlass.position.set(5.5, 90.8, 0);
-  const washerLed = new THREE.Mesh(
-    new THREE.BoxGeometry(0.6, 2.4, 7.5),
-    new THREE.MeshStandardMaterial({ color: '#111827', emissive: '#38bdf8', emissiveIntensity: 0.22, roughness: 0.2 })
-  );
+  const washerLedMat = new THREE.MeshStandardMaterial({ color: '#111827', emissive: '#38bdf8', emissiveIntensity: 0.22, roughness: 0.2 });
+  const washerLed = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.4, 7.5), washerLedMat);
   washerLed.position.set(-11.4, 95.6, 2);
   washerLed.rotation.z = -0.28;
   washerGroup.add(washerBody, washerDarkParts, washerTrim, washerLidGlass, washerLed);
+  tagInteract(washerGroup, 'house_washer');
   houseGroup.add(washerGroup);
   addContactShadow(271, 217, 64, 64, 0.52);
 
@@ -1695,6 +1801,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
   );
   houseGroup.add(laundryRodMesh);
 
+  const laundryHangingPivots = [];
   const laundryHangingSpecs = [
     { z: 342, color: '#3b4d63', width: 31, length: 46 },
     { z: 328, color: '#c8cdd4', width: 29, length: 44 },
@@ -1704,11 +1811,13 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     { z: 222, color: '#323c4a', width: 31, length: 46 },
     { z: 207, color: '#d4cfc4', width: 29, length: 44 }
   ];
-  laundryHangingSpecs.forEach((s) => {
+  laundryHangingSpecs.forEach((s, idx) => {
     const garment = makeHangingGarment(s.color, s);
     garment.position.set(264, 203.5, s.z);
     garment.rotation.y = 0.04; // faces along ±Z so hangers sit crosswise on the Z-axis tube!
+    tagInteract(garment, 'house_laundry_clothes', { garmentIdx: idx });
     houseGroup.add(garment);
+    laundryHangingPivots.push(garment);
   });
 
   // ---------------------------------------------------------------------------
@@ -1723,7 +1832,9 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     { geo: new THREE.PlaneGeometry(66, H - 205), pos: [347, 205 + (H - 205) * 0.5, 180.8], rot: [0, Math.PI, 0] },
     { geo: new THREE.PlaneGeometry(5, H), pos: [382.5, H / 2, 180.8], rot: [0, Math.PI, 0] }
   ];
-  houseGroup.add(new THREE.Mesh(applyWorldWallTileUVs(mergeStaticGeometries(bathTileParts), 56, 80), bathTileMat));
+  const bathTilesMesh = new THREE.Mesh(applyWorldWallTileUVs(mergeStaticGeometries(bathTileParts), 56, 80), bathTileMat);
+  bathTilesMesh.userData.isOccluder = true;
+  houseGroup.add(bathTilesMesh);
 
   // Bathroom Full-Swing Door (Z = 185, X = 314..380, hinged right at X = 380, swings inward toward -Z)
   const bathDoorPivot = new THREE.Group();
@@ -1975,6 +2086,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     stoneFachaletaMat
   );
   patioStoneWallsMesh.receiveShadow = true;
+  patioStoneWallsMesh.userData.isOccluder = true;
   houseGroup.add(patioStoneWallsMesh);
 
   // Fixed black aluminum outer jamb frame at X = 385..393, Z = 370..454
@@ -2040,16 +2152,23 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
       { geo: new THREE.TorusGeometry(15.2, 1.3, 8, 24), pos: [0, 63.5, 0], rot: [Math.PI / 2, 0, 0] },
       { geo: new THREE.TorusGeometry(14.3, 0.65, 6, 22), pos: [0, 42, 0], rot: [Math.PI / 2, 0, 0] },
       { geo: new THREE.TorusGeometry(13.6, 0.65, 6, 22), pos: [0, 22, 0], rot: [Math.PI / 2, 0, 0] },
-      // Side molded handles + fitted lid + top grab handle
       { geo: new THREE.BoxGeometry(3.5, 3.0, 9.0), pos: [15.5, 58, 0] },
-      { geo: new THREE.BoxGeometry(3.5, 3.0, 9.0), pos: [-15.5, 58, 0] },
-      { geo: new THREE.CylinderGeometry(14.6, 16.0, 3.8, 22), pos: [0, 66.2, 0] },
-      { geo: new THREE.BoxGeometry(10.5, 2.6, 2.8), pos: [0, 69.2, 0] }
+      { geo: new THREE.BoxGeometry(3.5, 3.0, 9.0), pos: [-15.5, 58, 0] }
     ]),
     darkGreenTrashMat
   );
   trashBody.castShadow = true;
   trashBody.receiveShadow = true;
+  const trashLidPivot = new THREE.Group();
+  trashLidPivot.position.set(0, 64.5, -14.5);
+  const trashLidMesh = new THREE.Mesh(
+    mergeStaticGeometries([
+      { geo: new THREE.CylinderGeometry(14.6, 16.0, 3.8, 22), pos: [0, 1.7, 14.5] },
+      { geo: new THREE.BoxGeometry(10.5, 2.6, 2.8), pos: [0, 4.7, 14.5] }
+    ]),
+    darkGreenTrashMat
+  );
+  trashLidPivot.add(trashLidMesh);
   // Subtle black trash bag rim tucked under the lid
   const trashBagRim = new THREE.Mesh(
     new THREE.TorusGeometry(15.4, 0.85, 6, 22),
@@ -2057,7 +2176,8 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
   );
   trashBagRim.rotation.x = Math.PI / 2;
   trashBagRim.position.y = 64.4;
-  trashBinGroup.add(trashBody, trashBagRim);
+  trashBinGroup.add(trashBody, trashBagRim, trashLidPivot);
+  tagInteract(trashBinGroup, 'house_trash_bin');
   houseGroup.add(trashBinGroup);
   addContactShadow(410, 379, 36, 36, 0.48);
 
@@ -2095,6 +2215,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     steelMat
   );
   waterTankGroup.add(waterTankMesh, waterTankLid, waterTankValve);
+  tagInteract(waterTankGroup, 'house_water_tank');
   houseGroup.add(waterTankGroup);
   addContactShadow(518, 435, 56, 56, 0.52);
 
@@ -2132,6 +2253,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
   );
   blueSoap.position.set(538, 93.6, 366.5);
   blueSoap.rotation.y = 0.14;
+  const bateaFaucetGroup = new THREE.Group();
   const bateaFaucet = new THREE.Mesh(
     mergeStaticGeometries([
       { geo: new THREE.CylinderGeometry(2.2, 2.2, 1.4, 10), pos: [544.2, 104, 383], rot: [0, 0, Math.PI / 2] },
@@ -2141,7 +2263,17 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     ]),
     chromeMat
   );
-  houseGroup.add(bateaMesh, bateaTroughFloor, blueSoap, bateaFaucet);
+  const bateaWaterStream = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.95, 25, 8), waterMat);
+  bateaWaterStream.position.set(533, 88, 383);
+  bateaWaterStream.visible = false;
+  const bateaFaucetHit = new THREE.Mesh(
+    new THREE.BoxGeometry(18, 20, 18),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  bateaFaucetHit.position.set(536, 103, 383);
+  bateaFaucetGroup.add(bateaFaucet, bateaWaterStream, bateaFaucetHit);
+  tagInteract(bateaFaucetGroup, 'house_batea_faucet');
+  houseGroup.add(bateaMesh, bateaTroughFloor, blueSoap, bateaFaucetGroup);
   addContactShadow(514, 383, 64, 44, 0.48);
 
   // 10D. Mops & Brooms (Traperos y escobas) hung on the right patio wall (Z = 362.5, X = 434..472)
@@ -2156,76 +2288,79 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     ]),
     blackAlumMat
   );
-  // Broom 1 (Escoba roja con cabo de madera) at X = 436
+  const broomSwayPivot = new THREE.Group();
+  broomSwayPivot.position.set(453, 120, 365.5);
+  // Broom 1 (Escoba roja con cabo de madera) at X = 436 -> local -17
   const woodHandleMat = new THREE.MeshStandardMaterial({ color: '#b78d5e', roughness: 0.72 });
   const broom1Handle = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 114, 8), woodHandleMat);
-  broom1Handle.position.set(436, 77, 365.5);
+  broom1Handle.position.set(-17, -43, 0);
   const broom1Cap = new THREE.Mesh(
     new THREE.BoxGeometry(22, 6.5, 4.2),
     new THREE.MeshStandardMaterial({ color: '#992b2b', roughness: 0.50 })
   );
-  broom1Cap.position.set(436, 19.5, 365.5);
+  broom1Cap.position.set(-17, -100.5, 0);
   const broom1Bristles = new THREE.Mesh(
     new THREE.BoxGeometry(24, 12.5, 4.0),
     new THREE.MeshStandardMaterial({ color: '#272a30', roughness: 0.94 })
   );
-  broom1Bristles.position.set(436, 10.5, 365.5);
+  broom1Bristles.position.set(-17, -109.5, 0);
 
-  // Mop (Trapero con cabo azul y mechas de algodón) at X = 448
+  // Mop (Trapero con cabo azul y mechas de algodón) at X = 448 -> local -5
   const mopHandle = new THREE.Mesh(
     new THREE.CylinderGeometry(1.05, 1.05, 114, 8),
     new THREE.MeshStandardMaterial({ color: '#2b5d8c', roughness: 0.45 })
   );
-  mopHandle.position.set(448, 79, 365.5);
+  mopHandle.position.set(-5, -41, 0);
   const mopCollar = new THREE.Mesh(
     new THREE.CylinderGeometry(2.4, 3.6, 5.5, 10),
     new THREE.MeshStandardMaterial({ color: '#dde1e6', roughness: 0.5 })
   );
-  mopCollar.position.set(448, 22, 365.5);
+  mopCollar.position.set(-5, -98, 0);
   const mopStrandsMat = new THREE.MeshStandardMaterial({ color: '#d5d2c8', roughness: 0.96 });
   const mopHead = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.CylinderGeometry(3.2, 6.8, 17, 10), pos: [448, 12.5, 365.5] },
-      { geo: new THREE.CylinderGeometry(1.4, 2.2, 16, 6), pos: [444.5, 12.0, 366.5], rot: [0, 0, -0.14] },
-      { geo: new THREE.CylinderGeometry(1.4, 2.2, 16, 6), pos: [451.5, 12.0, 366.5], rot: [0, 0, 0.14] }
+      { geo: new THREE.CylinderGeometry(3.2, 6.8, 17, 10), pos: [-5, -107.5, 0] },
+      { geo: new THREE.CylinderGeometry(1.4, 2.2, 16, 6), pos: [-8.5, -108.0, 1.0], rot: [0, 0, -0.14] },
+      { geo: new THREE.CylinderGeometry(1.4, 2.2, 16, 6), pos: [-1.5, -108.0, 1.0], rot: [0, 0, 0.14] }
     ]),
     mopStrandsMat
   );
 
-  // Broom 2 (Escoba gris/petróleo) at X = 460
+  // Broom 2 (Escoba gris/petróleo) at X = 460 -> local +7
   const broom2Handle = new THREE.Mesh(
     new THREE.CylinderGeometry(1.0, 1.0, 112, 8),
     new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.48 })
   );
-  broom2Handle.position.set(460, 77, 365.5);
+  broom2Handle.position.set(7, -43, 0);
   const broom2Cap = new THREE.Mesh(
     new THREE.BoxGeometry(20, 6.0, 4.0),
     new THREE.MeshStandardMaterial({ color: '#2b6b73', roughness: 0.48 })
   );
-  broom2Cap.position.set(460, 20.5, 365.5);
+  broom2Cap.position.set(7, -99.5, 0);
   const broom2Bristles = new THREE.Mesh(
     new THREE.BoxGeometry(22, 12.0, 3.8),
     new THREE.MeshStandardMaterial({ color: '#8f969e', roughness: 0.94 })
   );
-  broom2Bristles.position.set(460, 11.8, 365.5);
+  broom2Bristles.position.set(7, -108.2, 0);
 
-  // Dustpan (Recogedor) clipped at X = 471
+  // Dustpan (Recogedor) clipped at X = 471 -> local +18
   const dustpanMat = new THREE.MeshStandardMaterial({ color: '#5b6470', roughness: 0.56 });
   const dustpanMesh = new THREE.Mesh(
     mergeStaticGeometries([
-      { geo: new THREE.CylinderGeometry(0.85, 0.85, 76, 8), pos: [471, 86, 365.5] },
-      { geo: new THREE.BoxGeometry(22, 18, 5.0), pos: [471, 40, 366.2] }
+      { geo: new THREE.CylinderGeometry(0.85, 0.85, 76, 8), pos: [18, -34, 0] },
+      { geo: new THREE.BoxGeometry(22, 18, 5.0), pos: [18, -80, 0.7] }
     ]),
     dustpanMat
   );
 
-  broomRackGroup.add(
-    rackRail,
+  broomSwayPivot.add(
     broom1Handle, broom1Cap, broom1Bristles,
     mopHandle, mopCollar, mopHead,
     broom2Handle, broom2Cap, broom2Bristles,
     dustpanMesh
   );
+  broomRackGroup.add(rackRail, broomSwayPivot);
+  tagInteract(broomRackGroup, 'house_brooms');
   houseGroup.add(broomRackGroup);
 
   // 10E. Two Parallel Overhead Laundry Tubes (2 tubos paralelos para la ropa) running X = 393..545 at Y = 214
@@ -2265,6 +2400,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     garment.rotation.y = Math.PI / 2;
     piv.add(garment);
     piv.userData.phaseOffset = idx * 0.7;
+    tagInteract(piv, 'house_patio_clothes', { garmentIdx: idx });
     houseGroup.add(piv);
     patioLaundryPivots.push(piv);
   });
@@ -2312,111 +2448,177 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
 
   const swSala = makeWallSwitch(-470.5, 336, -Math.PI / 2, 'house_switch_sala');
   const swKitchen = makeWallSwitch(-439.5, 336, Math.PI / 2, 'house_switch_kitchen');
+  // Independent laundry-hallway switch right at the corner entrance off the main corridor
+  const swLaundry = makeWallSwitch(384.2, 355.5, -Math.PI / 2, 'house_switch_laundry');
   // Bathroom switch mounted right beside the bathroom door frame on the laundry-hallway face (Z = 189.5)
   const swBath = makeWallSwitch(306.5, 189.5, 0, 'house_switch_bath');
 
   // Ceiling bulb fixtures (start unlit for dim overcast afternoon)
   const bulbSalaMat = new THREE.MeshStandardMaterial({ color: '#dfe2e6', emissive: '#ffebd0', emissiveIntensity: 0.0 });
   const bulbKitchenMat = new THREE.MeshStandardMaterial({ color: '#dfe2e6', emissive: '#ebf2fa', emissiveIntensity: 0.0 });
+  const bulbLaundryMat = new THREE.MeshStandardMaterial({ color: '#dfe2e6', emissive: '#f5efe6', emissiveIntensity: 0.0 });
   const bulbBathMat = new THREE.MeshStandardMaterial({ color: '#dfe2e6', emissive: '#edf5fc', emissiveIntensity: 0.0 });
   const bulbSala = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 1.2, 20), bulbSalaMat);
   bulbSala.position.set(-600, H - 0.8, 225);
   const bulbKitchen = new THREE.Mesh(new THREE.BoxGeometry(10, 2.2, 95), bulbKitchenMat);
   bulbKitchen.position.set(-372, H - 1.2, 185);
+  const bulbLaundry = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 1.2, 20), bulbLaundryMat);
+  bulbLaundry.position.set(313, H - 0.8, 278);
   const bulbBath = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 1.2, 20), bulbBathMat);
   bulbBath.position.set(313, H - 0.8, 96);
-  houseGroup.add(bulbSala, bulbKitchen, bulbBath);
+  houseGroup.add(bulbSala, bulbKitchen, bulbLaundry, bulbBath);
 
   // ---------------------------------------------------------------------------
-  // 12. INVARIANT HOUSE POINT LIGHTS (Photorealistic desaturated overcast daylight)
+  // 12. ZONED HOUSE POINT LIGHTS (True per-room isolation & liminal overcast atmosphere!)
+  //     Note: scene uses centimeter units, so decay = 1.0 gives physically pleasing falloff
+  //     while tight distance cutoffs isolate each room cleanly!
   // ---------------------------------------------------------------------------
-  // 1) Soft melancholic overcast-afternoon amber light filtered through the ochre damask Sala curtain
-  const salaOrangeLight = new THREE.PointLight('#d8b27c', 0, 720, 1.15);
+  // 1) Soft melancholic overcast-afternoon amber daylight filtered through the ochre damask Sala curtain
+  const salaOrangeLight = new THREE.PointLight('#dfb980', 0, 560, 1.0);
   salaOrangeLight.position.set(-718, 168, 223);
 
-  // 2) Sala / Corridor ceiling fill (soft muted warm-neutral daylight bounce when OFF, crisp indoor warm-white when ON)
-  const salaCeilingLight = new THREE.PointLight('#d6bc96', 0, 620, 1.2);
-  salaCeilingLight.position.set(-578, H - 18, 255);
+  // 2) Sala ceiling fill (warm-neutral daylight bounce when OFF, crisp indoor warm-white when ON)
+  const salaCeilingLight = new THREE.PointLight('#d8be98', 0, 520, 1.0);
+  salaCeilingLight.position.set(-565, H - 18, 285);
 
-  // 3) Kitchen light (cool-neutral overcast spill when OFF, clean kitchen fluorescent when ON; shifts cool when fridge opens)
-  const kitchenLight = new THREE.PointLight('#d6dde6', 0, 480, 1.25);
+  // 3) Kitchen light (localized inside Kitchen; shifts cool-cyan when Haceb fridge opens)
+  const kitchenLight = new THREE.PointLight('#d6dde6', 0, 340, 1.0);
   kitchenLight.position.set(-372, H - 20, 210);
 
-  // 4) Pale overcast afternoon daylight inside the open-sky Patio spilling down the corridor & laundry hallway
-  const patioSkyLight = new THREE.PointLight('#d3dbe4', 0, 660, 1.15);
-  patioSkyLight.position.set(465, H - 12, 412);
+  // 3B) Mid-corridor overcast daylight bounce (stable moody liminal gradient outside our bedroom, invariant to bedroom switch!)
+  const corridorBounceLight = new THREE.PointLight('#cdd3dc', 0, 420, 1.0);
+  corridorBounceLight.position.set(60, H - 20, 412);
 
-  // 5) Bathroom ceiling light (dim overcast bounce when OFF, bright cool tile bulb when ON)
-  const bathLight = new THREE.PointLight('#cfdbe5', 0, 360, 1.25);
+  // 4) Laundry hallway (Pasillo hacia el baño) localized light (warm-neutral bounce when OFF, crisp utility bulb when ON)
+  const laundryLight = new THREE.PointLight('#d6d3cb', 0, 295, 1.0);
+  laundryLight.position.set(313, H - 18, 278);
+
+  // 5) Open-sky Patio overcast daylight (bright cool-silver exterior light spilling into corridor ONLY when door opens!)
+  const patioSkyLight = new THREE.PointLight('#dce6f2', 0, 340, 0.95);
+  patioSkyLight.position.set(465, H + 34, 412);
+
+  // 6) Bathroom ceiling light (strictly localized inside Z = 0..185!)
+  const bathLight = new THREE.PointLight('#cfdbe5', 0, 235, 1.05);
   bathLight.position.set(313, H - 18, 96);
 
-  houseGroup.add(salaOrangeLight, salaCeilingLight, kitchenLight, patioSkyLight, bathLight);
+  houseGroup.add(salaOrangeLight, salaCeilingLight, kitchenLight, corridorBounceLight, laundryLight, patioSkyLight, bathLight);
 
   // ---------------------------------------------------------------------------
-  // 12. STATE & VISUAL SETTERS
+  // 13. STATE, SMART ZONE LIGHT CULLING & VISUAL SETTERS
   // ---------------------------------------------------------------------------
   let visible = false;
-  const lightsOn = { sala: false, kitchen: false, bath: false };
+  const lightsOn = { sala: false, kitchen: false, laundry: false, bath: false };
   let salaCurtainOpen = 0; // 0 = closed (soft melancholic ochre cast), 1 = slightly parted
   let fridgeOpen = 0;
   let bathDoorOpen = 0;
   let room2DoorOpen = 0;
   let patioDoorOpen = 0;
+  let lastCullX = 0;
+  let lastCullZ = 400;
+  let lastBedDoor = 1;
 
   function syncLights() {
     if (!visible) {
       salaOrangeLight.intensity = 0;
       salaCeilingLight.intensity = 0;
       kitchenLight.intensity = 0;
+      corridorBounceLight.intensity = 0;
+      laundryLight.intensity = 0;
       patioSkyLight.intensity = 0;
       bathLight.intensity = 0;
       return;
     }
 
-    // Subtle photographic overcast-amber afternoon daylight filtered through the ochre curtain
-    salaOrangeLight.color.set(salaCurtainOpen > 0.3 ? '#e4cfa8' : '#d8b47c');
-    salaOrangeLight.intensity = 152 + salaCurtainOpen * 28;
+    // 1) Sala window overcast-amber afternoon daylight
+    salaOrangeLight.color.set(salaCurtainOpen > 0.3 ? '#ebd5b0' : '#dfb980');
+    salaOrangeLight.intensity = 135 + salaCurtainOpen * 35;
 
-    // Sala ceiling switch
+    // 2) Sala ceiling switch
     if (lightsOn.sala) {
-      salaCeilingLight.color.set('#f7efe2');
-      salaCeilingLight.intensity = 104;
+      salaCeilingLight.color.set('#f8f1e5');
+      salaCeilingLight.intensity = 108;
       bulbSalaMat.emissiveIntensity = 2.4;
     } else {
       salaCeilingLight.color.set('#d8c2a0');
-      salaCeilingLight.intensity = 58;
+      salaCeilingLight.intensity = 42;
       bulbSalaMat.emissiveIntensity = 0.0;
     }
 
-    // Kitchen switch + fridge cold glow
+    // 3) Kitchen switch + fridge cold glow
     if (lightsOn.kitchen) {
       kitchenLight.color.set('#edf3fa');
-      kitchenLight.intensity = 88;
+      kitchenLight.intensity = 92;
       bulbKitchenMat.emissiveIntensity = 2.2;
     } else if (fridgeOpen > 0.15) {
       kitchenLight.color.set('#a8d2ee');
-      kitchenLight.intensity = 24 + fridgeOpen * 38;
+      kitchenLight.intensity = 22 + fridgeOpen * 42;
       bulbKitchenMat.emissiveIntensity = 0.0;
     } else {
       kitchenLight.color.set('#cbd2dc');
-      kitchenLight.intensity = 24;
+      kitchenLight.intensity = 20;
       bulbKitchenMat.emissiveIntensity = 0.0;
     }
     fridgeInnerMat.emissiveIntensity = fridgeOpen * 1.8;
 
-    // Overcast grey patio daylight
-    patioSkyLight.intensity = 92 + patioDoorOpen * 24;
+    // 3B) Mid-corridor quiet overcast bounce (keeps corridor readable & atmospheric even with bedroom dark!)
+    corridorBounceLight.intensity = 34 + salaCurtainOpen * 6 + patioDoorOpen * 10 + (lightsOn.sala ? 10 : 0);
 
-    // Bathroom switch
+    // 4) Laundry hallway (Pasillo hacia el baño) switch
+    if (lightsOn.laundry) {
+      laundryLight.color.set('#f6f2ea');
+      laundryLight.intensity = 96;
+      bulbLaundryMat.emissiveIntensity = 2.4;
+    } else {
+      laundryLight.color.set('#c7cdd4');
+      laundryLight.intensity = 22 + patioDoorOpen * 16 + (lightsOn.bath ? bathDoorOpen * 14 : 0);
+      bulbLaundryMat.emissiveIntensity = 0.0;
+    }
+
+    // 5) Open-sky Patio daylight (bright exterior overcast sky; spills into corridor only when patio door opens)
+    patioSkyLight.intensity = 165 + patioDoorOpen * 25;
+    patioSkyLight.distance = patioDoorOpen > 0.2 ? 520 : 320;
+
+    // 6) Bathroom switch (strictly isolated inside bathroom)
     if (lightsOn.bath) {
       bathLight.color.set('#edf4fa');
-      bathLight.intensity = 88;
-      bulbBathMat.emissiveIntensity = 2.3;
+      bathLight.intensity = 104;
+      bulbBathMat.emissiveIntensity = 2.4;
     } else {
-      bathLight.color.set('#c4ced8');
-      bathLight.intensity = 24 + bathDoorOpen * 14;
+      bathLight.color.set('#bcc8d4');
+      bathLight.intensity = 16 + bathDoorOpen * (lightsOn.laundry ? 24 : 10);
       bulbBathMat.emissiveIntensity = 0.0;
     }
+
+    updateZoneLighting(lastCullX, lastCullZ, lastBedDoor);
+  }
+
+  // Smart Zone Light Culling: disables far-away room point lights behind solid walls for faster GPU shading!
+  function updateZoneLighting(px = 0, pz = 400, bedroomDoorOpen = 1) {
+    lastCullX = px;
+    lastCullZ = pz;
+    lastBedDoor = bedroomDoorOpen;
+    if (!visible) return;
+
+    const sealedInBedroom = pz <= 352 && px >= -52 && px <= 230 && bedroomDoorOpen < 0.06;
+    if (sealedInBedroom) {
+      salaOrangeLight.visible = false;
+      salaCeilingLight.visible = false;
+      kitchenLight.visible = false;
+      corridorBounceLight.visible = false;
+      laundryLight.visible = false;
+      patioSkyLight.visible = false;
+      bathLight.visible = false;
+      return;
+    }
+
+    // Only activate lights within relevant sightline zones
+    salaOrangeLight.visible = px < 220;
+    salaCeilingLight.visible = px < 260;
+    kitchenLight.visible = px < 260;
+    corridorBounceLight.visible = px > -460 && px < 420;
+    laundryLight.visible = px > -260;
+    patioSkyLight.visible = px > -120;
+    bathLight.visible = px > 120 && (pz < 370 || bathDoorOpen > 0.15);
   }
 
   function setVisible(show) {
@@ -2430,6 +2632,7 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     lightsOn[which] = !!on;
     if (which === 'sala') swSala.rocker.rotation.x = on ? 0.22 : -0.22;
     if (which === 'kitchen') swKitchen.rocker.rotation.x = on ? 0.22 : -0.22;
+    if (which === 'laundry') swLaundry.rocker.rotation.x = on ? 0.22 : -0.22;
     if (which === 'bath') swBath.rocker.rotation.x = on ? 0.22 : -0.22;
     syncLights();
   }
@@ -2455,12 +2658,53 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     room3CurtainPivot.rotation.y = brush * 0.14;
   }
 
-  function setPatioLaundrySway(sway = 0) {
+  function setPatioLaundrySway(sway = 0, brushAmp = 0, brushPhase = 0) {
     for (let i = 0; i < patioLaundryPivots.length; i++) {
       const piv = patioLaundryPivots[i];
       const off = piv.userData.phaseOffset || 0;
-      piv.rotation.z = Math.sin(sway * 1.4 + off) * 0.055;
+      piv.rotation.z = Math.sin(sway * 1.4 + off) * 0.055 + Math.sin(brushPhase + i * 0.5) * brushAmp;
     }
+  }
+
+  function setLaundryClothesSway(amp = 0, phase = 0, focusIdx = 3) {
+    for (let i = 0; i < laundryHangingPivots.length; i++) {
+      const g = laundryHangingPivots[i];
+      const dist = Math.abs(i - focusIdx);
+      const att = Math.max(0.18, 1 - dist * 0.24);
+      g.rotation.x = Math.sin(phase - dist * 0.45) * amp * att;
+    }
+  }
+
+  function setWasherRunning(on = false, timeSec = 0) {
+    if (!on) {
+      washerGroup.position.set(271, 0, 217);
+      washerLedMat.emissiveIntensity = 0.22;
+      return;
+    }
+    const vib = Math.sin(timeSec * 38) * 0.22;
+    washerGroup.position.set(271 + vib * 0.6, 0, 217 + Math.cos(timeSec * 42) * 0.22);
+    washerLedMat.emissiveIntensity = 1.45 + Math.sin(timeSec * 6.5) * 0.85;
+  }
+
+  function setBasketNudge(idx = 0, t = 0) {
+    const b = laundryBaskets[idx];
+    if (!b) return;
+    const tilt = Math.sin(t * Math.PI * 3) * 0.055 * (1 - t);
+    b.rotation.z = tilt;
+  }
+
+  function setTrashLidOpen(t = 0) {
+    const clamped = THREE.MathUtils.clamp(t, 0, 1);
+    trashLidPivot.rotation.x = -clamped * 1.15;
+  }
+
+  function setBateaFaucetOn(on = false, pulse = 0) {
+    bateaWaterStream.visible = !!on;
+    if (on) bateaWaterStream.scale.set(1 + pulse * 0.14, 1, 1 + pulse * 0.14);
+  }
+
+  function setBroomsSway(amp = 0, phase = 0) {
+    broomSwayPivot.rotation.z = Math.sin(phase) * amp;
   }
 
   function setFrontDoorRattle(t = 0) {
@@ -2545,10 +2789,17 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     isVisible: () => visible,
     getLightsState: () => ({ ...lightsOn }),
     setRoomLight,
+    updateZoneLighting,
     setRockerAngle,
     setSalaCurtain,
     setRoom3Curtain,
     setPatioLaundrySway,
+    setLaundryClothesSway,
+    setWasherRunning,
+    setBasketNudge,
+    setTrashLidOpen,
+    setBateaFaucetOn,
+    setBroomsSway,
     setFrontDoorRattle,
     setSunflowersTilt,
     setFridgeOpen,

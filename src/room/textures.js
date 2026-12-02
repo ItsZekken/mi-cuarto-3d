@@ -3394,6 +3394,67 @@ export function makeWovenBasketLatticePBR(baseHex = '#cfc8bc', repX = 10, repY =
   });
 }
 
+// 21. Liminal Overcast Late-Afternoon Sky Dome (Coastal muted blue-silver stratus clouds & hazy horizon)
+export function makeOvercastLiminalSkyTex() {
+  return getCached('overcast_liminal_sky_dome_v1', () => {
+    const w = 1024;
+    const h = 512;
+    const rng = createRng(4099);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+
+    // Vertical overcast gradient: muted slate-blue zenith -> silver stratus mid-sky -> pale warm-grey hazy horizon
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+    skyGrad.addColorStop(0.00, '#8ea1b8');
+    skyGrad.addColorStop(0.22, '#aebccf');
+    skyGrad.addColorStop(0.42, '#ccd4de');
+    skyGrad.addColorStop(0.54, '#dce0e4');
+    skyGrad.addColorStop(0.68, '#d5d4ce');
+    skyGrad.addColorStop(1.00, '#c2c4c2');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Layered soft stratus cloud banks across the upper hemisphere (y = 0..275)
+    for (let i = 0; i < 65; i++) {
+      const cx = rng() * w;
+      const cy = 20 + rng() * 235;
+      const rx = 65 + rng() * 190;
+      const ry = 14 + rng() * 38;
+      const isBright = rng() > 0.42;
+      const alpha = 0.08 + rng() * 0.14;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, ry / rx);
+      const g = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+      g.addColorStop(0, isBright ? `rgba(244,247,251,${alpha})` : `rgba(146,158,174,${alpha * 0.95})`);
+      g.addColorStop(0.6, isBright ? `rgba(232,237,243,${alpha * 0.45})` : `rgba(154,166,180,${alpha * 0.4})`);
+      g.addColorStop(1, 'rgba(200,210,220,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Subtle diffuse sun-glow behind overcast veil in the late-afternoon west sky
+    const sunG = ctx.createRadialGradient(w * 0.28, h * 0.36, 12, w * 0.28, h * 0.36, 220);
+    sunG.addColorStop(0, 'rgba(255,248,234,0.34)');
+    sunG.addColorStop(0.5, 'rgba(242,238,228,0.12)');
+    sunG.addColorStop(1, 'rgba(220,224,228,0)');
+    ctx.fillStyle = sunG;
+    ctx.fillRect(0, 0, w, h);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return tex;
+  });
+}
+
+
 
 
 

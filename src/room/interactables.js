@@ -92,6 +92,18 @@ export function createInteractablesSystem({
   let houseDripTimer = 2.6;
   let houseDripFallT = -1;
   let houseAmbientTick = 0;
+  let houseWasherOn = false;
+  let houseBateaFaucetOn = false;
+  let houseTrashCur = 0;
+  let houseTrashGoal = 0;
+  let houseLaundryClothesAmp = 0;
+  let houseLaundryClothesPhase = 0;
+  let houseLaundryClothesIdx = 2;
+  let housePatioClothesAmp = 0;
+  let housePatioClothesPhase = 0;
+  let houseBroomsAmp = 0;
+  let houseBroomsPhase = 0;
+  const houseBasketNudges = new Map();
 
   let liveScreenAccum = 0;
   let elapsedSec = 0;
@@ -124,6 +136,43 @@ export function createInteractablesSystem({
     return true;
   }
 
+  function hasInteractableAncestor(obj) {
+    let cur = obj;
+    while (cur) {
+      if (cur.userData && cur.userData.interactable) return true;
+      cur = cur.parent;
+    }
+    return false;
+  }
+
+  // Cached flat list of solid masonry walls, ceilings, floors & partitions to block clicks through walls!
+  let cachedOccluders = null;
+  let cachedHallwayVis = null;
+  function getWallOccluders() {
+    const hwVis = !!(arch.hallwayGroup && arch.hallwayGroup.visible);
+    if (cachedOccluders && cachedHallwayVis === hwVis) return cachedOccluders;
+    const list = [];
+    if (arch.shellGroup) {
+      arch.shellGroup.traverse((o) => {
+        if (!o.isMesh || !o.geometry) return;
+        if (o.userData?.isContactShadow || o.userData?.isReflector || o.userData?.isSkyDome) return;
+        if (hasInteractableAncestor(o)) return;
+        const mat = o.material;
+        // Note: bedroom walls use transparent:true for Design-Mode cutaway fade, so only skip truly translucent/glass meshes!
+        if (mat && !Array.isArray(mat) && (mat.opacity < 0.85 || (mat.transmission && mat.transmission > 0.1))) return;
+        list.push(o);
+      });
+    }
+    if (hwVis && arch.hallwayGroup) {
+      arch.hallwayGroup.traverse((o) => {
+        if (o.isMesh && o.userData?.isOccluder) list.push(o);
+      });
+    }
+    cachedOccluders = list;
+    cachedHallwayVis = hwVis;
+    return list;
+  }
+
   function collectRaycastTargets() {
     const targets = [];
     for (let i = 0; i < arch.archInteractables.length; i++) {
@@ -147,6 +196,7 @@ export function createInteractablesSystem({
     let garmentIdx = undefined;
     let shoePairIdx = undefined;
     let pianoMidi = undefined;
+    let basketIdx = undefined;
     while (cur) {
       const ud = cur.userData;
       if (ud) {
@@ -157,10 +207,11 @@ export function createInteractablesSystem({
         if (garmentIdx === undefined && ud.garmentIdx !== undefined) garmentIdx = ud.garmentIdx;
         if (shoePairIdx === undefined && ud.shoePairIdx !== undefined) shoePairIdx = ud.shoePairIdx;
         if (pianoMidi === undefined && ud.pianoMidi !== undefined) pianoMidi = ud.pianoMidi;
+        if (basketIdx === undefined && ud.basketIdx !== undefined) basketIdx = ud.basketIdx;
       }
       cur = cur.parent;
     }
-    return { itemRef, closetLeaf, interactable, interactablePart, garmentIdx, shoePairIdx, pianoMidi };
+    return { itemRef, closetLeaf, interactable, interactablePart, garmentIdx, shoePairIdx, pianoMidi, basketIdx };
   }
 
   function classifyHit(hit, fpState) {
@@ -172,7 +223,8 @@ export function createInteractablesSystem({
       interactablePart,
       garmentIdx,
       shoePairIdx,
-      pianoMidi
+      pianoMidi,
+      basketIdx
     } = findAncestryMeta(hit.object);
     const posture = fpState?.posture || 'STANDING';
     const isInBed = posture === 'LYING_BED' || posture === 'SITTING_BED_EDGE';
@@ -243,9 +295,51 @@ export function createInteractablesSystem({
       };
     }
 
-    // 1B. Liminal rest-of-house interactables
+    // 1B. Liminal rest-of-house interactables (minimalist Spanish 1–2 word cues)
     if (interactable && interactable.startsWith('house_') && dist <= (interactable === 'house_sunflowers' ? 260 : 230)) {
-      return { kind: interactable, label: '', distance: dist, hit };
+      const hLights = arch.house?.getLightsState?.() || {};
+      const HOUSE_LABELS = {
+        house_rocker: 'mecedora · G mecer',
+        house_front_door: 'puerta calle',
+        house_curtain_sala: houseSalaCurtainGoal > 0.5 ? 'cerrar cortina' : 'abrir cortina',
+        house_sunflowers: 'girasoles',
+        house_coffee_table: 'mesa centro',
+        house_switch_sala: hLights.sala ? 'apagar sala' : 'luz sala',
+        house_switch_kitchen: hLights.kitchen ? 'apagar cocina' : 'luz cocina',
+        house_switch_laundry: hLights.laundry ? 'apagar pasillo' : 'luz pasillo',
+        house_switch_bath: hLights.bath ? 'apagar baño' : 'luz baño',
+        house_fridge: houseFridgeGoal > 0.5 ? 'cerrar nevera' : 'abrir nevera',
+        house_stove: houseStoveOn ? 'apagar estufa' : 'estufa',
+        house_kitchen_sink: houseKitchenSinkOn ? 'cerrar llave' : 'llave cocina',
+        house_microwave: 'microondas',
+        house_room2_door: houseRoom2Goal > 0.5 ? 'cerrar cuarto 1' : 'entreabrir cuarto 1',
+        house_bath_door: houseBathDoorGoal > 0.5 ? 'cerrar baño' : 'abrir baño',
+        house_bath_sink: houseBathSinkOn ? 'cerrar llave' : 'lavamanos',
+        house_bath_shower: houseShowerOn ? 'cerrar ducha' : 'ducha',
+        house_shower_door: houseShowerDoorGoal > 0.5 ? 'cerrar acrílico' : 'correr acrílico',
+        house_bath_toilet: 'descargar',
+        house_bath_mirror: 'espejo',
+        house_patio_door: housePatioGoal > 0.5 ? 'cerrar patio' : 'abrir patio',
+        house_room3_curtain: 'cortina cuarto 3',
+        house_washer: houseWasherOn ? 'pausar lavadora' : 'lavadora',
+        house_laundry_basket: 'canasta',
+        house_laundry_clothes: 'ropa colgada',
+        house_patio_clothes: 'ropa patio',
+        house_trash_bin: houseTrashGoal > 0.5 ? 'cerrar basura' : 'caneca basura',
+        house_water_tank: 'tanque agua',
+        house_batea_faucet: houseBateaFaucetOn ? 'cerrar batea' : 'llave batea',
+        house_brooms: 'escobas'
+      };
+      return {
+        kind: interactable,
+        label: HOUSE_LABELS[interactable] ?? '',
+        mobileLabel: interactable === 'house_rocker' ? 'mecedora' : undefined,
+        hasSecondaryMove: interactable === 'house_rocker',
+        garmentIdx,
+        basketIdx,
+        distance: dist,
+        hit
+      };
     }
 
     if (!itemRef) return null;
@@ -406,6 +500,21 @@ export function createInteractablesSystem({
       arch.hallwayGroup.updateMatrixWorld(true);
     }
     raycaster.setFromCamera(ndcVec, camera);
+
+    // 1. Compute nearest solid architectural wall / ceiling / partition hit to block clicks through walls!
+    const occluders = getWallOccluders();
+    const wallHits = raycaster.intersectObjects(occluders, false);
+    let nearestWallDist = 445;
+    for (let i = 0; i < wallHits.length; i++) {
+      const wh = wallHits[i];
+      if (!isObjectHierarchyVisible(wh.object)) continue;
+      if (wh.distance < nearestWallDist) {
+        nearestWallDist = wh.distance;
+        break;
+      }
+    }
+
+    // 2. Raycast against interactables & furniture, rejecting anything behind a solid wall (+2.5 cm grace for flush switches/mirrors)
     const targets = collectRaycastTargets();
     for (let i = 0; i < targets.length; i++) targets[i].updateMatrixWorld(true);
     const hits = raycaster.intersectObjects(targets, true);
@@ -413,10 +522,10 @@ export function createInteractablesSystem({
       const h = hits[i];
       if (!h.object.visible) continue;
       if (h.object.userData?.isContactShadow) continue;
-      if (h.distance > 445) break;
+      if (h.distance > 445 || h.distance > nearestWallDist + 2.5) break;
       const candidate = classifyHit(h, fpState);
       if (candidate) return candidate;
-      // Stop on opaque furniture/door blockers so you can't click through a closed door or wall!
+      // Stop on opaque furniture/door blockers so you can't click through a closed door or piece of furniture!
       if (h.distance < 215 && !h.object.material?.transparent) {
         return null;
       }
@@ -587,6 +696,7 @@ export function createInteractablesSystem({
 
       case 'house_switch_sala':
       case 'house_switch_kitchen':
+      case 'house_switch_laundry':
       case 'house_switch_bath': {
         const house = arch.house;
         if (house) {
@@ -694,6 +804,66 @@ export function createInteractablesSystem({
       case 'house_room3_curtain': {
         houseRoom3BrushAmp = 0.95;
         audio.playCurtainRustle();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_washer': {
+        houseWasherOn = !houseWasherOn;
+        arch.house?.setWasherRunning?.(houseWasherOn, elapsedSec);
+        audio.playUiBeep(houseWasherOn);
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_laundry_basket': {
+        const idx = target.basketIdx ?? 0;
+        houseBasketNudges.set(idx, 0.01);
+        audio.playHollowTap?.();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_laundry_clothes': {
+        houseLaundryClothesAmp = 0.24;
+        houseLaundryClothesIdx = target.garmentIdx ?? 2;
+        audio.playHangerClink();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_patio_clothes': {
+        housePatioClothesAmp = 0.28;
+        audio.playCurtainRustle();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_trash_bin': {
+        const opening = houseTrashGoal < 0.5;
+        houseTrashGoal = opening ? 1 : 0;
+        audio.playHollowTap?.();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_water_tank': {
+        audio.playWaterTankKnock?.();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_batea_faucet': {
+        houseBateaFaucetOn = !houseBateaFaucetOn;
+        arch.house?.setBateaFaucetOn?.(houseBateaFaucetOn, 0);
+        audio.playKeyClick();
+        onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'house_brooms': {
+        houseBroomsAmp = 0.14;
+        audio.playHollowTap?.();
         onVisualChange?.(false);
         return { handled: true };
       }
@@ -1173,17 +1343,20 @@ export function createInteractablesSystem({
       dirty = true;
     });
 
-    // 7. Throttled live PC monitor & 32" TV screen animations (~15 Hz)
-    liveScreenAccum += cdt;
-    if (liveScreenAccum >= 0.066) {
-      liveScreenAccum = 0;
-      const effAudio = Math.max(audioEnergy, audio.getSpeakerPulse?.() || 0);
-      if (desk && desk.updatePcScreen && desk.updatePcScreen(elapsedSec, effAudio)) {
-        dirty = true;
-      }
-      const tv = getItemById('tv');
-      if (tv && tv.updateTvScreen && tv.updateTvScreen(elapsedSec, effAudio)) {
-        dirty = true;
+    // 7. Throttled live PC monitor & 32" TV screen animations (~15 Hz, skipped when player is outside bedroom!)
+    const skipBedroomScreens = !!(fpState && fpState.zone !== 'bedroom' && (fpState.pos.x > 255 || fpState.pos.z > 375));
+    if (!skipBedroomScreens) {
+      liveScreenAccum += cdt;
+      if (liveScreenAccum >= 0.066) {
+        liveScreenAccum = 0;
+        const effAudio = Math.max(audioEnergy, audio.getSpeakerPulse?.() || 0);
+        if (desk && desk.updatePcScreen && desk.updatePcScreen(elapsedSec, effAudio)) {
+          dirty = true;
+        }
+        const tv = getItemById('tv');
+        if (tv && tv.updateTvScreen && tv.updateTvScreen(elapsedSec, effAudio)) {
+          dirty = true;
+        }
       }
     }
 
@@ -1281,6 +1454,55 @@ export function createInteractablesSystem({
         dirty = true;
       }
 
+      // Patio dark-green trash bin lid spring
+      if (Math.abs(houseTrashGoal - houseTrashCur) > 0.002) {
+        houseTrashCur += (houseTrashGoal - houseTrashCur) * (1 - Math.exp(-8.5 * cdt));
+        if (Math.abs(houseTrashGoal - houseTrashCur) < 0.003) houseTrashCur = houseTrashGoal;
+        house.setTrashLidOpen?.(houseTrashCur);
+        dirty = true;
+      }
+
+      // Laundry hallway hanging clothes pendulum wave
+      if (houseLaundryClothesAmp > 0.002) {
+        houseLaundryClothesPhase += cdt * 8.2;
+        houseLaundryClothesAmp *= Math.exp(-2.1 * cdt);
+        if (houseLaundryClothesAmp <= 0.002) houseLaundryClothesAmp = 0;
+        house.setLaundryClothesSway?.(houseLaundryClothesAmp, houseLaundryClothesPhase, houseLaundryClothesIdx);
+        dirty = true;
+      }
+
+      // Patio clotheslines brush sway
+      if (housePatioClothesAmp > 0.002) {
+        housePatioClothesPhase += cdt * 6.5;
+        housePatioClothesAmp *= Math.exp(-1.9 * cdt);
+        if (housePatioClothesAmp <= 0.002) housePatioClothesAmp = 0;
+        const breezeNow = Math.sin(elapsedSec * 0.72) + Math.sin(elapsedSec * 1.35) * 0.35;
+        house.setPatioLaundrySway?.(breezeNow, housePatioClothesAmp, housePatioClothesPhase);
+        dirty = true;
+      }
+
+      // Patio wall brooms & mops sway
+      if (houseBroomsAmp > 0.002) {
+        houseBroomsPhase += cdt * 9.5;
+        houseBroomsAmp *= Math.exp(-2.8 * cdt);
+        if (houseBroomsAmp <= 0.002) houseBroomsAmp = 0;
+        house.setBroomsSway?.(houseBroomsAmp, houseBroomsPhase);
+        dirty = true;
+      }
+
+      // Laundry woven baskets gentle wobble nudge
+      houseBasketNudges.forEach((val, idx) => {
+        const next = val + cdt * 2.6;
+        if (next >= 1) {
+          houseBasketNudges.delete(idx);
+          house.setBasketNudge?.(idx, 0);
+        } else {
+          houseBasketNudges.set(idx, next);
+          house.setBasketNudge?.(idx, next);
+        }
+        dirty = true;
+      });
+
       // Empty rocking chair dampened rocking (when player is NOT seated in it)
       if (fpState?.posture !== 'SEATED_ROCKER' && houseRockerAmp > 0.002) {
         houseRockerPhase += cdt * 2.75;
@@ -1298,7 +1520,7 @@ export function createInteractablesSystem({
         dirty = true;
       }
 
-      // Active stove flame flicker / running water streams
+      // Active stove flame flicker / running water streams / washing machine vibration
       if (houseStoveOn) {
         house.setStoveOn(true, Math.sin(elapsedSec * 24) * 0.5 + 0.5);
         dirty = true;
@@ -1313,6 +1535,14 @@ export function createInteractablesSystem({
       }
       if (houseShowerOn) {
         house.setShowerOn(true, Math.sin(elapsedSec * 22) * 0.5 + 0.5);
+        dirty = true;
+      }
+      if (houseBateaFaucetOn) {
+        house.setBateaFaucetOn?.(true, Math.sin(elapsedSec * 29));
+        dirty = true;
+      }
+      if (houseWasherOn) {
+        house.setWasherRunning?.(true, elapsedSec);
         dirty = true;
       }
 
@@ -1356,7 +1586,7 @@ export function createInteractablesSystem({
         const breeze = Math.sin(elapsedSec * 0.72) + Math.sin(elapsedSec * 1.35) * 0.35;
         house.setSalaCurtain(houseSalaCurtainCur, breeze);
         if (houseRoom3BrushAmp <= 0.004) house.setRoom3Curtain(breeze, 0);
-        house.setPatioLaundrySway(breeze);
+        if (housePatioClothesAmp <= 0.002) house.setPatioLaundrySway(breeze);
       }
     }
 
@@ -1378,6 +1608,8 @@ export function createInteractablesSystem({
       kitchenSinkOn: houseKitchenSinkOn,
       bathSinkOn: houseBathSinkOn,
       showerOn: houseShowerOn,
+      bateaFaucetOn: houseBateaFaucetOn,
+      washerOn: houseWasherOn,
       stoveOn: houseStoveOn
     };
   }

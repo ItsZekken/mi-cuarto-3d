@@ -604,9 +604,9 @@ export function createMirrorPortalSystem({
     return _frustum.intersectsBox(_mirrorBox);
   }
 
-  function renderMainAndMirror(renderer, scene, renderTarget, movableItems) {
+  function renderMainAndMirror(renderer, scene, renderTarget, movableItems, skipMirror = false) {
     vault.syncLinkedMaterials();
-    const camCanSeeMirror = isMirrorVisible(camera);
+    const camCanSeeMirror = !skipMirror && isMirrorVisible(camera);
 
     const prevMirrorVis = mirrorGlass.visible;
     const prevAutoClear = renderer.autoClear;

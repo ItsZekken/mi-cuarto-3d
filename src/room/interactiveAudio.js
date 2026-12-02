@@ -1058,6 +1058,8 @@ export function createInteractiveAudio() {
     kitchenSinkOn = false,
     bathSinkOn = false,
     showerOn = false,
+    bateaFaucetOn = false,
+    washerOn = false,
     dt = 0.016,
     timeSec = 0
   } = {}) {
@@ -1113,29 +1115,40 @@ export function createInteractiveAudio() {
     const spFridge = computeSpatial(x, z, yaw, HOUSE_AUDIO_SOURCES.fridge, 760);
     const bedClosedOcc = (zone === 'bedroom' && bedroomDoorOpen < 0.25) ? 0.32 : 1.0;
     const compScale = compressorRunning ? 1.0 : 0.12;
-    const fGain = (0.004 + spFridge.att * 0.026 * (1 + fridgeOpen * 0.65)) * bedClosedOcc * compScale;
-    const fCut = (135 + spFridge.att * 165 + fridgeOpen * 320) * (bedClosedOcc < 0.5 ? 0.65 : 1.0);
+    let fGain = (0.004 + spFridge.att * 0.026 * (1 + fridgeOpen * 0.65)) * bedClosedOcc * compScale;
+    let fCut = (135 + spFridge.att * 165 + fridgeOpen * 320) * (bedClosedOcc < 0.5 ? 0.65 : 1.0);
+    let fPan = spFridge.pan;
+    if (washerOn) {
+      const spWash = computeSpatial(x, z, yaw, { x: 271, y: 55, z: 217 }, 580);
+      const washPulse = 0.72 + 0.28 * Math.sin(timeSec * 5.2);
+      const wg = spWash.att * 0.052 * washPulse * bedClosedOcc;
+      if (wg > fGain) {
+        fGain = wg;
+        fCut = 185 + spWash.att * 180;
+        fPan = spWash.pan;
+      }
+    }
     hg.fridgeGain.gain.setTargetAtTime(Math.max(0.00005, fGain), now, 0.22);
     hg.fridgeFilter.frequency.setTargetAtTime(fCut, now, 0.22);
-    if (hg.fridgePan) hg.fridgePan.pan.setTargetAtTime(spFridge.pan, now, 0.12);
+    if (hg.fridgePan) hg.fridgePan.pan.setTargetAtTime(fPan, now, 0.12);
 
     // 3. Overcast afternoon exterior air (closest of Sala window or Patio black aluminum door)
     const spWin = computeSpatial(x, z, yaw, HOUSE_AUDIO_SOURCES.salaWindow, 720);
     const spPat = computeSpatial(x, z, yaw, HOUSE_AUDIO_SOURCES.patioDoor, 580);
-    const usePatio = spPat.att > spWin.att;
+    const usePatio = zone === 'patio' || spPat.att > spWin.att;
     const spAir = usePatio ? spPat : spWin;
     const gust = 0.82 + Math.sin(timeSec * 0.42) * 0.14 + Math.sin(timeSec * 0.17) * 0.10;
-    const airBoost = usePatio ? (1 + patioDoorOpen * 0.9) : (1 + salaCurtainOpen * 0.65);
-    const aGain = (0.004 + spAir.att * 0.020 * airBoost) * bedClosedOcc * gust;
+    const airBoost = zone === 'patio' ? 2.25 : (usePatio ? (1 + patioDoorOpen * 0.9) : (1 + salaCurtainOpen * 0.65));
+    const aGain = (0.004 + spAir.att * 0.022 * airBoost) * bedClosedOcc * gust;
     hg.airGain.gain.setTargetAtTime(Math.max(0.00005, aGain), now, 0.25);
-    hg.airFilter.frequency.setTargetAtTime(250 + spAir.att * 210 + (usePatio ? patioDoorOpen * 260 : salaCurtainOpen * 180), now, 0.25);
+    hg.airFilter.frequency.setTargetAtTime(250 + spAir.att * 240 + (zone === 'patio' ? 420 : (usePatio ? patioDoorOpen * 260 : salaCurtainOpen * 180)), now, 0.25);
     if (hg.airPan) hg.airPan.pan.setTargetAtTime(spAir.pan, now, 0.15);
 
     // 4. Concrete-house quiet stillness tone
-    const baseTone = zone === 'bedroom' ? 0.005 : 0.0095;
+    const baseTone = zone === 'bedroom' ? 0.005 : (zone === 'patio' ? 0.0035 : 0.0095);
     hg.toneGain.gain.setTargetAtTime(baseTone, now, 0.35);
 
-    // 5. Active running water stream (kitchen sink / bathroom sink / shower)
+    // 5. Active running water stream (kitchen sink / bathroom sink / shower / patio batea faucet)
     let bestWaterGain = 0.00005;
     let bestWaterPan = 0;
     let bestWaterFreq = 1350;
@@ -1155,6 +1168,12 @@ export function createInteractiveAudio() {
       const occ = (zone !== 'bathroom' && bathDoorOpen < 0.25) ? 0.34 : 1.0;
       const wg = sp.att * 0.115 * occ * bedClosedOcc;
       if (wg > bestWaterGain) { bestWaterGain = wg; bestWaterPan = sp.pan; bestWaterFreq = 1120; }
+    }
+    if (bateaFaucetOn) {
+      const sp = computeSpatial(x, z, yaw, { x: 533, y: 88, z: 383 }, 620);
+      const occ = (zone !== 'patio' && patioDoorOpen < 0.25) ? 0.28 : 1.0;
+      const wg = sp.att * 0.088 * occ * bedClosedOcc;
+      if (wg > bestWaterGain) { bestWaterGain = wg; bestWaterPan = sp.pan; bestWaterFreq = 1480; }
     }
     hg.waterGain.gain.setTargetAtTime(bestWaterGain, now, 0.12);
     hg.waterFilter.frequency.setTargetAtTime(bestWaterFreq, now, 0.14);
@@ -1376,6 +1395,24 @@ export function createInteractiveAudio() {
     osc.stop(now + 0.18);
   }
 
+  function playWaterTankKnock() {
+    if (!ensureAudio() || muted) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(118, now);
+    osc.frequency.exponentialRampToValueAtTime(64, now + 0.22);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.22, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+    osc.connect(g);
+    g.connect(compressor);
+    if (tileReverbSend) g.connect(tileReverbSend);
+    osc.start(now);
+    osc.stop(now + 0.28);
+  }
+
   function silenceHouseAmbience() {
     updateSpatialAmbience({ active: false });
   }
@@ -1432,6 +1469,7 @@ export function createInteractiveAudio() {
     playToiletFlush,
     playHollowTap,
     playMicrowaveBeep,
+    playWaterTankKnock,
     silenceHouseAmbience,
     getCurrentZoneReverb: () => currentZoneReverb,
     silenceLoops

@@ -17,7 +17,7 @@ import {
 // Pure physical proximity gameplay with zero UI bloat.
 // =============================================================================
 
-const PLAYER_RADIUS_CM = 16.5;
+const PLAYER_RADIUS_CM = 15.0;
 const CHAIR_RADIUS_CM = 25.0;
 const EYE_STAND_CM = 154.0;
 const EYE_CROUCH_CM = 92.0;
@@ -26,10 +26,11 @@ const EYE_SEAT_CM = 114.0;
 const PITCH_MIN = -1.28;
 const PITCH_MAX = 1.32;
 
-const WALK_SPEED_CM_S = 78.0;
-const CROUCH_SPEED_CM_S = 44.0;
-const DRAG_CHAIR_SPEED_CM_S = 62.0;
-const CHAIR_SCOOT_SPEED_CM_S = 68.0;
+const WALK_SPEED_CM_S = 96.0;
+const RUN_SPEED_CM_S = 148.0;
+const CROUCH_SPEED_CM_S = 50.0;
+const DRAG_CHAIR_SPEED_CM_S = 70.0;
+const CHAIR_SCOOT_SPEED_CM_S = 76.0;
 
 const MOUSE_SENS_LOCK = 0.00195;
 const DRAG_SENS_X = 0.0040;
@@ -349,6 +350,8 @@ export function createFirstPersonController({
 
   let rockerPhase = 0;
   let currentRockAng = 0;
+  let baseFov = camera ? (camera.fov || 58) : 58;
+  let fovKick = 0;
 
   function getItemById(id) {
     return movableItems.find((m) => m && m.id === id) || null;
@@ -1075,13 +1078,11 @@ export function createFirstPersonController({
       return;
     }
 
-    // Shift: hold to crouch naturally (or toggle flat recline in bed!)
+    // Shift: hold to brisk-walk / jog while standing (or toggle flat recline in bed!)
     if (code === 'ShiftLeft' || code === 'ShiftRight' || key === 'shift') {
       e.preventDefault();
       shiftHeld = true;
-      if (posture === 'STANDING') {
-        setPosture('CROUCHING');
-      } else if (posture === 'LYING_BED' && !e.repeat) {
+      if (posture === 'LYING_BED' && !e.repeat) {
         toggleBedFlat();
       }
       return;
@@ -1168,9 +1169,6 @@ export function createFirstPersonController({
     const key = (e.key || '').toLowerCase();
     if (code === 'ShiftLeft' || code === 'ShiftRight' || key === 'shift' || !e.shiftKey) {
       shiftHeld = !!e.shiftKey;
-      if (!shiftHeld && posture === 'CROUCHING' && !crouchToggled) {
-        setPosture('STANDING');
-      }
     }
     keys.delete(code);
     keys.delete(key);
@@ -1190,7 +1188,6 @@ export function createFirstPersonController({
   function onWindowBlur() {
     keys.clear();
     shiftHeld = false;
-    if (posture === 'CROUCHING' && !crouchToggled) setPosture('STANDING');
     stickX = 0;
     stickZ = 0;
     dragPointerId = null;
@@ -1325,6 +1322,8 @@ export function createFirstPersonController({
     bedAnchor = null;
     roll = 0;
     rockerPhase = 0;
+    baseFov = camera ? (camera.fov || 58) : 58;
+    fovKick = 0;
     posture = 'STANDING';
     eyeHeight = EYE_STAND_CM;
 
@@ -1375,6 +1374,11 @@ export function createFirstPersonController({
       activeChair.setSeatCompression?.(0);
       activeChair.setSwivel?.(0);
     }
+    if (camera && Math.abs(fovKick) > 0.01) {
+      camera.fov = baseFov;
+      camera.updateProjectionMatrix();
+    }
+    fovKick = 0;
     active = false;
     sequence = null;
     keys.clear();
@@ -1523,33 +1527,48 @@ export function createFirstPersonController({
         eyeHeight = goalEye;
       }
 
-      // Natural indoor locomotion with smooth start & crisp small-room stopping
+      // Natural indoor locomotion with Shift brisk-walk, smooth wall-sliding & crisp small-room stopping
+      const isBrisk = posture === 'STANDING' && shiftHeld && inputMag > 0.08;
       const maxSpeed = posture === 'CROUCHING'
         ? CROUCH_SPEED_CM_S
-        : (posture === 'DRAGGING_CHAIR' ? DRAG_CHAIR_SPEED_CM_S : WALK_SPEED_CM_S);
+        : (posture === 'DRAGGING_CHAIR' ? DRAG_CHAIR_SPEED_CM_S : (isBrisk ? RUN_SPEED_CM_S : WALK_SPEED_CM_S));
       const targetVx = (fwdX * fwdIn + rightX * rightIn) * maxSpeed;
       const targetVz = (fwdZ * fwdIn + rightZ * rightIn) * maxSpeed;
-      const accel = inputMag > 0.02 ? 10.5 : 16.0;
+      const accel = inputMag > 0.02 ? 12.5 : 17.5;
       const alpha = 1 - Math.exp(-accel * cdt);
       velX += (targetVx - velX) * alpha;
       velZ += (targetVz - velZ) * alpha;
 
       const curSpeed = Math.hypot(velX, velZ);
       if (curSpeed > 0.5) {
-        const nextX = pos.x + velX * cdt;
-        const nextZ = pos.z + velZ * cdt;
-        const resolved = resolveCollisions(nextX, nextZ, PLAYER_RADIUS_CM, {
-          ignoreChair: posture === 'DRAGGING_CHAIR'
-        });
-        const actualStep = Math.hypot(resolved.x - pos.x, resolved.z - pos.z);
+        const expectedStep = curSpeed * cdt;
+        const colOpts = { ignoreChair: posture === 'DRAGGING_CHAIR' };
+        let resolved = resolveCollisions(pos.x + velX * cdt, pos.z + velZ * cdt, PLAYER_RADIUS_CM, colOpts);
+        let actualStep = Math.hypot(resolved.x - pos.x, resolved.z - pos.z);
+
+        // Smooth wall-sliding: if diagonal step got snagged on a corner/doorframe, test axis-separated slide!
+        if (actualStep < expectedStep * 0.45 && Math.abs(velX) > 2 && Math.abs(velZ) > 2) {
+          const tryX = resolveCollisions(pos.x + velX * cdt, pos.z, PLAYER_RADIUS_CM, colOpts);
+          const tryZ = resolveCollisions(pos.x, pos.z + velZ * cdt, PLAYER_RADIUS_CM, colOpts);
+          const stepX = Math.hypot(tryX.x - pos.x, tryX.z - pos.z);
+          const stepZ = Math.hypot(tryZ.x - pos.x, tryZ.z - pos.z);
+          if (stepX > actualStep && stepX >= stepZ) {
+            resolved = tryX;
+            actualStep = stepX;
+          } else if (stepZ > actualStep) {
+            resolved = tryZ;
+            actualStep = stepZ;
+          }
+        }
+
         pos.x = resolved.x;
         pos.z = resolved.z;
         if (actualStep > 0.01) {
           moved = true;
-          const strideRate = posture === 'CROUCHING' ? 0.092 : 0.112;
+          const strideRate = posture === 'CROUCHING' ? 0.092 : (isBrisk ? 0.104 : 0.112);
           headBobPhase += actualStep * strideRate;
-          bobY = Math.sin(headBobPhase * 2) * (posture === 'CROUCHING' ? 0.55 : 1.05);
-          bobSide = Math.cos(headBobPhase) * 0.36;
+          bobY = Math.sin(headBobPhase * 2) * (posture === 'CROUCHING' ? 0.52 : (isBrisk ? 1.32 : 0.98));
+          bobSide = Math.cos(headBobPhase) * (isBrisk ? 0.44 : 0.34);
 
           const footCycle = Math.floor((headBobPhase + Math.PI * 0.25) / Math.PI);
           if (footCycle !== lastFootstepCycle) {
@@ -1560,6 +1579,18 @@ export function createFirstPersonController({
       } else {
         velX = 0;
         velZ = 0;
+      }
+
+      // Subtle dynamic FOV boost (+2.4 deg) during brisk-walk, returning smoothly to baseFov
+      const goalFovKick = (isBrisk && curSpeed > 85) ? 2.4 : 0.0;
+      if (Math.abs(goalFovKick - fovKick) > 0.02) {
+        fovKick += (goalFovKick - fovKick) * (1 - Math.exp(-7.5 * cdt));
+        if (Math.abs(goalFovKick - fovKick) <= 0.02) fovKick = goalFovKick;
+        if (camera) {
+          camera.fov = baseFov + fovKick;
+          camera.updateProjectionMatrix();
+        }
+        moved = true;
       }
 
       // Dragging / Rolling the chair ahead of you while walking!
