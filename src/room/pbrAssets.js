@@ -14,7 +14,8 @@ import * as THREE from 'three';
  *   is shared across both `aoMap` and `roughnessMap` to cut VRAM & HTTP requests in half.
  */
 
-const PBR_BASE_PATH = './textures/pbr/';
+const BASE_URL = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) || './';
+const PBR_BASE_PATH = `${BASE_URL.endsWith('/') ? BASE_URL : `${BASE_URL}/`}textures/pbr/`;
 const PBR_TEXTURE_CACHE = new Map();
 const PBR_SET_CACHE = new Map();
 const updateListeners = new Set();
