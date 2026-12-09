@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createArticulatedKidAvatar } from './playerBody.js';
+import { H, CEILING_LEDS } from './constants.js';
 
 // -----------------------------------------------------------------------------
 // 1. SHARED GEOMETRY & MATERIAL VAULT + RECURSIVE FIDELITY & MERGE HELPERS
@@ -344,13 +345,6 @@ export function createMirrorPortalSystem({
 }) {
   const mirrorScene = new THREE.Scene();
 
-  // Lightweight interior bounce lights for mirror reflection (0 shadow maps!)
-  const mirrorHemi = new THREE.HemisphereLight('#eef2f8', '#5f6775', 0.62);
-  const mirrorKey = new THREE.DirectionalLight('#fff8ee', 0.48);
-  mirrorKey.position.set(155, 228, 210);
-  mirrorKey.target.position.set(85, 40, 430);
-  mirrorScene.add(mirrorHemi, mirrorKey, mirrorKey.target);
-
   // Reflection transformation across mirrorPlane
   const nx = mirrorNormal.x, ny = mirrorNormal.y, nz = mirrorNormal.z;
   const d = mirrorPlane.constant;
@@ -360,6 +354,31 @@ export function createMirrorPortalSystem({
     -2 * nx * nz,    -2 * ny * nz,      1 - 2 * nz * nz, -2 * d * nz,
     0,                0,                0,                1
   );
+
+  // Physically matched mirrored lighting rig (0 shadow maps, exact reflected world coords & Kelvin colors!)
+  const mirrorHemi = new THREE.HemisphereLight('#fffaf2', '#b8b4ac', 0.48);
+  const mirrorBounceDir = new THREE.DirectionalLight('#fffbf4', 0.20);
+  const reflBounceFrom = new THREE.Vector3(115, 25, 175).applyMatrix4(reflectMatrix);
+  const reflBounceTo = new THREE.Vector3(115, 220, 195).applyMatrix4(reflectMatrix);
+  mirrorBounceDir.position.copy(reflBounceFrom);
+  mirrorBounceDir.target.position.copy(reflBounceTo);
+  mirrorScene.add(mirrorHemi, mirrorBounceDir, mirrorBounceDir.target);
+
+  const mirrorCeilingLights = CEILING_LEDS.map((cfg) => {
+    const p = new THREE.Vector3(cfg.x, H - 18, cfg.z).applyMatrix4(reflectMatrix);
+    const pt = new THREE.PointLight('#fffaf2', 110, 480, 0.85);
+    pt.position.copy(p);
+    mirrorScene.add(pt);
+    return { id: cfg.id, light: pt };
+  });
+
+  const mirrorFloorBounce = new THREE.PointLight('#fffaf2', 44, 310, 0.84);
+  mirrorFloorBounce.position.copy(new THREE.Vector3(115, 76, 175).applyMatrix4(reflectMatrix));
+  mirrorScene.add(mirrorFloorBounce);
+
+  const mirrorClosetBounce = new THREE.PointLight('#fff8ee', 34, 195, 0.88);
+  mirrorClosetBounce.position.copy(new THREE.Vector3(6, 138, 274).applyMatrix4(reflectMatrix));
+  mirrorScene.add(mirrorClosetBounce);
 
   // Clipping plane keeping only points strictly BEHIND the mirror surface
   const mirrorBehindPlane = mirrorPlane.clone().negate();
@@ -428,12 +447,12 @@ export function createMirrorPortalSystem({
   depthResetMesh.frustumCulled = false;
   depthResetScene.add(depthResetMesh);
 
-  // Subtle mirror glass depth tint & delicate bevel edge overlay (stencil == 1)
+  // Subtle realistic silvered-glass reflectance (~94%) & crisp neutral bevel rim (stencil == 1)
   const overlayScene = new THREE.Scene();
   const overlayMat = new THREE.ShaderMaterial({
     uniforms: {
       uOpacity: { value: 1.0 },
-      uBrightness: { value: 0.72 }
+      uBrightness: { value: 0.85 }
     },
     vertexShader: `
       varying vec2 vUv;
@@ -447,14 +466,14 @@ export function createMirrorPortalSystem({
       uniform float uBrightness;
       varying vec2 vUv;
       void main() {
-        float edge = smoothstep(0.0, 0.022, vUv.x) * smoothstep(1.0, 0.978, vUv.x) *
-                     smoothstep(0.0, 0.012, vUv.y) * smoothstep(1.0, 0.988, vUv.y);
+        float edge = smoothstep(0.0, 0.018, vUv.x) * smoothstep(1.0, 0.982, vUv.x) *
+                     smoothstep(0.0, 0.010, vUv.y) * smoothstep(1.0, 0.990, vUv.y);
         float rim = (1.0 - edge);
-        // Realistic silvered-glass absorption tint + subtle brightness-scaled bevel rim
-        vec3 glassDark = vec3(0.03, 0.045, 0.06);
-        vec3 rimTint = vec3(0.76, 0.82, 0.88) * clamp(uBrightness, 0.04, 1.0);
-        vec3 col = mix(glassDark, rimTint, rim * 0.78);
-        float alpha = mix(0.20, 0.14 * clamp(uBrightness, 0.15, 1.0) + 0.08, rim);
+        // Ultra-subtle neutral-glass absorption (~6%) so reflected colors match the real room seamlessly
+        vec3 glassAbsorb = vec3(0.02, 0.024, 0.024);
+        vec3 rimTint = vec3(0.86, 0.86, 0.84) * clamp(uBrightness, 0.04, 1.0);
+        vec3 col = mix(glassAbsorb, rimTint, rim * 0.72);
+        float alpha = mix(0.055, 0.12 * clamp(uBrightness, 0.15, 1.0) + 0.04, rim);
         gl_FragColor = vec4(col, alpha * uOpacity);
       }
     `,
@@ -561,30 +580,91 @@ export function createMirrorPortalSystem({
     mirrorRoot.updateMatrixWorld(true);
   }
 
-  function setMood(mood, ledScale) {
-    const mul = mood === 'noche' ? 0.30 : (mood === 'calido' ? 0.88 : 1.0);
-    const clampedLed = Math.max(0, Math.min(1.5, Number(ledScale) || 0));
-    const dim = Math.max(0.006, 0.006 + clampedLed * 0.78) * mul;
-    if (mood === 'rgb') {
-      mirrorHemi.color.set('#93c5fd');
-      mirrorHemi.groundColor.set('#282563');
-      mirrorKey.color.set('#c4b5fd');
+  const _tmpMirrorCol = new THREE.Color();
+
+  function syncLighting(state = {}) {
+    const mood = state.mood || 'natural';
+    const isNight = mood === 'noche';
+    const inHousePlay = !!state.inHousePlay;
+    const ledScale = Math.max(0, Math.min(1.5, Number(state.ledScale ?? 1.0)));
+    const fixtures = Array.isArray(state.fixtures) ? state.fixtures : [];
+
+    let totalEff = 0;
+    let activeCount = 0;
+    let rSum = 0, gSum = 0, bSum = 0;
+
+    mirrorCeilingLights.forEach((entry, idx) => {
+      const fix = fixtures[idx] || { enabled: ledScale > 0.02, intensity: 1.0, hex: '#fffaf2' };
+      const eff = fix.enabled ? ledScale * (fix.intensity ?? 1.0) : 0;
+      const on = fix.enabled && eff > 0.02;
+      _tmpMirrorCol.set(fix.hex || '#fffaf2');
+      entry.light.color.copy(_tmpMirrorCol);
+      // Calibrated to match the real room's SpotLight + PointLight diffuse luminance (no shadows in mirror, so slightly restrained!)
+      entry.light.intensity = on ? (isNight ? 44 : (inHousePlay ? 96 : 86)) * eff : 0;
+      if (on) {
+        totalEff += eff;
+        activeCount++;
+        rSum += _tmpMirrorCol.r * eff;
+        gSum += _tmpMirrorCol.g * eff;
+        bSum += _tmpMirrorCol.b * eff;
+      }
+    });
+
+    const anyOn = activeCount > 0;
+    const avgEff = anyOn ? totalEff / mirrorCeilingLights.length : 0;
+
+    // Blended active LED color so mirror ambient & bounce match real 2200K..6500K temperature exactly!
+    if (anyOn && totalEff > 0.001) {
+      _tmpMirrorCol.setRGB(rSum / totalEff, gSum / totalEff, bSum / totalEff);
+    } else if (mood === 'rgb') {
+      _tmpMirrorCol.set('#93c5fd');
     } else if (mood === 'calido') {
-      mirrorHemi.color.set('#fde68a');
-      mirrorHemi.groundColor.set('#6e5740');
-      mirrorKey.color.set('#ffdfaa');
-    } else if (mood === 'noche') {
-      mirrorHemi.color.set('#475569');
-      mirrorHemi.groundColor.set('#141c2c');
-      mirrorKey.color.set('#64748b');
+      _tmpMirrorCol.set('#fde68a');
+    } else if (isNight) {
+      _tmpMirrorCol.set('#475569');
     } else {
-      mirrorHemi.color.set('#eef2f8');
-      mirrorHemi.groundColor.set('#646d7a');
-      mirrorKey.color.set('#fff8ee');
+      _tmpMirrorCol.set('#fffaf2');
     }
-    mirrorHemi.intensity = 0.78 * dim;
-    mirrorKey.intensity = 0.62 * dim;
-    overlayMat.uniforms.uBrightness.value = Math.min(1.0, dim * 1.15);
+
+    mirrorFloorBounce.color.copy(_tmpMirrorCol);
+    mirrorFloorBounce.intensity = anyOn ? (isNight ? 16 : (inHousePlay ? 42 : 34)) * avgEff : 0;
+
+    mirrorClosetBounce.color.copy(_tmpMirrorCol);
+    mirrorClosetBounce.intensity = anyOn ? (isNight ? 12 : (inHousePlay ? 32 : 26)) * avgEff : 0;
+
+    if (mood === 'rgb') {
+      mirrorHemi.color.set('#a5b4fc');
+      mirrorHemi.groundColor.set('#2e2568');
+      mirrorBounceDir.color.set('#c4b5fd');
+    } else if (isNight && !anyOn) {
+      mirrorHemi.color.set('#3a4a66');
+      mirrorHemi.groundColor.set('#0e121a');
+      mirrorBounceDir.color.set('#475569');
+    } else {
+      // Warm-neutral matched hemisphere matching the active ceiling LED Kelvin instead of cold blue!
+      mirrorHemi.color.copy(_tmpMirrorCol);
+      mirrorHemi.groundColor.copy(_tmpMirrorCol).multiplyScalar(0.62);
+      mirrorBounceDir.color.copy(_tmpMirrorCol);
+    }
+
+    const baseHemi = isNight ? 0.14 : (mood === 'calido' ? 0.36 : (mood === 'rgb' ? 0.30 : 0.40));
+    const baseDir = isNight ? 0.05 : (mood === 'calido' ? 0.16 : (mood === 'rgb' ? 0.12 : 0.18));
+    if (anyOn) {
+      const scale = Math.min(1.35, 0.35 + 0.65 * avgEff);
+      mirrorHemi.intensity = baseHemi * scale;
+      mirrorBounceDir.intensity = baseDir * scale;
+    } else {
+      // True closed-room darkness in mirror when bedroom LEDs are switched OFF in Play Mode!
+      mirrorHemi.intensity = inHousePlay ? (isNight ? 0.008 : 0.022) : baseHemi * 0.22;
+      mirrorBounceDir.intensity = inHousePlay ? 0.004 : baseDir * 0.20;
+    }
+
+    const visBright = anyOn ? Math.min(1.0, 0.35 + 0.65 * avgEff) : (inHousePlay ? 0.06 : 0.25);
+    overlayMat.uniforms.uBrightness.value = visBright;
+  }
+
+  function setMood(mood, ledScale) {
+    syncLighting({ mood, ledScale });
   }
 
   // Frustum + Mirror Facing Early-Out
@@ -661,6 +741,7 @@ export function createMirrorPortalSystem({
     buildStaticShell,
     markMovablesDirty,
     setMood,
+    syncLighting,
     isMirrorVisible,
     renderMainAndMirror,
     updatePlayerAvatar: mirrorAvatar.update,
