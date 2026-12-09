@@ -365,19 +365,19 @@ export function createMirrorPortalSystem({
   mirrorScene.add(mirrorHemi, mirrorBounceDir, mirrorBounceDir.target);
 
   const mirrorCeilingLights = CEILING_LEDS.map((cfg) => {
-    const p = new THREE.Vector3(cfg.x, H - 18, cfg.z).applyMatrix4(reflectMatrix);
-    const pt = new THREE.PointLight('#fffaf2', 110, 480, 0.85);
+    const p = new THREE.Vector3(cfg.x, H - 22, cfg.id === 'front' ? cfg.z - 14 : cfg.z).applyMatrix4(reflectMatrix);
+    const pt = new THREE.PointLight('#fffaf2', 66, 360, 0.92);
     pt.position.copy(p);
     mirrorScene.add(pt);
     return { id: cfg.id, light: pt };
   });
 
-  const mirrorFloorBounce = new THREE.PointLight('#fffaf2', 44, 310, 0.84);
-  mirrorFloorBounce.position.copy(new THREE.Vector3(115, 76, 175).applyMatrix4(reflectMatrix));
+  const mirrorFloorBounce = new THREE.PointLight('#fffaf2', 22, 230, 1.02);
+  mirrorFloorBounce.position.copy(new THREE.Vector3(115, 118, 168).applyMatrix4(reflectMatrix));
   mirrorScene.add(mirrorFloorBounce);
 
-  const mirrorClosetBounce = new THREE.PointLight('#fff8ee', 34, 195, 0.88);
-  mirrorClosetBounce.position.copy(new THREE.Vector3(6, 138, 274).applyMatrix4(reflectMatrix));
+  const mirrorClosetBounce = new THREE.PointLight('#fff8ee', 18, 145, 1.10);
+  mirrorClosetBounce.position.copy(new THREE.Vector3(-6, 138, 268).applyMatrix4(reflectMatrix));
   mirrorScene.add(mirrorClosetBounce);
 
   // Clipping plane keeping only points strictly BEHIND the mirror surface
@@ -599,8 +599,8 @@ export function createMirrorPortalSystem({
       const on = fix.enabled && eff > 0.02;
       _tmpMirrorCol.set(fix.hex || '#fffaf2');
       entry.light.color.copy(_tmpMirrorCol);
-      // Calibrated to match the real room's SpotLight + PointLight diffuse luminance (no shadows in mirror, so slightly restrained!)
-      entry.light.intensity = on ? (isNight ? 44 : (inHousePlay ? 96 : 86)) * eff : 0;
+      // Calibrated to match the real room's localized SpotLight + PointLight diffuse luminance
+      entry.light.intensity = on ? (isNight ? 36 : (inHousePlay ? 72 : 66)) * eff : 0;
       if (on) {
         totalEff += eff;
         activeCount++;
@@ -627,10 +627,10 @@ export function createMirrorPortalSystem({
     }
 
     mirrorFloorBounce.color.copy(_tmpMirrorCol);
-    mirrorFloorBounce.intensity = anyOn ? (isNight ? 16 : (inHousePlay ? 42 : 34)) * avgEff : 0;
+    mirrorFloorBounce.intensity = anyOn ? (isNight ? 12 : (inHousePlay ? 30 : 22)) * avgEff : 0;
 
     mirrorClosetBounce.color.copy(_tmpMirrorCol);
-    mirrorClosetBounce.intensity = anyOn ? (isNight ? 12 : (inHousePlay ? 32 : 26)) * avgEff : 0;
+    mirrorClosetBounce.intensity = anyOn ? (isNight ? 10 : (inHousePlay ? 24 : 18)) * avgEff : 0;
 
     if (mood === 'rgb') {
       mirrorHemi.color.set('#a5b4fc');
@@ -647,12 +647,13 @@ export function createMirrorPortalSystem({
       mirrorBounceDir.color.copy(_tmpMirrorCol);
     }
 
-    const baseHemi = isNight ? 0.14 : (mood === 'calido' ? 0.36 : (mood === 'rgb' ? 0.30 : 0.40));
-    const baseDir = isNight ? 0.05 : (mood === 'calido' ? 0.16 : (mood === 'rgb' ? 0.12 : 0.18));
+    const baseHemi = isNight ? 0.10 : (mood === 'calido' ? 0.28 : (mood === 'rgb' ? 0.22 : 0.32));
+    const baseDir = isNight ? 0.04 : (mood === 'calido' ? 0.12 : (mood === 'rgb' ? 0.10 : 0.14));
     if (anyOn) {
-      const scale = Math.min(1.35, 0.35 + 0.65 * avgEff);
-      mirrorHemi.intensity = baseHemi * scale;
-      mirrorBounceDir.intensity = baseDir * scale;
+      const scale = Math.min(1.25, 0.35 + 0.65 * avgEff);
+      // In Play Mode, real room relies on localized lights (global hemi=0.024), so keep mirror hemi subtle too!
+      mirrorHemi.intensity = (inHousePlay ? (isNight ? 0.04 : 0.10) : baseHemi) * scale;
+      mirrorBounceDir.intensity = (inHousePlay ? 0.04 : baseDir) * scale;
     } else {
       // True closed-room darkness in mirror when bedroom LEDs are switched OFF in Play Mode!
       mirrorHemi.intensity = inHousePlay ? (isNight ? 0.008 : 0.022) : baseHemi * 0.22;
