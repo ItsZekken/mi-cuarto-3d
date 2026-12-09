@@ -888,7 +888,7 @@ export function createStudioRenderer(ctx) {
         for (let mi = 0; mi < mats.length; mi++) {
           const m = mats[mi];
           if (!m) continue;
-          const texKeys = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap'];
+          const texKeys = ['map', 'normalMap', 'roughnessMap', 'aoMap', 'metalnessMap', 'emissiveMap'];
           for (let ki = 0; ki < texKeys.length; ki++) {
             const tex = m[texKeys[ki]];
             if (tex && tex.isTexture && !savedAniso.has(tex)) {

@@ -1,4 +1,11 @@
 import * as THREE from 'three';
+import {
+  loadPbrMaterialSet,
+  onPbrTexturesUpdated,
+  getPbrLoadStats
+} from './pbrAssets.js';
+
+export { onPbrTexturesUpdated, getPbrLoadStats };
 
 const TEXTURE_CACHE = new Map();
 
@@ -21,6 +28,7 @@ function getCached(key, builder) {
     if (val.map) val.map.userData = { ...(val.map.userData || {}), shared: true };
     if (val.normalMap) val.normalMap.userData = { ...(val.normalMap.userData || {}), shared: true };
     if (val.roughnessMap) val.roughnessMap.userData = { ...(val.roughnessMap.userData || {}), shared: true };
+    if (val.aoMap) val.aoMap.userData = { ...(val.aoMap.userData || {}), shared: true };
     if (val.bumpMap) val.bumpMap.userData = { ...(val.bumpMap.userData || {}), shared: true };
   }
   TEXTURE_CACHE.set(key, val);
@@ -109,90 +117,17 @@ function makeColorTexture(canvas, repeatX = 1, repeatY = 1) {
   return tex;
 }
 
-// 1. White Satin-Porcelain Floor Tiles (55 x 55 cm)
+// 1. White Satin-Porcelain Floor Tiles (55 x 55 cm) — Nano Banana 3 WebP PBR + Packed ORM
 export function makePorcelainTilePBR() {
   return getCached('porcelain_pbr', () => {
-    const size = 512;
-    const rng = createRng(4021);
-    const cDiff = document.createElement('canvas');
-    cDiff.width = cDiff.height = size;
-    const ctx = cDiff.getContext('2d');
-
-    const cHeight = document.createElement('canvas');
-    cHeight.width = cHeight.height = size;
-    const hCtx = cHeight.getContext('2d', { willReadFrequently: true });
-
-    const cRough = document.createElement('canvas');
-    cRough.width = cRough.height = size;
-    const rCtx = cRough.getContext('2d');
-
-    ctx.fillStyle = '#f2f3f0';
-    ctx.fillRect(0, 0, size, size);
-
-    hCtx.fillStyle = '#ececec';
-    hCtx.fillRect(0, 0, size, size);
-
-    // Satin glazed porcelain face roughness (~0.27 -> grayscale ~69)
-    rCtx.fillStyle = '#454545';
-    rCtx.fillRect(0, 0, size, size);
-
-    // Subtle natural ceramic clouding
-    for (let i = 0; i < 64; i++) {
-      const x = rng() * size;
-      const y = rng() * size;
-      const rad = 28 + rng() * 90;
-      const g = ctx.createRadialGradient(x, y, 2, x, y, rad);
-      g.addColorStop(0, i % 2 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(218,220,214,0.18)');
-      g.addColorStop(1, 'rgba(242,243,240,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-
-      const rg = rCtx.createRadialGradient(x, y, 2, x, y, rad);
-      rg.addColorStop(0, i % 2 === 0 ? 'rgba(84,84,84,0.22)' : 'rgba(54,54,54,0.2)');
-      rg.addColorStop(1, 'rgba(69,69,69,0)');
-      rCtx.fillStyle = rg;
-      rCtx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-    }
-
-    // Delicate mineral stone veins
-    ctx.strokeStyle = 'rgba(198,200,194,0.26)';
-    ctx.lineWidth = 1.1;
-    for (let v = 0; v < 7; v++) {
-      ctx.beginPath();
-      let vx = rng() * size;
-      let vy = rng() * size;
-      ctx.moveTo(vx, vy);
-      for (let s = 0; s < 5; s++) {
-        vx += (rng() - 0.35) * 85;
-        vy += (rng() - 0.35) * 85;
-        ctx.lineTo(vx, vy);
-      }
-      ctx.stroke();
-    }
-
-    // Soft beveled edge & 2.5 mm grout line
-    ctx.strokeStyle = '#aeb2ab';
-    ctx.lineWidth = 3.8;
-    ctx.strokeRect(1.9, 1.9, size - 3.8, size - 3.8);
-
-    hCtx.strokeStyle = '#929292';
-    hCtx.lineWidth = 6.2;
-    hCtx.strokeRect(3.1, 3.1, size - 6.2, size - 6.2);
-    hCtx.strokeStyle = '#323232';
-    hCtx.lineWidth = 2.8;
-    hCtx.strokeRect(1.4, 1.4, size - 2.8, size - 2.8);
-
-    rCtx.strokeStyle = '#e4e4e4';
-    rCtx.lineWidth = 4.0;
-    rCtx.strokeRect(2.0, 2.0, size - 4.0, size - 4.0);
-
     const rep = 1 / 55;
-    return {
-      map: makeColorTexture(cDiff, rep, rep),
-      normalMap: heightCanvasToNormalTexture(cHeight, 2.2, rep, rep),
-      roughnessMap: makeLinearDataTexture(cRough, rep, rep),
-      bumpMap: makeLinearDataTexture(cHeight, rep, rep)
-    };
+    return loadPbrMaterialSet('porcelain', {
+      repeatX: rep,
+      repeatY: rep,
+      fallbackColor: '#eceae4',
+      fallbackRoughness: 0.28,
+      priority: 'high'
+    });
   });
 }
 
@@ -251,81 +186,32 @@ export function makePlasterWallPBR(withSubtlePatches = false) {
   });
 }
 
-// 3. Travertine Ceramic Tile for Built-In Cement Closet
+// 3. Travertine Ceramic Tile for Built-In Cement Closet — Nano Banana 3 WebP PBR + Packed ORM
 export function makeTravertinePBR() {
   return getCached('travertine_pbr', () => {
-    const size = 256;
-    const rng = createRng(7712);
-    const cDiff = document.createElement('canvas');
-    cDiff.width = cDiff.height = size;
-    const ctx = cDiff.getContext('2d');
-
-    const cHeight = document.createElement('canvas');
-    cHeight.width = cHeight.height = size;
-    const hCtx = cHeight.getContext('2d', { willReadFrequently: true });
-
-    const cRough = document.createElement('canvas');
-    cRough.width = cRough.height = size;
-    const rCtx = cRough.getContext('2d');
-
-    ctx.fillStyle = '#dfd1bc';
-    ctx.fillRect(0, 0, size, size);
-    hCtx.fillStyle = '#dcdcdc';
-    hCtx.fillRect(0, 0, size, size);
-    rCtx.fillStyle = '#474747';
-    rCtx.fillRect(0, 0, size, size);
-
-    for (let i = 0; i < 65; i++) {
-      const x = rng() * size;
-      const y = rng() * size;
-      const rad = 10 + rng() * 42;
-      const g = ctx.createRadialGradient(x, y, 1, x, y, rad);
-      g.addColorStop(0, i % 2 === 0 ? 'rgba(182,162,132,0.28)' : 'rgba(248,241,229,0.26)');
-      g.addColorStop(1, 'rgba(223,209,188,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-    }
-
-    ctx.strokeStyle = 'rgba(168,146,118,0.25)';
-    ctx.lineWidth = 1.2;
-    hCtx.strokeStyle = 'rgba(185,185,185,0.45)';
-    hCtx.lineWidth = 1.1;
-    for (let y = 8; y < size; y += 12) {
-      ctx.beginPath();
-      hCtx.beginPath();
-      ctx.moveTo(0, y);
-      hCtx.moveTo(0, y);
-      for (let x = 16; x <= size; x += 16) {
-        const yy = y + Math.sin(x * 0.08 + y) * 2.0;
-        ctx.lineTo(x, yy);
-        hCtx.lineTo(x, yy);
-      }
-      ctx.stroke();
-      hCtx.stroke();
-    }
-
-    const drawTileJoints = (context, color, lw) => {
-      context.strokeStyle = color;
-      context.lineWidth = lw;
-      context.strokeRect(1, 1, size / 2 - 2, size / 2 - 2);
-      context.strokeRect(size / 2 + 1, 1, size / 2 - 2, size / 2 - 2);
-      context.strokeRect(1, size / 2 + 1, size / 2 - 2, size / 2 - 2);
-      context.strokeRect(size / 2 + 1, size / 2 + 1, size / 2 - 2, size / 2 - 2);
-    };
-    drawTileJoints(ctx, '#ad9c84', 1.8);
-    drawTileJoints(hCtx, '#525252', 2.2);
-    drawTileJoints(rCtx, '#d8d8d8', 2.4);
-
-    return {
-      map: makeColorTexture(cDiff, 2, 2),
-      normalMap: heightCanvasToNormalTexture(cHeight, 1.8, 2, 2),
-      roughnessMap: makeLinearDataTexture(cRough, 2, 2)
-    };
+    return loadPbrMaterialSet('travertine', {
+      repeatX: 2,
+      repeatY: 2,
+      fallbackColor: '#dfd1bc',
+      fallbackRoughness: 0.34,
+      priority: 'high'
+    });
   });
 }
 
-// 4. Wood / Melamine PBR (Memoized + Pure Float32Array height synthesis)
+// 4. Wood / Melamine PBR (Photorealistic WebP PBR for Cream Bleached-Oak L-Desk + Procedural for custom tints)
 export function makeWoodGrainPBR(baseHex = '#b88b5a', contrast = 0.16, repeatX = 1, repeatY = 1) {
+  if (typeof baseHex === 'string' && baseHex.toLowerCase() === '#eae2cf') {
+    return getCached(`desk_melamine_pbr_${repeatX}_${repeatY}`, () => {
+      return loadPbrMaterialSet('desk_melamine', {
+        repeatX,
+        repeatY,
+        fallbackColor: '#e6decb',
+        fallbackRoughness: 0.28,
+        priority: 'high'
+      });
+    });
+  }
   return getCached(`wood_${baseHex}_${contrast}_${repeatX}_${repeatY}`, () => {
     const size = 256;
     const rng = createRng(8842);
@@ -648,60 +534,8 @@ export function makeBedsheetMap(styleKey = 'floral', customHex = '#e8e4dc') {
     }
 
     if (styleKey === 'black_velvet') {
-      // Plush obsidian black crushed-velvet / flannel fleece blanket (new real-world default!)
-      ctx.fillStyle = '#12141a';
-      ctx.fillRect(0, 0, size, size);
-
-      // Organic brushed-velvet pile sheen streaks & soft plush clouding
-      for (let i = 0; i < 110; i++) {
-        const x = rng() * size;
-        const y = rng() * size;
-        const rx = 20 + rng() * 68;
-        const ry = 10 + rng() * 34;
-        const rot = rng() * Math.PI;
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(rot);
-        const g = ctx.createRadialGradient(0, 0, 2, 0, 0, rx);
-        const light = i % 3 !== 0;
-        g.addColorStop(0, light ? 'rgba(54, 62, 76, 0.24)' : 'rgba(4, 5, 8, 0.34)');
-        g.addColorStop(0.55, light ? 'rgba(36, 42, 54, 0.10)' : 'rgba(6, 7, 10, 0.14)');
-        g.addColorStop(1, 'rgba(18, 20, 26, 0)');
-        ctx.scale(1, ry / rx);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(0, 0, rx, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      // Soft directional fleece brush highlights catching grazing light
-      for (let i = 0; i < 48; i++) {
-        const x0 = rng() * size;
-        const y0 = rng() * size;
-        const len = 36 + rng() * 90;
-        const ang = (rng() - 0.5) * 1.4;
-        ctx.strokeStyle = i % 2 === 0 ? 'rgba(68, 76, 92, 0.14)' : 'rgba(4, 5, 8, 0.24)';
-        ctx.lineWidth = 5 + rng() * 14;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.quadraticCurveTo(
-          x0 + Math.cos(ang) * len * 0.5 + (rng() - 0.5) * 18,
-          y0 + Math.sin(ang) * len * 0.5 + (rng() - 0.5) * 18,
-          x0 + Math.cos(ang) * len,
-          y0 + Math.sin(ang) * len
-        );
-        ctx.stroke();
-      }
-
-      // Micro plush pile grain
-      for (let i = 0; i < 900; i++) {
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(72, 82, 98, 0.08)' : 'rgba(0, 0, 0, 0.14)';
-        ctx.fillRect(rng() * size, rng() * size, 1.5 + rng() * 3.5, 1.2 + rng() * 2.5);
-      }
-
-      return makeColorTexture(canvas, 1.35, 1.85);
+      // Plush obsidian black crushed-velvet blanket — Nano Banana 3 WebP PBR
+      return makeBlackVelvetPBR().map;
     }
 
     const solidColors = {
@@ -1984,264 +1818,72 @@ export function makeClosetInteriorPBR(styleKey = 'travertine', color = '#dfd1bc'
 // Calibrated directly to real photographic reference values (AgX / PBR faithful)
 // =============================================================================
 
-// 1. Matte Aged Golden-Ochre Venetian Plaster (Sala/Cocina divider — matched to real photos)
+// 1. Matte Aged Golden-Ochre Venetian Plaster (Sala/Cocina divider — Nano Banana 3 WebP PBR + Burnished ORM)
 export function makeVenetianPlasterOrangePBR(repX = 2.0, repY = 1.6) {
-  return getCached(`venetian_ochre_v2|${repX}|${repY}`, () => {
-    const size = 512;
-    const rng = createRng(7421);
-    const cDiff = document.createElement('canvas');
-    cDiff.width = cDiff.height = size;
-    const ctx = cDiff.getContext('2d');
-
-    const cH = document.createElement('canvas');
-    cH.width = cH.height = size;
-    const hCtx = cH.getContext('2d', { willReadFrequently: true });
-
-    // Realistic muted golden-ochre / honey-mustard plaster base (zero neon saturation)
-    ctx.fillStyle = '#c49d46';
-    ctx.fillRect(0, 0, size, size);
-    hCtx.fillStyle = '#808080';
-    hCtx.fillRect(0, 0, size, size);
-
-    // Broad overlapping two-tone spatula trowel mottling (visual depth, matte faded sheen)
-    for (let i = 0; i < 480; i++) {
-      const x = rng() * size;
-      const y = rng() * size;
-      const rw = 30 + rng() * 88;
-      const rh = 12 + rng() * 34;
-      const ang = (rng() - 0.5) * 1.45;
-      const lighter = rng() > 0.44;
-      const alpha = 0.05 + rng() * 0.09;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(ang);
-      ctx.fillStyle = lighter
-        ? `rgba(222, 192, 114, ${alpha.toFixed(3)})`
-        : `rgba(154, 116, 40, ${alpha.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rw * 0.5, rh * 0.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = lighter ? 'rgba(234,210,142,0.06)' : 'rgba(126,90,28,0.05)';
-      ctx.lineWidth = 1.1;
-      ctx.stroke();
-      ctx.restore();
-
-      const hv = lighter ? 136 : 120;
-      hCtx.save();
-      hCtx.translate(x, y);
-      hCtx.rotate(ang);
-      hCtx.fillStyle = `rgba(${hv},${hv},${hv},0.12)`;
-      hCtx.beginPath();
-      hCtx.ellipse(0, 0, rw * 0.48, rh * 0.48, 0, 0, Math.PI * 2);
-      hCtx.fill();
-      hCtx.restore();
-    }
-
-    // Subtle mineral limewash speckle
-    for (let i = 0; i < 1600; i++) {
-      const x = rng() * size;
-      const y = rng() * size;
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(246,232,196,0.045)' : 'rgba(98,72,22,0.045)';
-      ctx.fillRect(x, y, 1.5, 1.5);
-    }
-
-    return {
-      map: makeColorTexture(cDiff, repX, repY),
-      normalMap: heightCanvasToNormalTexture(cH, 0.42, repX, repY)
-    };
+  return getCached(`venetian_ochre_v3|${repX}|${repY}`, () => {
+    return loadPbrMaterialSet('venetian_ochre', {
+      repeatX: repX,
+      repeatY: repY,
+      fallbackColor: '#c99d3b',
+      fallbackRoughness: 0.72,
+      priority: 'low'
+    });
   });
 }
 
-// 2. Vertical Kitchen Ceramic Wall Tiles (25 cm wide x 40 cm tall — warm pale stone grey)
+// 2. Vertical Kitchen Ceramic Wall Tiles (Exact 2x2 28x40 cm grid — Nano Banana 3 WebP PBR + Packed ORM)
 export function makeKitchenTilePBR(repX = 4, repY = 3) {
-  return getCached(`kitchen_tile_28x40_v3|${repX}|${repY}`, () => {
-    const w = 512;
-    const h = 512;
-    const rng = createRng(8812);
-    const cDiff = document.createElement('canvas');
-    cDiff.width = w;
-    cDiff.height = h;
-    const ctx = cDiff.getContext('2d');
-
-    const cH = document.createElement('canvas');
-    cH.width = w;
-    cH.height = h;
-    const hCtx = cH.getContext('2d', { willReadFrequently: true });
-
-    const cols = 2;
-    const rows = 2;
-    const tw = w / cols;
-    const th = h / rows;
-
-    ctx.fillStyle = '#aba69e'; // fine realistic grout
-    ctx.fillRect(0, 0, w, h);
-    hCtx.fillStyle = '#383838';
-    hCtx.fillRect(0, 0, w, h);
-
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const x = c * tw;
-        const y = r * th;
-        const shade = Math.round((rng() - 0.5) * 5);
-        const cr = 222 + shade;
-        const cg = 220 + shade;
-        const cb = 214 + shade;
-        ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
-        ctx.fillRect(x + 2, y + 2, tw - 4, th - 4);
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x + 2, y + 2, tw - 4, th - 4);
-        ctx.clip();
-        for (let k = 0; k < 4; k++) {
-          const sx = x + rng() * tw;
-          const sy = y + rng() * th;
-          ctx.strokeStyle = k % 2 === 0 ? 'rgba(182,178,170,0.08)' : 'rgba(248,246,242,0.11)';
-          ctx.lineWidth = 10 + rng() * 14;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(sx - 24, sy + 18);
-          ctx.quadraticCurveTo(sx, sy - 6, sx + 28, sy - 20);
-          ctx.stroke();
-        }
-        ctx.restore();
-
-        hCtx.fillStyle = '#e8e8e8';
-        hCtx.fillRect(x + 3, y + 3, tw - 6, th - 6);
-      }
-    }
-
-    return {
-      map: makeColorTexture(cDiff, repX, repY),
-      normalMap: heightCanvasToNormalTexture(cH, 1.2, repX, repY)
-    };
+  return getCached(`kitchen_tile_28x40_v4|${repX}|${repY}`, () => {
+    return loadPbrMaterialSet('kitchen_tile', {
+      repeatX: repX,
+      repeatY: repY,
+      fallbackColor: '#c5c7c4',
+      fallbackRoughness: 0.24,
+      priority: 'low'
+    });
   });
 }
 
-// 3. Horizontal Kitchen Decorative Border Tile (Cenefa 7 cm tall x 30 cm wide — matched to real kitchen photos!)
-//    Alternating crisp terracotta-rust & dark espresso-olive decorative square medallions on warm beige ceramic
+// 3. Horizontal Kitchen Decorative Border Tile (Cenefa — Nano Banana 3 WebP PBR + Packed ORM)
+export function makeKitchenCenefaPBR(repX = 6) {
+  return getCached(`kitchen_cenefa_pbr_v3|${repX}`, () => {
+    return loadPbrMaterialSet('kitchen_cenefa', {
+      repeatX: repX,
+      repeatY: 1,
+      fallbackColor: '#d5c8b4',
+      fallbackRoughness: 0.26,
+      priority: 'low'
+    });
+  });
+}
+
 export function makeKitchenCenefaTex(repX = 6) {
-  return getCached(`kitchen_cenefa_v2|${repX}`, () => {
-    const w = 512;
-    const h = 128;
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext('2d');
+  return makeKitchenCenefaPBR(repX).map;
+}
 
-    ctx.fillStyle = '#d5d0c6';
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle top & bottom grout border
-    ctx.fillStyle = '#9e9990';
-    ctx.fillRect(0, 0, w, 4);
-    ctx.fillRect(0, h - 4, w, 4);
-
-    // 8 crisp alternating square tiles across 512 px (matches the rhythmic square mosaic cenefa in reference photos 3 & 4)
-    const sqCount = 8;
-    const sw = w / sqCount;
-    for (let i = 0; i < sqCount; i++) {
-      const ox = i * sw;
-      ctx.fillStyle = '#b4aea4';
-      ctx.fillRect(ox, 4, 2, h - 8);
-
-      const isAccent = i % 2 === 0;
-      const isTerracotta = i % 4 === 0;
-      const cx = ox + sw * 0.5;
-      const cy = h * 0.5;
-
-      if (isAccent) {
-        // Framed colored tile square (terracotta red-ochre or deep espresso-olive)
-        ctx.fillStyle = isTerracotta ? '#8e402c' : '#3d372f';
-        ctx.fillRect(ox + 9, 18, sw - 18, h - 36);
-
-        // Cream inner hairline border
-        ctx.strokeStyle = '#dfd8cc';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(ox + 14, 23, sw - 28, h - 46);
-
-        // Stylized small domestic flower / diamond center motif
-        ctx.fillStyle = isTerracotta ? '#d8b482' : '#c69952';
-        ctx.beginPath();
-        ctx.arc(cx, cy, 8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = isTerracotta ? '#5e2317' : '#26211c';
-        ctx.beginPath();
-        ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        // Pale warm-stone spacer square with tiny subtle botanical/geometric dot
-        ctx.fillStyle = '#dedad0';
-        ctx.fillRect(ox + 6, 14, sw - 12, h - 28);
-        ctx.fillStyle = '#7c7163';
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - 10);
-        ctx.lineTo(cx + 8, cy);
-        ctx.lineTo(cx, cy + 10);
-        ctx.lineTo(cx - 8, cy);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#dedad0';
-        ctx.beginPath();
-        ctx.arc(cx, cy, 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    return makeColorTexture(c, repX, 1);
+// 4. Antique Olive-Bronze Golden Long-Pile Shag Rug — Nano Banana 3 WebP PBR + Deep Cavity ORM
+export function makeGoldenShagRugPBR() {
+  return getCached('golden_shag_rug_pbr_v3', () => {
+    return loadPbrMaterialSet('golden_shag_rug', {
+      repeatX: 2.8,
+      repeatY: 2.2,
+      fallbackColor: '#86662c',
+      fallbackRoughness: 0.88,
+      priority: 'low'
+    });
   });
 }
 
-// 4. Antique Olive-Bronze Golden Long-Pile Shag Rug (Matched to real photo 1 & 2)
-export function makeGoldenShagRugPBR() {
-  return getCached('golden_shag_rug_pbr_v2', () => {
-    const size = 512;
-    const rng = createRng(5531);
-    const cDiff = document.createElement('canvas');
-    cDiff.width = cDiff.height = size;
-    const ctx = cDiff.getContext('2d');
-
-    const cH = document.createElement('canvas');
-    cH.width = cH.height = size;
-    const hCtx = cH.getContext('2d', { willReadFrequently: true });
-
-    // Deep earthy shadow backing between shaggy yarn tufts
-    ctx.fillStyle = '#4c3a18';
-    ctx.fillRect(0, 0, size, size);
-    hCtx.fillStyle = '#383838';
-    hCtx.fillRect(0, 0, size, size);
-
-    // Desaturated realistic antique-brass / olive-gold / bronze shag yarn strands
-    const strands = ['#785e2a', '#8f7236', '#634c1f', '#a68948', '#523e18', '#b59958', '#6e5624'];
-    for (let i = 0; i < 9200; i++) {
-      const x = rng() * size;
-      const y = rng() * size;
-      const len = 6 + rng() * 13;
-      const ang = rng() * Math.PI * 2;
-      const x2 = x + Math.cos(ang) * len;
-      const y2 = y + Math.sin(ang) * len;
-
-      ctx.strokeStyle = strands[Math.floor(rng() * strands.length)];
-      ctx.lineWidth = 1.2 + rng() * 1.4;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-
-      const hv = Math.round(90 + rng() * 155);
-      hCtx.strokeStyle = `rgb(${hv},${hv},${hv})`;
-      hCtx.lineWidth = 1.7;
-      hCtx.beginPath();
-      hCtx.moveTo(x, y);
-      hCtx.lineTo(x2, y2);
-      hCtx.stroke();
-    }
-
-    return {
-      map: makeColorTexture(cDiff, 2.8, 2.2),
-      normalMap: heightCanvasToNormalTexture(cH, 2.35, 2.8, 2.2)
-    };
+// 4B. Deep Royal-Cobalt Microfiber Velvet Sofa Upholstery — Nano Banana 3 WebP PBR + Packed ORM
+export function makeBlueVelvetSofaPBR(repX = 2.4, repY = 2.4) {
+  return getCached(`blue_velvet_sofa_pbr|${repX}|${repY}`, () => {
+    return loadPbrMaterialSet('blue_velvet_sofa', {
+      repeatX: repX,
+      repeatY: repY,
+      fallbackColor: '#194173',
+      fallbackRoughness: 0.82,
+      priority: 'low'
+    });
   });
 }
 
@@ -2298,216 +1940,38 @@ export function makeWovenCostenaFiberTex() {
   });
 }
 
-// 6. Sunflowers on Cerulean Blue Portrait Painting (Matched directly to reference photo 2! Placed on wall opposite sofa)
-export function makeSunflowersPaintingTex() {
-  return getCached('sunflowers_blue_portrait_v2', () => {
-    const w = 384;
-    const h = 512;
-    const rng = createRng(9904);
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext('2d');
-
-    // Soft painterly cerulean-to-cobalt blue sky background (matched to reference photo 2)
-    const bgGrad = ctx.createRadialGradient(w * 0.45, h * 0.42, 24, w * 0.5, h * 0.5, h * 0.68);
-    bgGrad.addColorStop(0, '#72a8cf');
-    bgGrad.addColorStop(0.42, '#437cb3');
-    bgGrad.addColorStop(0.82, '#295793');
-    bgGrad.addColorStop(1, '#1c3e70');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, w, h);
-
-    // Painterly oil brushwork strokes
-    for (let i = 0; i < 220; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(155, 202, 232, 0.08)' : 'rgba(20, 48, 92, 0.10)';
-      ctx.fillRect(rng() * w, rng() * h, 14 + rng() * 38, 4 + rng() * 9);
-    }
-
-    // Long emerald-olive stems rising from bottom center
-    const stemSpecs = [
-      { x0: 175, y0: 512, cx: 184, cy: 320, x1: 238, y1: 108 },
-      { x0: 158, y0: 512, cx: 145, cy: 400, x1: 128, y1: 318 },
-      { x0: 205, y0: 512, cx: 222, cy: 420, x1: 266, y1: 372 },
-      { x0: 190, y0: 512, cx: 204, cy: 360, x1: 214, y1: 245 }
-    ];
-    stemSpecs.forEach((s) => {
-      ctx.strokeStyle = '#3c6e34';
-      ctx.lineWidth = 9;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(s.x0, s.y0);
-      ctx.quadraticCurveTo(s.cx, s.cy, s.x1, s.y1);
-      ctx.stroke();
-      ctx.strokeStyle = '#609848';
-      ctx.lineWidth = 3;
-      ctx.stroke();
+// 6. Sunflowers on Cerulean Blue Portrait Painting — Nano Banana 3 Museum-Scan WebP PBR (Oil Impasto Normal + ORM)
+export function makeSunflowersPaintingPBR() {
+  return getCached('sunflowers_blue_portrait_pbr_v3', () => {
+    return loadPbrMaterialSet('sunflowers_painting', {
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      fallbackColor: '#4882b4',
+      fallbackRoughness: 0.56,
+      priority: 'low'
     });
-
-    // Broad dark-olive veined sunflower leaves fanning out across center
-    const leaves = [
-      { x: 132, y: 205, rx: 58, ry: 26, rot: -0.68 },
-      { x: 248, y: 215, rx: 64, ry: 28, rot: 0.58 },
-      { x: 185, y: 268, rx: 56, ry: 24, rot: -0.25 },
-      { x: 112, y: 292, rx: 50, ry: 22, rot: -0.82 },
-      { x: 242, y: 295, rx: 54, ry: 23, rot: 0.35 },
-      { x: 162, y: 382, rx: 48, ry: 20, rot: -0.52 },
-      { x: 248, y: 122, rx: 44, ry: 18, rot: 0.42 }
-    ];
-    leaves.forEach((lf) => {
-      ctx.save();
-      ctx.translate(lf.x, lf.y);
-      ctx.rotate(lf.rot);
-      const lg = ctx.createLinearGradient(-lf.rx, 0, lf.rx, 0);
-      lg.addColorStop(0, '#224220');
-      lg.addColorStop(0.55, '#3d6b30');
-      lg.addColorStop(1, '#5d8b42');
-      ctx.fillStyle = lg;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, lf.rx, lf.ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(130, 172, 92, 0.45)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-lf.rx * 0.85, 0);
-      ctx.lineTo(lf.rx * 0.82, 0);
-      ctx.stroke();
-      ctx.restore();
-    });
-
-    const drawSunflower = (cx, cy, rad, isBackView = false) => {
-      const petals = 20;
-      for (let layer = 0; layer < 2; layer++) {
-        for (let i = 0; i < petals; i++) {
-          const a = (i / petals) * Math.PI * 2 + layer * 0.16;
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.rotate(a);
-          ctx.fillStyle = layer === 0
-            ? (i % 2 === 0 ? '#c4861c' : '#d69c24')
-            : (i % 2 === 0 ? '#e5b732' : '#efca46');
-          ctx.beginPath();
-          ctx.ellipse(rad * (layer === 0 ? 0.72 : 0.58), 0, rad * 0.40, rad * 0.14, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-      }
-      if (isBackView) {
-        // Green sepal calyx on the back-turned sunflower (bottom-right in reference photo 2!)
-        ctx.fillStyle = '#385e2a';
-        ctx.beginPath();
-        ctx.arc(cx, cy, rad * 0.44, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#55843c';
-        ctx.beginPath();
-        ctx.arc(cx - 3, cy - 3, rad * 0.28, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        const cg = ctx.createRadialGradient(cx - 5, cy - 5, 3, cx, cy, rad * 0.46);
-        cg.addColorStop(0, '#6a4018');
-        cg.addColorStop(0.55, '#42240c');
-        cg.addColorStop(1, '#241205');
-        ctx.fillStyle = cg;
-        ctx.beginPath();
-        ctx.arc(cx, cy, rad * 0.44, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#cf9528';
-        for (let d = 0; d < 28; d++) {
-          const da = rng() * Math.PI * 2;
-          const dr = rad * (0.20 + rng() * 0.21);
-          ctx.fillRect(cx + Math.cos(da) * dr, cy + Math.sin(da) * dr, 2.4, 2.4);
-        }
-      }
-    };
-
-    // Three signature blooms from reference photo 2: top main bloom, mid-left tilted bloom, lower-right back-turned bloom
-    drawSunflower(234, 98, 66, false);
-    drawSunflower(126, 320, 62, false);
-    drawSunflower(268, 372, 46, true);
-
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    return t;
   });
 }
 
-// 7. Modern 3-Panel Abstract Curved Painting (Matched directly to reference photo 1 — wall behind blue sofa!)
-export function makeModernAbstractPaintingTex() {
-  return getCached('modern_abstract_3panel_v1', () => {
-    const w = 640;
-    const h = 420;
-    const rng = createRng(4117);
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext('2d');
+export function makeSunflowersPaintingTex() {
+  return makeSunflowersPaintingPBR().map;
+}
 
-    // Warm ochre/cream painterly underpainting
-    const baseG = ctx.createLinearGradient(0, 0, w, h);
-    baseG.addColorStop(0, '#c88c24');
-    baseG.addColorStop(0.45, '#d2b23e');
-    baseG.addColorStop(1, '#7c8234');
-    ctx.fillStyle = baseG;
-    ctx.fillRect(0, 0, w, h);
-
-    // Sweeping overlapping abstract color ribbons (matching the curves in photo 1)
-    const ribbons = [
-      { pts: [[-20, 40], [180, 120], [420, 260], [660, 390]], w: 120, col: '#c4461d' },
-      { pts: [[-20, 140], [220, 60], [460, 110], [660, 240]], w: 110, col: '#d89a22' },
-      { pts: [[-20, 340], [160, 190], [360, 220], [560, 440]], w: 135, col: '#e2d7b4' },
-      { pts: [[80, 440], [210, 260], [370, 80], [520, -20]], w: 98, col: '#b83222' },
-      { pts: [[180, 430], [310, 280], [460, 160], [650, 80]], w: 96, col: '#4e7834' },
-      { pts: [[-10, 240], [150, 280], [310, 360], [490, 440]], w: 112, col: '#9c7d28' },
-      { pts: [[240, -20], [390, 120], [540, 230], [660, 330]], w: 88, col: '#e2b82a' },
-      { pts: [[420, -20], [530, 80], [620, 160], [670, 60]], w: 120, col: '#4a6e32' },
-      { pts: [[-10, 410], [110, 290], [210, 210], [310, 260]], w: 92, col: '#3d6930' }
-    ];
-    ribbons.forEach((rb) => {
-      ctx.save();
-      ctx.strokeStyle = rb.col;
-      ctx.lineWidth = rb.w;
-      ctx.lineCap = 'round';
-      ctx.globalAlpha = 0.84;
-      ctx.beginPath();
-      ctx.moveTo(rb.pts[0][0], rb.pts[0][1]);
-      ctx.bezierCurveTo(
-        rb.pts[1][0], rb.pts[1][1],
-        rb.pts[2][0], rb.pts[2][1],
-        rb.pts[3][0], rb.pts[3][1]
-      );
-      ctx.stroke();
-      ctx.restore();
+// 7. Modern 3-Panel Abstract Curved Painting — Nano Banana 3 Museum-Scan WebP PBR (Impasto + Divider Seam ORM)
+export function makeModernAbstractPaintingPBR() {
+  return getCached('modern_abstract_3panel_pbr_v2', () => {
+    return loadPbrMaterialSet('abstract_triptych', {
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      fallbackColor: '#c88c24',
+      fallbackRoughness: 0.56,
+      priority: 'low'
     });
-
-    // Crisp curved dark geometric dividing arcs (exact signature graphic lines from photo 1!)
-    ctx.strokeStyle = 'rgba(26, 20, 16, 0.85)';
-    ctx.lineWidth = 4.2;
-    const arcs = [
-      [[-10, 250], [190, 95], [430, 10], [650, 80]],
-      [[-10, 90], [210, 20], [420, 145], [650, 350]],
-      [[60, 430], [210, 210], [380, 90], [640, 210]],
-      [[190, -10], [270, 190], [370, 310], [560, 430]],
-      [[-10, 370], [160, 270], [340, 295], [510, 430]]
-    ];
-    arcs.forEach((a) => {
-      ctx.beginPath();
-      ctx.moveTo(a[0][0], a[0][1]);
-      ctx.bezierCurveTo(a[1][0], a[1][1], a[2][0], a[2][1], a[3][0], a[3][1]);
-      ctx.stroke();
-    });
-
-    // Subtle matte acrylic brushwork & canvas grain
-    for (let i = 0; i < 650; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,248,225,0.045)' : 'rgba(24,18,12,0.045)';
-      ctx.fillRect(rng() * w, rng() * h, 8 + rng() * 24, 2 + rng() * 4);
-    }
-
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    return t;
   });
+}
+
+export function makeModernAbstractPaintingTex() {
+  return makeModernAbstractPaintingPBR().map;
 }
 
 // 8. Muted Golden-Ochre Damask/Jacquard Curtain (Matched directly to left edge of photo 2!)
@@ -2568,64 +2032,21 @@ export function makeTranslucentCurtainTex() {
   });
 }
 
-// 9. White & Red Reindeer Throw Pillow Texture (from photo 1!)
-export function makeReindeerPillowTex() {
-  return getCached('reindeer_pillow_tex', () => {
-    const size = 256;
-    const c = document.createElement('canvas');
-    c.width = c.height = size;
-    const ctx = c.getContext('2d');
-
-    ctx.fillStyle = '#e7e4de';
-    ctx.fillRect(0, 0, size, size);
-
-    // Subtle woven cotton grain & crimson bottom decorative band
-    ctx.fillStyle = '#8e2420';
-    ctx.beginPath();
-    ctx.ellipse(size * 0.22, size * 0.96, 68, 34, -0.15, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Stylized festive crimson deer silhouettes & tiny snowflakes
-    const drawDeer = (dx, dy, sc) => {
-      ctx.save();
-      ctx.translate(dx, dy);
-      ctx.scale(sc, sc);
-      ctx.fillStyle = '#992c24';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 18, 8, -0.15, 0, Math.PI * 2);
-      ctx.fill();
-      // Neck + head
-      ctx.fillRect(10, -18, 5, 16);
-      ctx.beginPath();
-      ctx.ellipse(16, -20, 7, 4, 0.1, 0, Math.PI * 2);
-      ctx.fill();
-      // Legs & antlers
-      ctx.strokeStyle = '#992c24';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(-12, 4); ctx.lineTo(-18, 22);
-      ctx.moveTo(-6, 5); ctx.lineTo(-4, 22);
-      ctx.moveTo(10, 4); ctx.lineTo(15, 22);
-      ctx.moveTo(14, -22); ctx.lineTo(12, -32); ctx.lineTo(18, -36);
-      ctx.stroke();
-      ctx.restore();
-    };
-    drawDeer(96, 132, 1.15);
-    drawDeer(174, 146, 0.92);
-
-    // Scattered tiny snowflakes/stars
-    const rng = createRng(1225);
-    ctx.fillStyle = '#b43a30';
-    for (let i = 0; i < 48; i++) {
-      ctx.beginPath();
-      ctx.arc(rng() * size, rng() * size, 1.4 + rng() * 2.0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
+// 9. White & Red Reindeer Throw Pillow Texture — Perspective-Rectified Real Photo WebP PBR
+export function makeReindeerPillowPBR() {
+  return getCached('reindeer_pillow_pbr_v2', () => {
+    return loadPbrMaterialSet('reindeer_pillow', {
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      fallbackColor: '#ece9e4',
+      hasOrm: false,
+      priority: 'low'
+    });
   });
+}
+
+export function makeReindeerPillowTex() {
+  return makeReindeerPillowPBR().map;
 }
 
 // 10. Large-Format 60x60 cm Glossy Ivory-Cream Porcelain House Floor Tiles (Matched to all 4 room photos)
@@ -2709,107 +2130,38 @@ export function makeContactShadowTex() {
   });
 }
 
-// 12. Crushed Black Velvet / Fleece Normal Map (organic tileable multi-octave plush billows, zero periodic stripes!)
-export function makeVelvetFleeceNormalMap() {
-  return getCached('velvet_fleece_normal', () => {
-    const size = 256;
-    const rng = createRng(9182);
-
-    function makeTileNoise(gridN) {
-      const g = new Float32Array(gridN * gridN);
-      for (let i = 0; i < g.length; i++) g[i] = rng();
-      return (u, v) => {
-        const fx = u * gridN;
-        const fy = v * gridN;
-        const x0 = Math.floor(fx) % gridN;
-        const y0 = Math.floor(fy) % gridN;
-        const x1 = (x0 + 1) % gridN;
-        const y1 = (y0 + 1) % gridN;
-        const tx = fx - Math.floor(fx);
-        const ty = fy - Math.floor(fy);
-        const sx = tx * tx * (3 - 2 * tx);
-        const sy = ty * ty * (3 - 2 * ty);
-        const a = g[y0 * gridN + x0];
-        const b = g[y0 * gridN + x1];
-        const c = g[y1 * gridN + x0];
-        const d = g[y1 * gridN + x1];
-        return (a * (1 - sx) + b * sx) * (1 - sy) + (c * (1 - sx) + d * sx) * sy;
-      };
-    }
-
-    const n4  = makeTileNoise(4);
-    const n8  = makeTileNoise(8);
-    const n16 = makeTileNoise(16);
-    const n32 = makeTileNoise(32);
-
-    const gray = new Float32Array(size * size);
-    const inv = 1 / size;
-
-    for (let y = 0; y < size; y++) {
-      const row = y * size;
-      const v = y * inv;
-      for (let x = 0; x < size; x++) {
-        const u = x * inv;
-        // Domain-warped organic crushed velvet folds
-        const wu = (u + (n4(u, v) - 0.5) * 0.14 + 1) % 1;
-        const wv = (v + (n4((u + 0.37) % 1, (v + 0.61) % 1) - 0.5) * 0.14 + 1) % 1;
-        const fbm =
-          n4(wu, wv) * 0.42 +
-          n8(wu, wv) * 0.28 +
-          n16(wu, wv) * 0.18 +
-          n32(u, v) * 0.08 +
-          rng() * 0.04;
-        gray[row + x] = clamp01(fbm);
-      }
-    }
-    return grayBufferToNormalTexture(gray, size, size, 1.35, 1.5, 2.0);
+// 12. Crushed Black Velvet / Fleece PBR — Nano Banana 3 WebP PBR (Organic Nap Normal + Brushed Sheen ORM)
+export function makeBlackVelvetPBR() {
+  return getCached('black_velvet_pbr_v2', () => {
+    return loadPbrMaterialSet('black_velvet', {
+      repeatX: 1.35,
+      repeatY: 1.85,
+      fallbackColor: '#161921',
+      fallbackRoughness: 0.78,
+      priority: 'high'
+    });
   });
 }
 
-// 13. Black Microfiber Satin-Striped Pillowcase Texture (matches real bed pillows!)
-export function makeBlackStripePillowMap() {
-  return getCached('pillow_black_stripes', () => {
-    const size = 512;
-    const c = document.createElement('canvas');
-    c.width = c.height = size;
-    const ctx = c.getContext('2d');
-    const rng = createRng(2149);
+export function makeVelvetFleeceNormalMap() {
+  return makeBlackVelvetPBR().normalMap;
+}
 
-    ctx.fillStyle = '#15171d';
-    ctx.fillRect(0, 0, size, size);
-
-    // Classic hotel-style alternating satin & matte black vertical bands
-    const stripeW = 24;
-    for (let x = 0; x < size; x += stripeW * 2) {
-      const grad = ctx.createLinearGradient(x, 0, x + stripeW, 0);
-      grad.addColorStop(0.0, '#191c24');
-      grad.addColorStop(0.25, '#262b36');
-      grad.addColorStop(0.5, '#2d3340');
-      grad.addColorStop(0.75, '#242934');
-      grad.addColorStop(1.0, '#181b22');
-      ctx.fillStyle = grad;
-      ctx.fillRect(x, 0, stripeW, size);
-
-      // Subtle hairline stitch/weave transition
-      ctx.fillStyle = 'rgba(8, 9, 12, 0.35)';
-      ctx.fillRect(x, 0, 1.2, size);
-      ctx.fillRect(x + stripeW, 0, 1.2, size);
-    }
-
-    // Subtle fabric crease clouding
-    for (let i = 0; i < 28; i++) {
-      const cx = rng() * size;
-      const cy = rng() * size;
-      const rad = 32 + rng() * 76;
-      const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
-      g.addColorStop(0, i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.12)');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
-    }
-
-    return makeColorTexture(c, 1.6, 1.1);
+// 13. Black Microfiber Satin-Striped Pillowcase PBR — Nano Banana 3 WebP PBR (Alternating Satin/Matte ORM)
+export function makeBlackStripePillowPBR() {
+  return getCached('pillow_black_stripes_pbr_v2', () => {
+    return loadPbrMaterialSet('black_stripe_pillow', {
+      repeatX: 1.5,
+      repeatY: 1.1,
+      fallbackColor: '#1b1e26',
+      fallbackRoughness: 0.56,
+      priority: 'high'
+    });
   });
+}
+
+export function makeBlackStripePillowMap() {
+  return makeBlackStripePillowPBR().map;
 }
 
 // 14. Spider-Man Throw Pillow Texture (crimson red, radial black web & halftone-mesh iconic eyes!)

@@ -20,7 +20,7 @@ import {
   computeBoxWallClearances
 } from './room/constants.js';
 import { buildRoomArchitecture } from './room/architecture.js';
-import { makeWoodGrainPBR } from './room/textures.js';
+import { makeWoodGrainPBR, onPbrTexturesUpdated, getPbrLoadStats } from './room/textures.js';
 import {
   createMaterialVault,
   applyFidelityRecursive,
@@ -360,6 +360,10 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     }
   }
 
+  onPbrTexturesUpdated((isHero) => {
+    requestRender(6, false, isHero);
+  });
+
   // ===========================================================================
   // 5. MOVABLE ITEM REGISTRY, CORE FURNITURE & CATALOG SPAWNER
   // ===========================================================================
@@ -408,7 +412,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
   // External Custom Items Registry (Antigravity URL-scraped items via custom_items.js)
   const customCatalogItems = [];
   let catalogReady = false;
-  window.ROOM_SANDBOX_API = { THREE, makeWoodGrainPBR, makeRoundedRectShape };
+  window.ROOM_SANDBOX_API = { THREE, makeWoodGrainPBR, makeRoundedRectShape, getPbrLoadStats };
   window.registerRoomCustomItems = function (list) {
     if (!Array.isArray(list)) return;
     list.forEach((entry) => {

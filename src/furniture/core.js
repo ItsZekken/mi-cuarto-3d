@@ -5,8 +5,8 @@ import {
   makeBedsheetMap,
   getFabricWeaveNormalMap,
   makeQuiltedDuvetNormalMap,
-  makeVelvetFleeceNormalMap,
-  makeBlackStripePillowMap,
+  makeBlackVelvetPBR,
+  makeBlackStripePillowPBR,
   makeSpidermanPillowTexture,
   makeBehringerTopTexture,
   makeWoodGrainPBR,
@@ -121,11 +121,14 @@ export function createCoreFurniture(registerMovable) {
   const monitorSecondaryTex = makeMonitorScreenTexture('secondary');
   const monitorUltrawideTex = makeMonitorScreenTexture('ultrawide');
   const chairMeshTex = makeChairMeshTexture();
-  const deskWoodPBR = makeWoodGrainPBR('#eae2cf', 0.06, 2, 2);
+  // L-desk uses ExtrudeGeometry with UVs in centimeters (~82 x 160 cm) -> 1/65 tiles every 65 cm
+  const deskWoodPBR = makeWoodGrainPBR('#eae2cf', 0.06, 1 / 65, 1 / 65);
   const fabricNormal = getFabricWeaveNormalMap();
   const duvetNormal = makeQuiltedDuvetNormalMap();
-  const velvetNormal = makeVelvetFleeceNormalMap();
-  const blackStripePillowTex = makeBlackStripePillowMap();
+  const blackVelvetPBR = makeBlackVelvetPBR();
+  const velvetNormal = blackVelvetPBR.normalMap;
+  const blackStripePBR = makeBlackStripePillowPBR();
+  const blackStripePillowTex = blackStripePBR.map;
   const spidermanPillowTex = makeSpidermanPillowTexture();
   const behringerTopTex = makeBehringerTopTexture();
 
@@ -177,8 +180,11 @@ export function createCoreFurniture(registerMovable) {
       color: '#ffffff',
       map: deskWoodPBR.map,
       normalMap: deskWoodPBR.normalMap,
-      normalScale: new THREE.Vector2(0.18, 0.18),
-      roughness: 0.24,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      roughnessMap: deskWoodPBR.roughnessMap || null,
+      aoMap: deskWoodPBR.aoMap || null,
+      aoMapIntensity: 0.35,
+      roughness: deskWoodPBR.roughnessMap ? 1.0 : 0.24,
       metalness: 0.03,
       clearcoat: 0.22,
       clearcoatRoughness: 0.28,
@@ -2030,13 +2036,16 @@ export function createCoreFurniture(registerMovable) {
     }
     matGeo.computeVertexNormals();
 
-    const blackVelvetMap = makeBedsheetMap('black_velvet');
+    const blackVelvetMap = blackVelvetPBR.map;
 
     const sheetMat = new THREE.MeshPhysicalMaterial({
       map: blackVelvetMap,
       normalMap: velvetNormal,
-      normalScale: new THREE.Vector2(0.75, 0.75),
-      roughness: 0.78,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: blackVelvetPBR.roughnessMap || null,
+      aoMap: blackVelvetPBR.aoMap || null,
+      aoMapIntensity: 0.60,
+      roughness: 1.0,
       sheen: 1.0,
       sheenRoughness: 0.52,
       sheenColor: new THREE.Color('#5a6578'),
@@ -2054,9 +2063,12 @@ export function createCoreFurniture(registerMovable) {
     const pillowMat = new THREE.MeshPhysicalMaterial({
       color: '#ffffff',
       map: blackStripePillowTex,
-      normalMap: fabricNormal,
-      normalScale: new THREE.Vector2(0.35, 0.35),
-      roughness: 0.56,
+      normalMap: blackStripePBR.normalMap || fabricNormal,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: blackStripePBR.roughnessMap || null,
+      aoMap: blackStripePBR.aoMap || null,
+      aoMapIntensity: 0.38,
+      roughness: 1.0,
       sheen: 0.72,
       sheenRoughness: 0.55,
       sheenColor: new THREE.Color('#64748b'),
@@ -2187,11 +2199,14 @@ export function createCoreFurniture(registerMovable) {
       color: '#cfd4de',
       map: blackVelvetMap,
       normalMap: velvetNormal,
-      normalScale: new THREE.Vector2(0.75, 0.75),
-      roughness: 0.84,
-      sheen: 0.72,
-      sheenRoughness: 0.62,
-      sheenColor: new THREE.Color('#343b49'),
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: blackVelvetPBR.roughnessMap || null,
+      aoMap: blackVelvetPBR.aoMap || null,
+      aoMapIntensity: 0.62,
+      roughness: 1.0,
+      sheen: 0.78,
+      sheenRoughness: 0.58,
+      sheenColor: new THREE.Color('#3c4454'),
       envMapIntensity: 0.42
     });
     duvetMat.userData.dynamicMaterial = true;
@@ -2338,11 +2353,14 @@ export function createCoreFurniture(registerMovable) {
       const isVelvet = styleKey === 'black_velvet';
       sheetMat.color.set(isVelvet ? '#cfd4de' : '#ffffff');
       sheetMat.normalMap = isVelvet ? velvetNormal : fabricNormal;
-      sheetMat.normalScale.set(isVelvet ? 0.65 : 0.45, isVelvet ? 0.65 : 0.45);
-      sheetMat.roughness = isVelvet ? 0.84 : 0.86;
-      sheetMat.sheen = isVelvet ? 0.72 : 0.82;
-      sheetMat.sheenRoughness = isVelvet ? 0.62 : 0.72;
-      sheetMat.sheenColor.set(isVelvet ? '#343b49' : '#ffffff');
+      sheetMat.normalScale.set(isVelvet ? 0.85 : 0.45, isVelvet ? 0.85 : 0.45);
+      sheetMat.roughnessMap = isVelvet ? (blackVelvetPBR.roughnessMap || null) : null;
+      sheetMat.aoMap = isVelvet ? (blackVelvetPBR.aoMap || null) : null;
+      sheetMat.aoMapIntensity = isVelvet ? 0.60 : 0.0;
+      sheetMat.roughness = isVelvet ? 1.0 : 0.86;
+      sheetMat.sheen = isVelvet ? 0.78 : 0.82;
+      sheetMat.sheenRoughness = isVelvet ? 0.58 : 0.72;
+      sheetMat.sheenColor.set(isVelvet ? '#3c4454' : '#ffffff');
       sheetMat.needsUpdate = true;
     }
 
@@ -2358,17 +2376,23 @@ export function createCoreFurniture(registerMovable) {
           duvetMat.map = blackVelvetMap;
           duvetMat.color.set('#cfd4de');
           duvetMat.normalMap = velvetNormal;
-          duvetMat.normalScale.set(0.75, 0.75);
-          duvetMat.roughness = 0.84;
-          duvetMat.sheen = 0.72;
-          duvetMat.sheenRoughness = 0.62;
-          duvetMat.sheenColor.set('#343b49');
+          duvetMat.normalScale.set(0.85, 0.85);
+          duvetMat.roughnessMap = blackVelvetPBR.roughnessMap || null;
+          duvetMat.aoMap = blackVelvetPBR.aoMap || null;
+          duvetMat.aoMapIntensity = 0.62;
+          duvetMat.roughness = 1.0;
+          duvetMat.sheen = 0.78;
+          duvetMat.sheenRoughness = 0.58;
+          duvetMat.sheenColor.set('#3c4454');
           duvetCuff.visible = false;
         } else {
           duvetMat.map = null;
           duvetMat.color.set(colorOrNone);
           duvetMat.normalMap = duvetNormal;
           duvetMat.normalScale.set(0.55, 0.55);
+          duvetMat.roughnessMap = null;
+          duvetMat.aoMap = null;
+          duvetMat.aoMapIntensity = 0.0;
           duvetMat.roughness = 0.88;
           duvetMat.sheen = 0.78;
           duvetMat.sheenRoughness = 0.75;
@@ -2385,12 +2409,22 @@ export function createCoreFurniture(registerMovable) {
       bedState.pillowColor = color;
       if (color === 'black_stripes') {
         pillowMat.map = blackStripePillowTex;
+        pillowMat.normalMap = blackStripePBR.normalMap || fabricNormal;
+        pillowMat.normalScale.set(0.45, 0.45);
+        pillowMat.roughnessMap = blackStripePBR.roughnessMap || null;
+        pillowMat.aoMap = blackStripePBR.aoMap || null;
+        pillowMat.aoMapIntensity = 0.38;
         pillowMat.color.set('#ffffff');
-        pillowMat.roughness = 0.56;
+        pillowMat.roughness = 1.0;
         pillowMat.sheen = 0.72;
         pillowMat.sheenColor.set('#64748b');
       } else {
         pillowMat.map = null;
+        pillowMat.normalMap = fabricNormal;
+        pillowMat.normalScale.set(0.35, 0.35);
+        pillowMat.roughnessMap = null;
+        pillowMat.aoMap = null;
+        pillowMat.aoMapIntensity = 0.0;
         pillowMat.color.set(color);
         pillowMat.roughness = 0.88;
         pillowMat.sheen = 0.85;

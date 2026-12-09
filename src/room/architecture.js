@@ -113,9 +113,11 @@ export function buildRoomArchitecture(scene, camera) {
   const matFloor = new THREE.MeshPhysicalMaterial({
     map: floorPBR.map,
     normalMap: floorPBR.normalMap,
-    normalScale: new THREE.Vector2(0.45, 0.45),
+    normalScale: new THREE.Vector2(0.52, 0.52),
     roughnessMap: floorPBR.roughnessMap,
-    roughness: 0.85,
+    aoMap: floorPBR.aoMap || null,
+    aoMapIntensity: 0.55,
+    roughness: 1.0,
     metalness: 0.02,
     clearcoat: 0.45,
     clearcoatRoughness: 0.22,
@@ -134,9 +136,11 @@ export function buildRoomArchitecture(scene, camera) {
   const matCeramic = new THREE.MeshPhysicalMaterial({
     map: travertinePBR.map,
     normalMap: travertinePBR.normalMap,
-    normalScale: new THREE.Vector2(0.45, 0.45),
+    normalScale: new THREE.Vector2(0.62, 0.62),
     roughnessMap: travertinePBR.roughnessMap,
-    roughness: 0.85,
+    aoMap: travertinePBR.aoMap || null,
+    aoMapIntensity: 0.65,
+    roughness: 1.0,
     metalness: 0.03,
     clearcoat: 0.28,
     clearcoatRoughness: 0.28,
@@ -2436,8 +2440,11 @@ export function buildRoomArchitecture(scene, camera) {
     matFloor.map = pbr.map;
     matFloor.normalMap = pbr.normalMap;
     matFloor.roughnessMap = pbr.roughnessMap || null;
+    matFloor.aoMap = pbr.aoMap || null;
+    matFloor.aoMapIntensity = pbr.aoMap ? 0.55 : 0.0;
     matFloor.color.set('#ffffff');
     applyFloorQuality();
+    if (pbr.aoMap) matFloor.roughness = 1.0;
     matFloor.needsUpdate = true;
     floorReflDirty = true;
   }
@@ -2448,7 +2455,7 @@ export function buildRoomArchitecture(scene, camera) {
     const isWood = style === 'wood';
     const isWhitewash = style === 'whitewash';
     const cc = photoMode ? (isTrav ? 0.28 : (isWood ? 0.14 : (isWhitewash ? 0.12 : 0.08))) : 0.0;
-    const ns = photoMode ? (isTrav ? 0.45 : (isWood ? 0.34 : (isWhitewash ? 0.26 : 0.24))) : 0.0;
+    const ns = photoMode ? (isTrav ? 0.62 : (isWood ? 0.34 : (isWhitewash ? 0.26 : 0.24))) : 0.0;
 
     matCeramic.clearcoat = cc;
     matCeramic.normalScale.set(ns, ns);
@@ -2470,7 +2477,9 @@ export function buildRoomArchitecture(scene, camera) {
         m.map = pbr.map;
         m.normalMap = pbr.normalMap;
         m.roughnessMap = pbr.roughnessMap;
-        m.roughness = 0.85;
+        m.aoMap = pbr.aoMap || null;
+        m.aoMapIntensity = pbr.aoMap ? 0.65 : 0.0;
+        m.roughness = pbr.aoMap ? 1.0 : 0.85;
         m.clearcoatRoughness = 0.28;
         m.color.set('#ffffff');
         m.needsUpdate = true;
@@ -2481,6 +2490,7 @@ export function buildRoomArchitecture(scene, camera) {
       matCeramic.map = slabPbr.map;
       matCeramic.normalMap = slabPbr.normalMap;
       matCeramic.roughnessMap = null;
+      matCeramic.aoMap = null;
       matCeramic.roughness = 0.62;
       matCeramic.clearcoatRoughness = 0.44;
       matCeramic.color.set('#ffffff');
@@ -2490,6 +2500,7 @@ export function buildRoomArchitecture(scene, camera) {
         m.map = wallPbr.map;
         m.normalMap = wallPbr.normalMap;
         m.roughnessMap = null;
+        m.aoMap = null;
         m.roughness = 0.62;
         m.clearcoatRoughness = 0.44;
         m.color.set('#ffffff');
@@ -2503,6 +2514,7 @@ export function buildRoomArchitecture(scene, camera) {
         m.map = pbr.map;
         m.normalMap = pbr.normalMap;
         m.roughnessMap = pbr.roughnessMap || null;
+        m.aoMap = pbr.aoMap || null;
         m.roughness = rough;
         m.clearcoatRoughness = ccRough;
         m.color.set('#ffffff');

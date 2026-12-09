@@ -3,13 +3,14 @@ import { H, WALL_T, DOOR_GEOM, HALLWAY_GEOM, ROCKER_SPAWN, HOUSE_LAYOUT } from '
 import {
   makeVenetianPlasterOrangePBR,
   makeKitchenTilePBR,
-  makeKitchenCenefaTex,
+  makeKitchenCenefaPBR,
   makeGoldenShagRugPBR,
+  makeBlueVelvetSofaPBR,
   makeWovenCostenaFiberTex,
-  makeSunflowersPaintingTex,
-  makeModernAbstractPaintingTex,
+  makeSunflowersPaintingPBR,
+  makeModernAbstractPaintingPBR,
   makeTranslucentCurtainTex,
-  makeReindeerPillowTex,
+  makeReindeerPillowPBR,
   makeContactShadowTex,
   getFabricWeaveNormalMap,
   makeStoneFachaletaTilePBR,
@@ -66,13 +67,14 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
   const kitchenTile = makeKitchenTilePBR(1.0, 1.0);
   const stoneFachaleta = makeStoneFachaletaTilePBR(1.0, 1.0);
   const patioBeigeTile = makePatioBeigeTilePBR(1.0, 1.0);
-  const kitchenCenefaTex = makeKitchenCenefaTex(6.0);
+  const kitchenCenefaPBR = makeKitchenCenefaPBR(6.0);
   const goldenRugPBR = makeGoldenShagRugPBR();
+  const blueSofaPBR = makeBlueVelvetSofaPBR(2.4, 2.4);
   const wovenFiber = makeWovenCostenaFiberTex();
-  const sunflowersTex = makeSunflowersPaintingTex();
-  const modernAbstractTex = makeModernAbstractPaintingTex();
+  const sunflowersPBR = makeSunflowersPaintingPBR();
+  const modernAbstractPBR = makeModernAbstractPaintingPBR();
   const curtainTex = makeTranslucentCurtainTex();
-  const reindeerTex = makeReindeerPillowTex();
+  const reindeerPBR = makeReindeerPillowPBR();
   const contactShadowTex = makeContactShadowTex();
 
   const contactShadowMat = new THREE.MeshBasicMaterial({
@@ -106,9 +108,11 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     color: '#ffffff',
     map: floorPBR.map,
     normalMap: floorPBR.normalMap,
-    normalScale: new THREE.Vector2(0.45, 0.45),
+    normalScale: new THREE.Vector2(0.52, 0.52),
     roughnessMap: floorPBR.roughnessMap || null,
-    roughness: 0.85,
+    aoMap: floorPBR.aoMap || null,
+    aoMapIntensity: 0.55,
+    roughness: floorPBR.roughnessMap ? 1.0 : 0.85,
     metalness: 0.02,
     clearcoat: 0.34,
     clearcoatRoughness: 0.32,
@@ -127,13 +131,16 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     clearcoatRoughness: 0.42
   });
 
-  // Matte aged golden-ochre Venetian plaster (lost gloss -> high roughness, subtle 2-tone trowel visual texture)
+  // Burnished golden-ochre Venetian plaster (real spatula sheen variation via ORM roughnessMap + normalMap)
   const venetianOrangeMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     map: venetianOchre.map,
     normalMap: venetianOchre.normalMap,
-    normalScale: new THREE.Vector2(0.18, 0.18),
-    roughness: 0.86,
+    normalScale: new THREE.Vector2(0.36, 0.36),
+    roughnessMap: venetianOchre.roughnessMap || null,
+    aoMap: venetianOchre.aoMap || null,
+    aoMapIntensity: 0.42,
+    roughness: venetianOchre.roughnessMap ? 1.0 : 0.86,
     metalness: 0.0
   });
 
@@ -142,15 +149,23 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     color: '#ffffff',
     map: kitchenTile.map,
     normalMap: kitchenTile.normalMap,
-    normalScale: new THREE.Vector2(0.38, 0.38),
-    roughness: 0.28,
+    normalScale: new THREE.Vector2(0.50, 0.50),
+    roughnessMap: kitchenTile.roughnessMap || null,
+    aoMap: kitchenTile.aoMap || null,
+    aoMapIntensity: 0.55,
+    roughness: kitchenTile.roughnessMap ? 1.0 : 0.28,
     clearcoat: 0.42,
     clearcoatRoughness: 0.20
   });
   const cenefaMat = new THREE.MeshPhysicalMaterial({
     color: '#ffffff',
-    map: kitchenCenefaTex,
-    roughness: 0.26,
+    map: kitchenCenefaPBR.map,
+    normalMap: kitchenCenefaPBR.normalMap,
+    normalScale: new THREE.Vector2(0.48, 0.48),
+    roughnessMap: kitchenCenefaPBR.roughnessMap || null,
+    aoMap: kitchenCenefaPBR.aoMap || null,
+    aoMapIntensity: 0.50,
+    roughness: kitchenCenefaPBR.roughnessMap ? 1.0 : 0.26,
     clearcoat: 0.42
   });
 
@@ -158,8 +173,11 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     color: '#e6eaec',
     map: kitchenTile.map,
     normalMap: kitchenTile.normalMap,
-    normalScale: new THREE.Vector2(0.34, 0.34),
-    roughness: 0.28,
+    normalScale: new THREE.Vector2(0.46, 0.46),
+    roughnessMap: kitchenTile.roughnessMap || null,
+    aoMap: kitchenTile.aoMap || null,
+    aoMapIntensity: 0.50,
+    roughness: kitchenTile.roughnessMap ? 1.0 : 0.28,
     clearcoat: 0.42
   });
 
@@ -173,12 +191,16 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     metalness: 0.02
   });
 
-  // Deep royal-cobalt velvet microfiber sofa (desaturated photographic tone from photos 1, 2, 4)
+  // Deep royal-cobalt velvet microfiber sofa — Nano Banana 3 WebP PBR + Packed ORM
   const blueSofaMat = new THREE.MeshPhysicalMaterial({
-    color: '#194173',
-    normalMap: fabricNormal,
-    normalScale: new THREE.Vector2(0.42, 0.42),
-    roughness: 0.88,
+    color: '#ffffff',
+    map: blueSofaPBR.map,
+    normalMap: blueSofaPBR.normalMap || fabricNormal,
+    normalScale: new THREE.Vector2(0.52, 0.52),
+    roughnessMap: blueSofaPBR.roughnessMap || null,
+    aoMap: blueSofaPBR.aoMap || null,
+    aoMapIntensity: 0.50,
+    roughness: blueSofaPBR.roughnessMap ? 1.0 : 0.88,
     sheen: 0.65,
     sheenColor: new THREE.Color('#3b6fa8'),
     sheenRoughness: 0.68
@@ -676,13 +698,16 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
   tagInteract(salaCurtainGroup, 'house_curtain_sala');
   houseGroup.add(salaCurtainGroup);
 
-  // 4C. Antique Olive-Bronze Golden Long-Pile Shag Rug (Matched to photos 1 & 2)
+  // 4C. Antique Olive-Bronze Golden Long-Pile Shag Rug — Nano Banana 3 WebP PBR + Deep Cavity ORM
   const shagRugMat = new THREE.MeshPhysicalMaterial({
-    color: '#b09658',
+    color: '#ffffff',
     map: goldenRugPBR.map,
     normalMap: goldenRugPBR.normalMap,
-    normalScale: new THREE.Vector2(1.5, 1.5),
-    roughness: 0.96,
+    normalScale: new THREE.Vector2(1.65, 1.65),
+    roughnessMap: goldenRugPBR.roughnessMap || null,
+    aoMap: goldenRugPBR.aoMap || null,
+    aoMapIntensity: 0.82,
+    roughness: goldenRugPBR.roughnessMap ? 1.0 : 0.96,
     sheen: 0.42,
     sheenColor: new THREE.Color('#c8ae6c')
   });
@@ -740,8 +765,10 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
     sheenColor: new THREE.Color('#c89c36')
   });
   const reindeerPillowMat = new THREE.MeshStandardMaterial({
-    map: reindeerTex,
-    roughness: 0.88
+    map: reindeerPBR.map,
+    normalMap: reindeerPBR.normalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 0.86
   });
   const pillowGeo = new THREE.BoxGeometry(34, 32, 10);
   const pMustard1 = new THREE.Mesh(pillowGeo, mustardPillowMat);
@@ -978,7 +1005,15 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
   );
   const modernCanvas = new THREE.Mesh(
     new THREE.PlaneGeometry(mw, mh),
-    new THREE.MeshStandardMaterial({ map: modernAbstractTex, roughness: 0.78 })
+    new THREE.MeshStandardMaterial({
+      map: modernAbstractPBR.map,
+      normalMap: modernAbstractPBR.normalMap,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughnessMap: modernAbstractPBR.roughnessMap || null,
+      aoMap: modernAbstractPBR.aoMap || null,
+      aoMapIntensity: 0.45,
+      roughness: modernAbstractPBR.roughnessMap ? 1.0 : 0.78
+    })
   );
   modernCanvas.position.z = 1.0;
   modernPaintingGroup.add(modernFrame, modernCanvas);
@@ -1022,7 +1057,15 @@ export function buildLiminalHouse(scene, { plasterClean, floorPBR, doorPBR }) {
   const frameFiligree = new THREE.Mesh(mergeStaticGeometries(filigreeParts), filigreeGoldMat);
   const paintingCanvas = new THREE.Mesh(
     new THREE.PlaneGeometry(pw, ph),
-    new THREE.MeshStandardMaterial({ map: sunflowersTex, roughness: 0.78 })
+    new THREE.MeshStandardMaterial({
+      map: sunflowersPBR.map,
+      normalMap: sunflowersPBR.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: sunflowersPBR.roughnessMap || null,
+      aoMap: sunflowersPBR.aoMap || null,
+      aoMapIntensity: 0.45,
+      roughness: sunflowersPBR.roughnessMap ? 1.0 : 0.78
+    })
   );
   paintingCanvas.position.z = 1.1;
   paintingPivot.add(frameOuter, frameFiligree, paintingCanvas);
