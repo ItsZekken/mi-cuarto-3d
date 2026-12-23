@@ -28,6 +28,13 @@ export function createInteractablesSystem({
   let doorGoal = doorCur;
   let doorKnobAnim = 0;
 
+  const builtInClosetCur = {
+    left: arch.closetDoors?.left || 0,
+    right: arch.closetDoors?.right || 0,
+    top: arch.closetDoors?.top || 0
+  };
+  const builtInClosetGoal = { ...builtInClosetCur };
+
   let acOn = false;
   let acTemp = 21;
   let acFlapPhase = 0;
@@ -264,6 +271,33 @@ export function createInteractablesSystem({
 
     if (interactable === 'hallway_art' && dist <= maxReach) {
       return { kind: 'hallway_art', label: 'cuadro', distance: dist, hit };
+    }
+
+    if (interactable === 'closet_door_left' && dist <= 225) {
+      return {
+        kind: 'closet_door_left',
+        label: builtInClosetGoal.left > 0.5 ? 'cerrar puerta izq.' : 'abrir puerta izq.',
+        distance: dist,
+        hit
+      };
+    }
+
+    if (interactable === 'closet_door_right' && dist <= 225) {
+      return {
+        kind: 'closet_door_right',
+        label: builtInClosetGoal.right > 0.5 ? 'cerrar puerta der.' : 'abrir puerta der.',
+        distance: dist,
+        hit
+      };
+    }
+
+    if (interactable === 'closet_door_top' && dist <= 275) {
+      return {
+        kind: 'closet_door_top',
+        label: builtInClosetGoal.top > 0.5 ? 'cerrar maletero' : 'abrir maletero',
+        distance: dist,
+        hit
+      };
     }
 
     if (interactable === 'closet_led' && dist <= maxReach) {
@@ -588,6 +622,28 @@ export function createInteractablesSystem({
         hwArtTilted = !hwArtTilted;
         audio.playRubberTap();
         onVisualChange?.(false);
+        return { handled: true };
+      }
+
+      case 'closet_door_left': {
+        builtInClosetGoal.left = builtInClosetGoal.left > 0.5 ? 0 : 1;
+        audio.playClosetSlide();
+        onVisualChange?.(true);
+        return { handled: true };
+      }
+
+      case 'closet_door_right': {
+        builtInClosetGoal.right = builtInClosetGoal.right > 0.5 ? 0 : 1;
+        audio.playClosetSlide();
+        onVisualChange?.(true);
+        return { handled: true };
+      }
+
+      case 'closet_door_top': {
+        const opening = builtInClosetGoal.top <= 0.5;
+        builtInClosetGoal.top = opening ? 1 : 0;
+        audio.playDoorSwing(opening);
+        onVisualChange?.(true);
         return { handled: true };
       }
 
@@ -1123,6 +1179,22 @@ export function createInteractablesSystem({
     doorGoal = t;
   }
 
+  function syncBuiltInClosetGoals(state = {}) {
+    if (!state || typeof state !== 'object') return;
+    if (state.left !== undefined) {
+      builtInClosetCur.left = state.left;
+      builtInClosetGoal.left = state.left;
+    }
+    if (state.right !== undefined) {
+      builtInClosetCur.right = state.right;
+      builtInClosetGoal.right = state.right;
+    }
+    if (state.top !== undefined) {
+      builtInClosetCur.top = state.top;
+      builtInClosetGoal.top = state.top;
+    }
+  }
+
   // Per-frame smooth spring update; returns true if anything moved visually
   function update(dt, audioEnergy = 0.25, fpState = null) {
     const cdt = Math.min(0.1, Math.max(0.001, dt));
@@ -1150,6 +1222,32 @@ export function createInteractablesSystem({
     if (doorKnobAnim > 0.005) {
       doorKnobAnim = Math.max(0, doorKnobAnim - cdt * 3.8);
       arch.setDoorKnobTurn(Math.sin(doorKnobAnim * Math.PI));
+      dirty = true;
+    }
+
+    // 1B. Built-in natural oak sliding closet doors & top hinged maletero flap
+    let builtInMoved = false;
+    const cdAlpha = 1 - Math.exp(-7.0 * cdt);
+    if (Math.abs(builtInClosetGoal.left - builtInClosetCur.left) > 0.002) {
+      builtInClosetCur.left += (builtInClosetGoal.left - builtInClosetCur.left) * cdAlpha;
+      if (Math.abs(builtInClosetGoal.left - builtInClosetCur.left) < 0.004) builtInClosetCur.left = builtInClosetGoal.left;
+      arch.setClosetDoorLeft?.(builtInClosetCur.left);
+      builtInMoved = true;
+    }
+    if (Math.abs(builtInClosetGoal.right - builtInClosetCur.right) > 0.002) {
+      builtInClosetCur.right += (builtInClosetGoal.right - builtInClosetCur.right) * cdAlpha;
+      if (Math.abs(builtInClosetGoal.right - builtInClosetCur.right) < 0.004) builtInClosetCur.right = builtInClosetGoal.right;
+      arch.setClosetDoorRight?.(builtInClosetCur.right);
+      builtInMoved = true;
+    }
+    if (Math.abs(builtInClosetGoal.top - builtInClosetCur.top) > 0.002) {
+      builtInClosetCur.top += (builtInClosetGoal.top - builtInClosetCur.top) * cdAlpha;
+      if (Math.abs(builtInClosetGoal.top - builtInClosetCur.top) < 0.004) builtInClosetCur.top = builtInClosetGoal.top;
+      arch.setClosetDoorTop?.(builtInClosetCur.top);
+      builtInMoved = true;
+    }
+    if (builtInMoved) {
+      onClosetChanged?.();
       dirty = true;
     }
 
@@ -1620,6 +1718,7 @@ export function createInteractablesSystem({
     trigger,
     update,
     syncDoorGoal,
+    syncBuiltInClosetGoals,
     syncSwitchFromCeilingState,
     playPianoNote,
     setPianoSustain,

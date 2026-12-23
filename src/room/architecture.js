@@ -5,6 +5,7 @@ import {
   makePorcelainTilePBR,
   makePlasterWallPBR,
   makeTravertinePBR,
+  makeClosetOakPBR,
   makeWoodGrainPBR,
   makeDoorPBR,
   makeMabeFrontTexture,
@@ -53,6 +54,7 @@ export function buildRoomArchitecture(scene, camera) {
   const plasterClean = makePlasterWallPBR(false);
   const plasterPatched = makePlasterWallPBR(true);
   const travertinePBR = makeTravertinePBR();
+  const closetOakPBR = makeClosetOakPBR(1, 1);
   const doorPBR = makeDoorPBR();
   const mabeFrontTex = makeMabeFrontTexture();
   const ceilingHaloTex = makeCeilingHaloTexture();
@@ -105,6 +107,7 @@ export function buildRoomArchitecture(scene, camera) {
     closetStyle: 'travertine',
     closetColor: '#dfd1bc',
     closetLed: { enabled: false, color: '#ffd28a' },
+    closetDoors: { left: 0, right: 0, top: 0, visible: true },
     doorColor: '#1b1d22',
     doorOpen: 0
   };
@@ -2206,7 +2209,373 @@ export function buildRoomArchitecture(scene, camera) {
   topLoftBox.receiveShadow = true;
   closetProps.add(topDuffel, topDuffelStraps, topLoftBox);
 
-  // Unified cutaway segment for the entire built-in closet (walls, shelves, LEDs & all detailed contents)
+  // ---------------------------------------------------------------------------
+  // 6C. BUILT-IN NATURAL OAK SLIDING CLOSET DOORS & TOP MALETERO FLAP
+  // Matches real closet carpentry: floor-to-ceiling light natural oak melamine
+  // outer frame, top upward-hinged maletero panel with brushed stainless bar pull,
+  // horizontal-grain upper fascia, dark anodized aluminum tracks, and dual
+  // overlapping sliding leaves (North/Right front track, South/Left rear track)
+  // with vertical black recessed oval finger-pull handles.
+  // ---------------------------------------------------------------------------
+  const closetDoorsGroup = new THREE.Group();
+  closetDoorsGroup.name = 'built_in_closet_doors';
+  shellGroup.add(closetDoorsGroup);
+
+  const closetOakMat = new THREE.MeshPhysicalMaterial({
+    color: '#ffffff',
+    map: closetOakPBR.map,
+    normalMap: closetOakPBR.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: closetOakPBR.roughnessMap,
+    aoMap: closetOakPBR.aoMap || null,
+    aoMapIntensity: closetOakPBR.aoMap ? 0.48 : 0.0,
+    roughness: closetOakPBR.aoMap ? 1.0 : 0.56,
+    metalness: 0.02,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.58,
+    envMapIntensity: 0.40
+  });
+  closetOakMat.userData.dynamicMaterial = true;
+
+  const closetTrackDarkMat = new THREE.MeshStandardMaterial({
+    color: '#1b1d21',
+    roughness: 0.34,
+    metalness: 0.72
+  });
+  closetTrackDarkMat.userData.dynamicMaterial = true;
+
+  const closetShadowRevealMat = new THREE.MeshStandardMaterial({
+    color: '#111216',
+    roughness: 0.88,
+    metalness: 0.08
+  });
+  closetShadowRevealMat.userData.dynamicMaterial = true;
+
+  const closetHandleBezelMat = new THREE.MeshPhysicalMaterial({
+    color: '#14161a',
+    roughness: 0.24,
+    metalness: 0.42,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.24
+  });
+  closetHandleBezelMat.userData.dynamicMaterial = true;
+
+  const closetHandleRimMat = new THREE.MeshStandardMaterial({
+    color: '#8e96a3',
+    roughness: 0.26,
+    metalness: 0.86
+  });
+  closetHandleRimMat.userData.dynamicMaterial = true;
+
+  const closetHandlePocketMat = new THREE.MeshStandardMaterial({
+    color: '#08090c',
+    roughness: 0.94,
+    metalness: 0.05
+  });
+  closetHandlePocketMat.userData.dynamicMaterial = true;
+
+  const closetMaleteroBarMat = new THREE.MeshStandardMaterial({
+    color: '#d8dde4',
+    roughness: 0.22,
+    metalness: 0.92
+  });
+  closetMaleteroBarMat.userData.dynamicMaterial = true;
+
+  // BoxGeometry helper with true-cm UV scaling so vertical/horizontal wood grain matches 1:1 across all panels
+  function makeOakBoxGeo(dx, dy, dz, { horizontalGrain = false, uvOffX = 0, uvOffY = 0 } = {}) {
+    const geo = new THREE.BoxGeometry(dx, dy, dz);
+    const pos = geo.attributes.position;
+    const norm = geo.attributes.normal;
+    const uv = geo.attributes.uv;
+    const tileU = 54.0; // cm per tile across grain
+    const tileV = 84.0; // cm per tile along grain
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i);
+      const py = pos.getY(i);
+      const pz = pos.getZ(i);
+      const ax = Math.abs(norm.getX(i));
+      const ay = Math.abs(norm.getY(i));
+      let u;
+      let v;
+      if (ax > 0.5) {
+        // Front (+X) & back (-X) faces: Z is horizontal, Y is vertical
+        if (horizontalGrain) {
+          u = (py + dy * 0.5) / tileU + uvOffX;
+          v = (pz + dz * 0.5) / tileV + uvOffY;
+        } else {
+          u = (pz + dz * 0.5) / tileU + uvOffX;
+          v = (py + dy * 0.5) / tileV + uvOffY;
+        }
+      } else if (ay > 0.5) {
+        // Top & bottom edges
+        u = (px + dx * 0.5) / tileU + uvOffX;
+        v = (pz + dz * 0.5) / tileV + uvOffY;
+      } else {
+        // Vertical side edges (North/South jamb returns)
+        u = (px + dx * 0.5) / tileU + uvOffX;
+        v = (py + dy * 0.5) / tileV + uvOffY;
+      }
+      uv.setXY(i, u, v);
+    }
+    uv.needsUpdate = true;
+    return geo;
+  }
+
+  // Stadium / vertical pill shape for the recessed oval sliding door handles
+  function makePillShape(width, height) {
+    const r = width * 0.5;
+    const straightHalf = Math.max(0.01, height * 0.5 - r);
+    const s = new THREE.Shape();
+    s.absarc(0, straightHalf, r, 0, Math.PI, false);
+    s.absarc(0, -straightHalf, r, Math.PI, Math.PI * 2, false);
+    s.closePath();
+    return s;
+  }
+
+  // Build reusable vertical recessed oval handle oriented for +X facing sliding doors
+  function buildRecessedOvalHandle(localX, localY, localZ, interactId) {
+    const hGroup = new THREE.Group();
+    hGroup.position.set(localX, localY, localZ);
+
+    const outerBezelGeo = new THREE.ExtrudeGeometry(makePillShape(3.8, 12.6), {
+      depth: 0.14,
+      bevelEnabled: true,
+      bevelSegments: 2,
+      steps: 1,
+      bevelSize: 0.10,
+      bevelThickness: 0.05
+    });
+    outerBezelGeo.rotateY(Math.PI / 2);
+    const outerBezel = new THREE.Mesh(outerBezelGeo, closetHandleBezelMat);
+
+    // Subtle metallic inner ring outline around finger-pull opening
+    const rimShape = makePillShape(2.75, 11.1);
+    const rimHole = makePillShape(2.15, 10.4);
+    rimShape.holes.push(rimHole);
+    const rimGeo = new THREE.ExtrudeGeometry(rimShape, {
+      depth: 0.06,
+      bevelEnabled: false
+    });
+    rimGeo.rotateY(Math.PI / 2);
+    const innerRim = new THREE.Mesh(rimGeo, closetHandleRimMat);
+    innerRim.position.x = 0.17;
+
+    // Deep dark recessed finger-pull well
+    const pocketGeo = new THREE.ExtrudeGeometry(makePillShape(2.2, 10.45), {
+      depth: 0.06,
+      bevelEnabled: false
+    });
+    pocketGeo.rotateY(Math.PI / 2);
+    const pocket = new THREE.Mesh(pocketGeo, closetHandlePocketMat);
+    pocket.position.x = 0.15;
+
+    [outerBezel, innerRim, pocket].forEach((m) => {
+      m.userData.skipReflectorLayer = true;
+      m.userData.interactable = interactId;
+    });
+    hGroup.add(outerBezel, innerRim, pocket);
+    return hGroup;
+  }
+
+  // Exact structural dimensions (cm) — clears interior slabs (-2.5), plinth bullnose (+1.5), desk (Z<=190.5) & piano (X>=5.5)
+  const CD_FRAME_X_BACK = -2.4;
+  const CD_FRAME_X_FRONT = 4.85;
+  const CD_FRAME_D = CD_FRAME_X_FRONT - CD_FRAME_X_BACK; // 7.25 cm
+  const CD_FRAME_X_MID = (CD_FRAME_X_BACK + CD_FRAME_X_FRONT) * 0.5;
+
+  const CD_Z_NORTH_OUTER = 195.8; // Right edge in photo (desk side, covers travertine divider edge cleanly)
+  const CD_Z_NORTH_MALETERO = 199.4;
+  const CD_Z_NORTH_INNER = 202.0; // Clear opening start (North)
+  const CD_Z_SOUTH_INNER = 345.5; // Clear opening end (South)
+  const CD_Z_SOUTH_MALETERO = 348.5;
+  const CD_Z_SOUTH_OUTER = 350.5; // Left edge in photo (flush against piano/TV wall)
+
+  const CD_Y_FLOOR_TRACK_H = 0.75;
+  const CD_Y_TRACK_BOT = 186.6;
+  const CD_Y_FASCIA_BOT = 188.2;
+  const CD_Y_FASCIA_TOP = 199.8;
+  const CD_Y_MALETERO_BOT = 200.5;
+  const CD_Y_MALETERO_TOP = 232.3;
+
+  const CD_INNER_SPAN = CD_Z_SOUTH_INNER - CD_Z_NORTH_INNER; // 143.5 cm
+  const CD_INNER_MID_Z = (CD_Z_NORTH_INNER + CD_Z_SOUTH_INNER) * 0.5; // 273.75 cm
+
+  // 1. Fixed Oak Outer Frame Jambs & Horizontal-Grain Upper Fascia (Cenefa)
+  const frameWoodParts = [
+    // North (Right) outer full-height vertical casing (rises beside maletero all the way to ceiling!)
+    {
+      geo: makeOakBoxGeo(CD_FRAME_D, H, CD_Z_NORTH_MALETERO - CD_Z_NORTH_OUTER, { uvOffX: 0.12 }),
+      pos: [CD_FRAME_X_MID, H * 0.5, (CD_Z_NORTH_OUTER + CD_Z_NORTH_MALETERO) * 0.5],
+      disposeSource: true
+    },
+    // North (Right) lower inner jamb below maletero
+    {
+      geo: makeOakBoxGeo(CD_FRAME_D, CD_Y_FASCIA_TOP, CD_Z_NORTH_INNER - CD_Z_NORTH_MALETERO, { uvOffX: 0.24 }),
+      pos: [CD_FRAME_X_MID, CD_Y_FASCIA_TOP * 0.5, (CD_Z_NORTH_MALETERO + CD_Z_NORTH_INNER) * 0.5],
+      disposeSource: true
+    },
+    // South (Left) outer full-height vertical casing (flush against piano/TV wall)
+    {
+      geo: makeOakBoxGeo(CD_FRAME_D, H, CD_Z_SOUTH_OUTER - CD_Z_SOUTH_MALETERO, { uvOffX: 0.56 }),
+      pos: [CD_FRAME_X_MID, H * 0.5, (CD_Z_SOUTH_MALETERO + CD_Z_SOUTH_OUTER) * 0.5],
+      disposeSource: true
+    },
+    // South (Left) lower inner jamb below maletero
+    {
+      geo: makeOakBoxGeo(CD_FRAME_D, CD_Y_FASCIA_TOP, CD_Z_SOUTH_MALETERO - CD_Z_SOUTH_INNER, { uvOffX: 0.68 }),
+      pos: [CD_FRAME_X_MID, CD_Y_FASCIA_TOP * 0.5, (CD_Z_SOUTH_INNER + CD_Z_SOUTH_MALETERO) * 0.5],
+      disposeSource: true
+    },
+    // Narrow top ceiling seal strip above maletero door
+    {
+      geo: makeOakBoxGeo(CD_FRAME_D, H - CD_Y_MALETERO_TOP, CD_Z_SOUTH_MALETERO - CD_Z_NORTH_MALETERO, { horizontalGrain: true, uvOffX: 0.3 }),
+      pos: [CD_FRAME_X_MID, (CD_Y_MALETERO_TOP + H) * 0.5, (CD_Z_NORTH_MALETERO + CD_Z_SOUTH_MALETERO) * 0.5],
+      disposeSource: true
+    },
+    // Horizontal-grain rail cover fascia (cenefa) right below maletero & above sliding doors
+    {
+      geo: makeOakBoxGeo(2.05, CD_Y_FASCIA_TOP - CD_Y_FASCIA_BOT, CD_INNER_SPAN, { horizontalGrain: true, uvOffX: 0.15, uvOffY: 0.22 }),
+      pos: [CD_FRAME_X_FRONT - 1.025, (CD_Y_FASCIA_BOT + CD_Y_FASCIA_TOP) * 0.5, CD_INNER_MID_Z],
+      disposeSource: true
+    },
+    // Structural wood header behind upper track housing so looking up inside closet looks finished
+    {
+      geo: makeOakBoxGeo(5.2, 2.2, CD_INNER_SPAN, { horizontalGrain: true, uvOffX: 0.4 }),
+      pos: [CD_FRAME_X_BACK + 2.6, CD_Y_FASCIA_TOP - 1.1, CD_INNER_MID_Z],
+      disposeSource: true
+    }
+  ];
+  const closetFrameMesh = new THREE.Mesh(mergeStaticGeometries(frameWoodParts), closetOakMat);
+  closetFrameMesh.castShadow = true;
+  closetFrameMesh.receiveShadow = true;
+  closetDoorsGroup.add(closetFrameMesh);
+
+  // Dark anodized aluminum upper & lower dual-channel sliding tracks + maletero shadow reveal
+  const closetTracksMesh = new THREE.Mesh(
+    mergeStaticGeometries([
+      // Upper front dark aluminum track rail visible right beneath the horizontal fascia
+      { geo: new THREE.BoxGeometry(3.35, 1.65, CD_INNER_SPAN), pos: [3.08, (CD_Y_TRACK_BOT + CD_Y_FASCIA_BOT) * 0.5, CD_INNER_MID_Z] },
+      // Center track guide fin dividing front & rear sliding channels
+      { geo: new THREE.BoxGeometry(0.22, 2.2, CD_INNER_SPAN), pos: [3.08, CD_Y_TRACK_BOT - 0.1, CD_INNER_MID_Z] },
+      // Bottom slim floor guide rail + dual runner ribs
+      { geo: new THREE.BoxGeometry(3.3, CD_Y_FLOOR_TRACK_H, CD_INNER_SPAN), pos: [3.05, CD_Y_FLOOR_TRACK_H * 0.5, CD_INNER_MID_Z] },
+      { geo: new THREE.BoxGeometry(0.28, 0.35, CD_INNER_SPAN), pos: [2.25, CD_Y_FLOOR_TRACK_H + 0.15, CD_INNER_MID_Z] },
+      { geo: new THREE.BoxGeometry(0.28, 0.35, CD_INNER_SPAN), pos: [3.90, CD_Y_FLOOR_TRACK_H + 0.15, CD_INNER_MID_Z] }
+    ]),
+    closetTrackDarkMat
+  );
+  closetTracksMesh.castShadow = true;
+  closetTracksMesh.receiveShadow = true;
+  closetDoorsGroup.add(closetTracksMesh);
+
+  const closetShadowRevealMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.72, CD_Z_SOUTH_MALETERO - CD_Z_NORTH_MALETERO),
+    closetShadowRevealMat
+  );
+  closetShadowRevealMesh.position.set(3.2, (CD_Y_FASCIA_TOP + CD_Y_MALETERO_BOT) * 0.5, (CD_Z_NORTH_MALETERO + CD_Z_SOUTH_MALETERO) * 0.5);
+  closetShadowRevealMesh.userData.skipReflectorLayer = true;
+  closetDoorsGroup.add(closetShadowRevealMesh);
+
+  // 2. Top Hinged Maletero Flap Door (lifts upward via top hinges + centered brushed stainless bar handle!)
+  const maleteroW = (CD_Z_SOUTH_MALETERO - CD_Z_NORTH_MALETERO) - 0.4; // 148.7 cm (crisp 2mm side reveals)
+  const maleteroH = CD_Y_MALETERO_TOP - CD_Y_MALETERO_BOT; // 31.8 cm
+  const maleteroT = 1.8;
+  const maleteroMidZ = (CD_Z_NORTH_MALETERO + CD_Z_SOUTH_MALETERO) * 0.5;
+
+  const closetTopPivot = new THREE.Group();
+  closetTopPivot.position.set(CD_FRAME_X_FRONT, CD_Y_MALETERO_TOP, maleteroMidZ);
+  closetDoorsGroup.add(closetTopPivot);
+
+  const maleteroPanel = new THREE.Mesh(
+    makeOakBoxGeo(maleteroT, maleteroH, maleteroW, { uvOffX: 0.34, uvOffY: 0.12 }),
+    closetOakMat
+  );
+  maleteroPanel.position.set(-maleteroT * 0.5, -maleteroH * 0.5, 0);
+  maleteroPanel.castShadow = true;
+  maleteroPanel.receiveShadow = true;
+  maleteroPanel.userData.interactable = 'closet_door_top';
+
+  // Centered horizontal brushed-stainless tubular bar handle near bottom edge of maletero door
+  const maleteroHandleY = -maleteroH + 3.6;
+  const maleteroHandle = new THREE.Mesh(
+    mergeStaticGeometries([
+      // Horizontal stainless grip bar
+      { geo: new THREE.BoxGeometry(1.05, 0.95, 16.8), pos: [2.55, maleteroHandleY, 0] },
+      // Two sleek standoffs & escutcheon pads
+      { geo: new THREE.CylinderGeometry(0.42, 0.46, 2.2, 12), pos: [1.1, maleteroHandleY, -6.2], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(0.42, 0.46, 2.2, 12), pos: [1.1, maleteroHandleY, 6.2], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(0.68, 0.68, 0.25, 12), pos: [0.12, maleteroHandleY, -6.2], rot: [0, 0, Math.PI / 2] },
+      { geo: new THREE.CylinderGeometry(0.68, 0.68, 0.25, 12), pos: [0.12, maleteroHandleY, 6.2], rot: [0, 0, Math.PI / 2] }
+    ]),
+    closetMaleteroBarMat
+  );
+  maleteroHandle.castShadow = true;
+  maleteroHandle.userData.skipReflectorLayer = true;
+  maleteroHandle.userData.interactable = 'closet_door_top';
+  closetTopPivot.add(maleteroPanel, maleteroHandle);
+
+  // 3. Dual Overlapping Sliding Doors (Right/North on FRONT track, Left/South on REAR track)
+  const CD_LEAF_OVERLAP = 3.6;
+  const CD_LEAF_W = CD_INNER_SPAN * 0.5 + CD_LEAF_OVERLAP * 0.5; // 73.55 cm each
+  const CD_LEAF_H = (CD_Y_TRACK_BOT + 0.85) - CD_Y_FLOOR_TRACK_H; // 186.7 cm (tucked cleanly into top track)
+  const CD_LEAF_T = 1.4;
+  const CD_LEAF_Y = CD_Y_FLOOR_TRACK_H + CD_LEAF_H * 0.5;
+  const CD_SLIDE_TRAVEL = CD_INNER_SPAN - CD_LEAF_W - 0.5; // 69.45 cm smooth travel
+
+  // RIGHT sliding door (North / desk side — FRONT track, closer to room)
+  const CD_RIGHT_CLOSED_Z = CD_Z_NORTH_INNER + CD_LEAF_W * 0.5; // 238.775
+  const closetRightDoorGroup = new THREE.Group();
+  closetRightDoorGroup.position.set(3.90, 0, CD_RIGHT_CLOSED_Z);
+  closetDoorsGroup.add(closetRightDoorGroup);
+
+  const closetRightLeafMesh = new THREE.Mesh(
+    makeOakBoxGeo(CD_LEAF_T, CD_LEAF_H, CD_LEAF_W, { uvOffX: 0.08, uvOffY: 0.05 }),
+    closetOakMat
+  );
+  closetRightLeafMesh.position.set(0, CD_LEAF_Y, 0);
+  closetRightLeafMesh.castShadow = true;
+  closetRightLeafMesh.receiveShadow = true;
+  closetRightLeafMesh.userData.interactable = 'closet_door_right';
+
+  // Vertical recessed black oval finger-pull near North/Right outer edge (~92 cm height)
+  const closetRightHandle = buildRecessedOvalHandle(
+    CD_LEAF_T * 0.5,
+    92.0,
+    -CD_LEAF_W * 0.5 + 6.8,
+    'closet_door_right'
+  );
+  closetRightDoorGroup.add(closetRightLeafMesh, closetRightHandle);
+
+  // LEFT sliding door (South / piano side — REAR track, recessed 1.65 cm behind right door!)
+  const CD_LEFT_CLOSED_Z = CD_Z_SOUTH_INNER - CD_LEAF_W * 0.5; // 308.725
+  const closetLeftDoorGroup = new THREE.Group();
+  closetLeftDoorGroup.position.set(2.25, 0, CD_LEFT_CLOSED_Z);
+  closetDoorsGroup.add(closetLeftDoorGroup);
+
+  const closetLeftLeafMesh = new THREE.Mesh(
+    makeOakBoxGeo(CD_LEAF_T, CD_LEAF_H, CD_LEAF_W, { uvOffX: 0.52, uvOffY: 0.31 }),
+    closetOakMat
+  );
+  closetLeftLeafMesh.position.set(0, CD_LEAF_Y, 0);
+  closetLeftLeafMesh.castShadow = true;
+  closetLeftLeafMesh.receiveShadow = true;
+  closetLeftLeafMesh.userData.interactable = 'closet_door_left';
+
+  // Vertical recessed black oval finger-pull near South/Left outer edge (just above red keyboard!)
+  const closetLeftHandle = buildRecessedOvalHandle(
+    CD_LEAF_T * 0.5,
+    92.0,
+    CD_LEAF_W * 0.5 - 6.8,
+    'closet_door_left'
+  );
+  closetLeftDoorGroup.add(closetLeftLeafMesh, closetLeftHandle);
+
+  // Mark every mesh under closetDoorsGroup so cutaway respects surfaceState.closetDoors.visible
+  closetDoorsGroup.traverse((n) => {
+    if (n.isMesh) n.userData.isBuiltInClosetDoor = true;
+  });
+
+  // Unified cutaway segment for the entire built-in closet (walls, shelves, LEDs, doors & all detailed contents)
   const closetSegMeshes = [
     ...closetBackRes.meshes,
     ...closetDividerFaceRes.meshes,
@@ -2224,6 +2593,12 @@ export function buildRoomArchitecture(scene, camera) {
     closetLedMat
   ];
   closetProps.traverse((n) => {
+    if (n.isMesh) {
+      closetSegMeshes.push(n);
+      closetSegMats.push(Array.isArray(n.material) ? n.material[0] : n.material);
+    }
+  });
+  closetDoorsGroup.traverse((n) => {
     if (n.isMesh) {
       closetSegMeshes.push(n);
       closetSegMats.push(Array.isArray(n.material) ? n.material[0] : n.material);
@@ -2302,9 +2677,14 @@ export function buildRoomArchitecture(scene, camera) {
         const mesh = seg.meshes[m];
         const haloOwner = mesh ? ledFixtures.find((lf) => lf.halo === mesh) : null;
         const isClosetLed = mesh === closetLedMesh;
+        const isBuiltInDoor = !!(mesh && mesh.userData && mesh.userData.isBuiltInClosetDoor);
         const goalOp = haloOwner
           ? (haloOwner.enabled && photoMode ? targetOpacity * 0.24 : 0.0)
-          : (isClosetLed ? (surfaceState.closetLed.enabled ? targetOpacity : 0.0) : targetOpacity);
+          : (isClosetLed
+            ? (surfaceState.closetLed.enabled ? targetOpacity : 0.0)
+            : (isBuiltInDoor
+              ? (surfaceState.closetDoors.visible ? targetOpacity : 0.0)
+              : targetOpacity));
 
         if (!seenMats.has(mat)) {
           seenMats.add(mat);
@@ -2331,6 +2711,8 @@ export function buildRoomArchitecture(scene, camera) {
             mesh.visible = photoMode && haloOwner.enabled && mat.opacity > 0.02;
           } else if (isClosetLed) {
             mesh.visible = surfaceState.closetLed.enabled && (snap ? goalOp > 0.5 : mat.opacity > 0.03);
+          } else if (isBuiltInDoor) {
+            mesh.visible = surfaceState.closetDoors.visible && (snap ? goalOp > 0.5 : mat.opacity > 0.03);
           } else {
             mesh.visible = snap ? goalOp > 0.5 : mat.opacity > 0.03;
           }
@@ -2548,6 +2930,56 @@ export function buildRoomArchitecture(scene, camera) {
     return closetExtraLights;
   }
 
+  function setClosetDoorLeft(t = 0) {
+    const clamped = THREE.MathUtils.clamp(Number(t) || 0, 0, 1);
+    surfaceState.closetDoors.left = clamped;
+    // Left (South / piano-side, rear track) slides North (-Z) to reveal South half of closet
+    closetLeftDoorGroup.position.z = CD_LEFT_CLOSED_Z - clamped * CD_SLIDE_TRAVEL;
+    floorReflDirty = true;
+  }
+
+  function setClosetDoorRight(t = 0) {
+    const clamped = THREE.MathUtils.clamp(Number(t) || 0, 0, 1);
+    surfaceState.closetDoors.right = clamped;
+    // Right (North / desk-side, front track) slides South (+Z) to reveal North half of closet
+    closetRightDoorGroup.position.z = CD_RIGHT_CLOSED_Z + clamped * CD_SLIDE_TRAVEL;
+    floorReflDirty = true;
+  }
+
+  function setClosetDoorTop(t = 0) {
+    const clamped = THREE.MathUtils.clamp(Number(t) || 0, 0, 1);
+    surfaceState.closetDoors.top = clamped;
+    // Top hinged maletero flap lifts cleanly upward & outward (+X, +Y) around +Z axis
+    closetTopPivot.rotation.z = clamped * 1.24;
+    floorReflDirty = true;
+  }
+
+  function setClosetDoorsOpen(val = 0) {
+    if (val && typeof val === 'object') {
+      if (val.left !== undefined) setClosetDoorLeft(val.left);
+      if (val.right !== undefined) setClosetDoorRight(val.right);
+      if (val.top !== undefined) setClosetDoorTop(val.top);
+    } else {
+      const clamped = THREE.MathUtils.clamp(Number(val) || 0, 0, 1);
+      setClosetDoorRight(clamped);
+      if (clamped <= 0.01) {
+        setClosetDoorLeft(0);
+        setClosetDoorTop(0);
+      }
+    }
+  }
+
+  function setBuiltInClosetDoorsVisible(visible = true) {
+    const next = !!visible;
+    if (surfaceState.closetDoors.visible === next) return;
+    surfaceState.closetDoors.visible = next;
+    closetDoorsGroup.visible = next;
+    closetDoorsGroup.traverse((n) => {
+      if (n.isMesh) n.visible = next && !isClosetHidden;
+    });
+    floorReflDirty = true;
+  }
+
   function setDoorOpen(t = 0) {
     const clamped = THREE.MathUtils.clamp(Number(t) || 0, 0, 1);
     surfaceState.doorOpen = clamped;
@@ -2582,6 +3014,7 @@ export function buildRoomArchitecture(scene, camera) {
       closetStyle: surfaceState.closetStyle,
       closetColor: surfaceState.closetColor,
       closetLed: { ...surfaceState.closetLed },
+      closetDoors: { ...surfaceState.closetDoors },
       doorColor: surfaceState.doorColor,
       doorOpen: surfaceState.doorOpen
     };
@@ -2605,6 +3038,14 @@ export function buildRoomArchitecture(scene, camera) {
     if (state.closetLed && typeof state.closetLed === 'object') {
       setClosetLed(!!state.closetLed.enabled, state.closetLed.color || surfaceState.closetLed.color);
     }
+    if (state.closetDoors && typeof state.closetDoors === 'object') {
+      if (state.closetDoors.visible !== undefined) setBuiltInClosetDoorsVisible(!!state.closetDoors.visible);
+      setClosetDoorsOpen({
+        left: state.closetDoors.left ?? 0,
+        right: state.closetDoors.right ?? 0,
+        top: state.closetDoors.top ?? 0
+      });
+    }
     if (state.doorColor) {
       setDoorColor(state.doorColor);
     }
@@ -2620,6 +3061,9 @@ export function buildRoomArchitecture(scene, camera) {
     floorReflDirty = true;
     applyFloorQuality();
     applyClosetQuality();
+    closetOakMat.clearcoat = isPhoto ? 0.08 : 0.0;
+    closetOakMat.normalScale.set(isPhoto ? 0.45 : 0.0, isPhoto ? 0.45 : 0.0);
+    closetHandleBezelMat.clearcoat = isPhoto ? 0.42 : 0.0;
     doorMat.clearcoat = isPhoto ? 0.18 : 0.0;
     doorMat.normalScale.set(isPhoto ? 0.35 : 0.0, isPhoto ? 0.35 : 0.0);
     Object.keys(surfaceState.walls).forEach((id) => {
@@ -2659,6 +3103,9 @@ export function buildRoomArchitecture(scene, camera) {
     mirrorGlass,
     lanyardPivot,
     hwArtPivot,
+    closetLeftDoorGroup,
+    closetRightDoorGroup,
+    closetTopPivot,
     closetProps,
     closetSlabs[3],
     ...liminalHouse.interactables
@@ -2672,6 +3119,7 @@ export function buildRoomArchitecture(scene, camera) {
     lightSwitchGroup,
     doorPanel,
     doorPivot,
+    closetDoorsGroup,
     acAssembly,
     archInteractables,
     floorReflector,
@@ -2688,6 +3136,7 @@ export function buildRoomArchitecture(scene, camera) {
     set cutawayMode(v) { cutawayMode = v; },
     get isClosetHidden() { return isClosetHidden; },
     get doorOpen() { return surfaceState.doorOpen; },
+    get closetDoors() { return surfaceState.closetDoors; },
     get floorStyle() { return surfaceState.floorStyle; },
     updateSmartCutaway,
     setWallTint,
@@ -2696,6 +3145,11 @@ export function buildRoomArchitecture(scene, camera) {
     setClosetStyle,
     setClosetLed,
     getClosetExtraLights,
+    setClosetDoorLeft,
+    setClosetDoorRight,
+    setClosetDoorTop,
+    setClosetDoorsOpen,
+    setBuiltInClosetDoorsVisible,
     setDoorOpen,
     setDoorKnobTurn,
     setDoorColor,

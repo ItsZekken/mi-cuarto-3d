@@ -122,7 +122,7 @@
 
 - **Piso:** Porcelanato blanco satinado (`#f3f4f1`) en formato cuadrado de **`55 × 55 cm`**, juntas gris claro de `2.5 mm` y guardaescobas cerámico/porcelanato perimetral de `8 cm`.
 - **Muros y techo:** Pintura blanco mate (`#eef0f2`), incluyendo el dintel superior sobre la puerta negra.
-- **Clóset estructural:** Revestimiento interior y frentes de losa en cerámica beige tipo travertino veteado (`#dfd1bc`).
+- **Clóset estructural:** Revestimiento interior y frentes de losa en cerámica beige tipo travertino veteado (`#dfd1bc`). **Frente de carpintería instalado (piso a techo):** marco perimetral, cenefa superior (veta horizontal), puerta superior abatible de maletero (manija horizontal de acero cepillado centrada) y **2 puertas corredizas traslapadas** en melamina roble natural claro veteado vertical (`#b8ab94`, hoja derecha en riel frontal, hoja izquierda en riel trasero, rieles en aluminio oscuro anodizado y tiradores ovalados embutidos en negro/grafito).
 - **Espejo:** Superficie reflectante plana real (`39 × 128 cm`) con marco perimetral blanco.
 - **Iluminación:** **2 plafones LED circulares empotrados** (`Ø ~20 cm`, `~4200K` blanco neutro), dispuestos **verticalmente** en el plano del cuarto (puerta abajo, muro del fondo arriba) a lo largo de la línea central (`X ≈ 118 cm`):
   - **LED Fondo (Norte):** `(X = 118.0 cm, Z = 105.0 cm)` — zona escritorio / cama.

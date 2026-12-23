@@ -199,6 +199,19 @@ export function makeTravertinePBR() {
   });
 }
 
+// 3B. Natural Light Oak Melamine for Built-In Sliding Closet Doors — WebP PBR + Packed ORM
+export function makeClosetOakPBR(repeatX = 1, repeatY = 1) {
+  return getCached(`closet_oak_pbr_${repeatX}_${repeatY}`, () => {
+    return loadPbrMaterialSet('closet_oak', {
+      repeatX,
+      repeatY,
+      fallbackColor: '#b8ab94',
+      fallbackRoughness: 0.54,
+      priority: 'high'
+    });
+  });
+}
+
 // 4. Wood / Melamine PBR (Photorealistic WebP PBR for Cream Bleached-Oak L-Desk + Procedural for custom tints)
 export function makeWoodGrainPBR(baseHex = '#b88b5a', contrast = 0.16, repeatX = 1, repeatY = 1) {
   if (typeof baseHex === 'string' && baseHex.toLowerCase() === '#eae2cf') {

@@ -827,6 +827,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     if (data && data.mood) applyMood(data.mood, true);
     if (data && data.surfaces) {
       arch.restoreSurfaceState(data.surfaces);
+      if (typeof interactables !== 'undefined') interactables.syncBuiltInClosetGoals?.(arch.closetDoors);
       const backWall = data.surfaces.walls?.wall_back;
       if (backWall && backWall.color) currentWallTint = backWall.color;
     } else if (data && data.wallTint) {
@@ -1020,9 +1021,14 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     arch.setFloorStyle('porcelain');
     arch.setClosetStyle('travertine');
     arch.setClosetLed(false);
+    arch.setBuiltInClosetDoorsVisible(true);
+    arch.setClosetDoorsOpen({ left: 0, right: 0, top: 0 });
     arch.setDoorColor('#1b1d22');
     arch.setDoorOpen(0);
-    if (typeof interactables !== 'undefined') interactables.syncDoorGoal(0);
+    if (typeof interactables !== 'undefined') {
+      interactables.syncDoorGoal(0);
+      interactables.syncBuiltInClosetGoals?.({ left: 0, right: 0, top: 0 });
+    }
     arch.setSurfaceFinish('ceiling', { style: 'solid', color: '#f2f4f7' });
 
     if (presetName === 'vacio') {
@@ -1831,6 +1837,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     disposeHierarchyRecursive(selectedItem.group);
     mirrorPortal.markMovablesDirty();
     syncAllLights();
+    syncDoorAndClosetUI();
     arch.markFloorReflectorDirty();
     selectItem(null);
     refreshSpatialAnalytics();
@@ -2638,6 +2645,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
           pushUndoSnapshot();
           const item = spawnCatalogItem(type);
           syncAllLights();
+          syncDoorAndClosetUI();
           mirrorPortal.markMovablesDirty();
           arch.markFloorReflectorDirty();
           setDockMode('move');
@@ -2858,32 +2866,61 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
     document.getElementById('btn-toggle-door-open').classList.toggle('btn-on', doorPct > 5);
 
     const closetDoors = movableItems.filter((m) => m.isClosetDoor && m.setDoorOpen);
-    const anyClosetOpen = closetDoors.some((d) => (d.doorOpen || 0) > 0.2);
+    const hasCustomClosetCover = movableItems.some((m) => (m.isClosetDoor || m.catalogType === 'cortina') && m.group && (m._userVisibleBeforeClosetHide ?? m.group.visible));
+    arch.setBuiltInClosetDoorsVisible(!hasCustomClosetCover);
+
+    const cdBuiltIn = st.closetDoors || { left: 0, right: 0, top: 0 };
+    const anyClosetOpen = closetDoors.length > 0
+      ? closetDoors.some((d) => (d.doorOpen || 0) > 0.2)
+      : ((cdBuiltIn.left || 0) > 0.2 || (cdBuiltIn.right || 0) > 0.2 || (cdBuiltIn.top || 0) > 0.2);
     const cdQuick = document.getElementById('btn-closet-door-quick');
     const cdPaint = document.getElementById('btn-paint-closet-door');
+    const cdLeftBtn = document.getElementById('btn-closet-door-left');
+    const cdRightBtn = document.getElementById('btn-closet-door-right');
+    const cdTopBtn = document.getElementById('btn-closet-door-top');
     if (cdQuick) cdQuick.classList.toggle('btn-on', anyClosetOpen);
     if (cdPaint) cdPaint.classList.toggle('btn-on', anyClosetOpen);
+    if (cdLeftBtn) cdLeftBtn.classList.toggle('btn-on', (cdBuiltIn.left || 0) > 0.2);
+    if (cdRightBtn) cdRightBtn.classList.toggle('btn-on', (cdBuiltIn.right || 0) > 0.2);
+    if (cdTopBtn) cdTopBtn.classList.toggle('btn-on', (cdBuiltIn.top || 0) > 0.2);
+  }
+
+  function setBuiltInClosetDoors(patch = {}) {
+    arch.setClosetDoorsOpen(patch);
+    if (typeof interactables !== 'undefined') interactables.syncBuiltInClosetGoals?.(arch.closetDoors);
+    syncDoorAndClosetUI();
+    arch.markFloorReflectorDirty();
+    requestRender(6, true, false);
   }
 
   function toggleSpawnedClosetDoors() {
     const closetDoors = movableItems.filter((m) => m.isClosetDoor && m.setDoorOpen);
-    if (closetDoors.length === 0) {
-      showToast('Agrega una puerta corrediza desde Añadir → Muebles');
+    pushUndoSnapshot();
+    if (closetDoors.length > 0) {
+      const anyOpen = closetDoors.some((d) => (d.doorOpen || 0) > 0.2);
+      const target = anyOpen ? 0 : 1;
+      closetDoors.forEach((d) => {
+        if (target === 0) d.setDoorOpen({ left: 0, right: 0 });
+        else if (d.setDoorLeftOpen) d.setDoorLeftOpen(1);
+        else d.setDoorOpen(1);
+      });
+      syncDoorAndClosetUI();
+      if (selectedItem && selectedItem.isClosetDoor) renderSelectionSwatches(selectedItem);
+      arch.markFloorReflectorDirty();
+      requestRender(6, true, false);
+      showToast(target > 0 ? 'Puerta del clóset abierta' : 'Puerta del clóset cerrada');
       return;
     }
-    pushUndoSnapshot();
-    const anyOpen = closetDoors.some((d) => (d.doorOpen || 0) > 0.2);
-    const target = anyOpen ? 0 : 1;
-    closetDoors.forEach((d) => {
-      if (target === 0) d.setDoorOpen({ left: 0, right: 0 });
-      else if (d.setDoorLeftOpen) d.setDoorLeftOpen(1);
-      else d.setDoorOpen(1);
-    });
-    syncDoorAndClosetUI();
-    if (selectedItem && selectedItem.isClosetDoor) renderSelectionSwatches(selectedItem);
-    arch.markFloorReflectorDirty();
-    requestRender(6, true, false);
-    showToast(target > 0 ? 'Puerta del clóset abierta' : 'Puerta del clóset cerrada');
+
+    const cd = arch.closetDoors || { left: 0, right: 0, top: 0 };
+    const anyOpen = (cd.left || 0) > 0.2 || (cd.right || 0) > 0.2 || (cd.top || 0) > 0.2;
+    if (anyOpen) {
+      setBuiltInClosetDoors({ left: 0, right: 0, top: 0 });
+      showToast('Puertas del clóset cerradas');
+    } else {
+      setBuiltInClosetDoors({ right: 1 });
+      showToast('Puerta corrediza del clóset abierta');
+    }
   }
 
   function setRoomDoorOpen(pct) {
@@ -2909,6 +2946,24 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
   document.getElementById('btn-paint-closet-led').addEventListener('click', toggleClosetLed);
   document.getElementById('btn-closet-door-quick').addEventListener('click', toggleSpawnedClosetDoors);
   document.getElementById('btn-paint-closet-door').addEventListener('click', toggleSpawnedClosetDoors);
+  document.getElementById('btn-closet-door-left')?.addEventListener('click', () => {
+    pushUndoSnapshot();
+    const open = (arch.closetDoors?.left || 0) > 0.5 ? 0 : 1;
+    setBuiltInClosetDoors({ left: open });
+    showToast(open ? 'Puerta izquierda del clóset abierta' : 'Puerta izquierda cerrada');
+  });
+  document.getElementById('btn-closet-door-right')?.addEventListener('click', () => {
+    pushUndoSnapshot();
+    const open = (arch.closetDoors?.right || 0) > 0.5 ? 0 : 1;
+    setBuiltInClosetDoors({ right: open });
+    showToast(open ? 'Puerta derecha del clóset abierta' : 'Puerta derecha cerrada');
+  });
+  document.getElementById('btn-closet-door-top')?.addEventListener('click', () => {
+    pushUndoSnapshot();
+    const open = (arch.closetDoors?.top || 0) > 0.5 ? 0 : 1;
+    setBuiltInClosetDoors({ top: open });
+    showToast(open ? 'Maletero superior abierto' : 'Maletero superior cerrado');
+  });
   document.querySelectorAll('.cled-sw').forEach((sw) => {
     sw.addEventListener('click', () => {
       arch.setClosetLed(true, sw.dataset.cled);
@@ -4363,6 +4418,7 @@ import { createStudioRenderer, applyStudioGrade, STUDIO_GRADE_DEFAULTS } from '.
       return item;
     },
     setDoorOpen: (t) => setRoomDoorOpen(Math.round(t * 100)),
+    setClosetDoors: (patch) => setBuiltInClosetDoors(patch),
     setSurfaceFinish: (sid, patch) => {
       arch.setSurfaceFinish(sid, patch);
       vault.syncLinkedMaterials();
